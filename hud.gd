@@ -1121,12 +1121,14 @@ func _draw_skills(s: Vector2) -> void:
 	if base.has_charge_cards():
 		_draw_charge_bar(s)
 
-# Electrocharge: a thin bar above the skill slots (Shield Castle). A tick marks the 40 a Storm Field costs.
-func _draw_charge_bar(s: Vector2) -> void:
-	var gap := HudLayout.num("skills", "gap")
-	var total := SLOT * 4.0 + gap * 3.0
-	var r := Rect2((s.x - total) * 0.5, s.y - 84.0 - 18.0, total, 11.0)
+# Electrocharge (Shield Castle): a bar right above the health / shield bars, centred on them so it moves with them
+# when the HUD is edited. A tick marks the 40 a Storm Field costs.
+func _draw_charge_bar(_s: Vector2) -> void:
+	var b := part_rect("bars")
+	var w := b.size.x * 0.62
+	var r := Rect2(b.position.x + (b.size.x - w) * 0.5, b.position.y - 26.0, w, 12.0)
 	var f := clampf(base.charge / Base.CHARGE_MAX, 0.0, 1.0)
+	_tx(Vector2(r.position.x - 210.0, r.position.y + 12.0), Loc.t("Electrocharge"), 15, Color(0.7, 0.9, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 196.0, 4)
 	ci.draw_rect(r.grow(2.0), Color(0, 0, 0, 0.75))
 	var col := Color(0.35, 0.8, 1.0).lerp(Color(1.0, 0.95, 0.4), f * f)
 	if f >= 1.0:
