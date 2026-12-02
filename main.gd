@@ -2466,12 +2466,16 @@ func _on_hire(kind: String) -> void:
 # ---------- Input: Esc menu, pause, shop, skills ----------
 
 # --- Debug switches for finding what costs frame time (watch the window title and the FPS counter) ---
-#  F6 weather  F7 backdrop  F8 hide enemies  F9 freeze enemies  F10 HUD  F4 ship wakes+markers
+#  F6 weather  F7 backdrop  F8 hide enemies  F9 freeze enemies  F10 HUD  F4 ship wakes+markers  F3 call this chapter's boss
 var _dbg: Dictionary = {}
 
 func _debug_key(k: int) -> bool:
 	var name := ""
 	match k:
+		KEY_F3:
+			if not game_over:
+				_spawn_boss()
+			return true
 		KEY_F4:
 			Enemy.dbg_no_extras = not Enemy.dbg_no_extras
 			name = "extras"

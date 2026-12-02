@@ -332,7 +332,9 @@ func _process(delta: float) -> void:
 		_process_void(delta)
 	else:
 		_summon_timer -= delta
-		if _summon_timer <= 0.0 and ability != "regen":          # the Mud Colossus calls no soldiers
+		if _summon_timer <= 0.0 and ability != "regen" and _adds_alive() >= _adds_cap():
+			_summon_timer = 1.0                                      # a crowd of helpers is still alive: look again in a second
+		elif _summon_timer <= 0.0 and ability != "regen":          # the Mud Colossus calls no soldiers
 			_summon_timer = _summon_interval
 			if ability == "speed":
 				summon_bees.emit(position, _summon_count)       # the Garden Warden calls bees, not soldiers
@@ -696,6 +698,21 @@ func _end_hell_attack(next: String) -> void:
 
 func _breath_reach() -> float:
 	return radius * 4.2
+
+# A boss does not keep piling up helpers: it only calls new ones while fewer than _adds_cap() of them are alive.
+# (Without this the helpers came faster than a single-target castle could kill them, and the fight never ended.)
+const ADDS_PER_CALL := 3
+
+func _adds_cap() -> int:
+	return clampi(_summon_count * ADDS_PER_CALL, 12, 40)
+
+func _adds_alive() -> int:
+	var n := 0
+	for node in get_tree().get_nodes_in_group("minions"):
+		var e := node as Enemy
+		if e != null and not e.dead and not e.is_queued_for_deletion():
+			n += 1
+	return n
 
 func _enrage() -> void:
 	enraged = true
