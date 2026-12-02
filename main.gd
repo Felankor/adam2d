@@ -111,6 +111,8 @@ var _shake: float = 0.0
 var _zoom: float = Settings.VIEW_ZOOM
 # Progress statistics (saved with the game)
 var stat_kills: int = 0
+var _plog_t: float = 0.0                # play log: time to the next snapshot
+var _plog_fps_t: float = 4.0            # play log: calm-down between two FPS-dip lines (also skips the scene load)
 var stat_gold: int = 0
 var stat_bosses: int = 0
 var stat_best_wave: int = 1
@@ -324,6 +326,7 @@ func _ready() -> void:
 	hub_panel.closed.connect(_update_pause)
 	layer.add_child(hub_panel)
 
+	PlayLog.event("RUN", "castle=%s difficulty=%d level=%d hp=%.0f/%.0f hub=%s map=%s dungeon=%s" % [str(base.ctype), GameState.difficulty, level, base.hp, base.max_hp, str(GameState.hub_mode), str(GameState.map_mode), str(GameState.dungeon_mode)])
 	Enemy.dealt_total = 0.0
 	_dealt_seen = 0.0
 	if GameState.map_mode:
@@ -339,6 +342,7 @@ func _ready() -> void:
 			chapter_scene.show_card(_chapter_info(biome))
 
 func _exit_tree() -> void:
+	PlayLog.leave("level=%d kills=%d" % [level, stat_kills])
 	Music.stop()
 	Cursors.set_mode(Cursors.Mode.ARROW)
 
@@ -535,6 +539,7 @@ func _start_level() -> void:
 	if not GameState.dungeon_mode:
 		_spawn_scenery()
 	_clear_timer = -1.0
+	PlayLog.event("WAVE_START", "wave=%d obj=%s boss=%s mobs_to_spawn=%d scenery=%d" % [level, _obj if _obj != "" else "-", str(_boss_level), to_spawn, Scenery.all.size()])
 	if not _chapter_flow:
 		_show_banner(title, _boss_level)
 	_update_label()
@@ -908,6 +913,7 @@ func _show_banner(text: String, important: bool = false) -> void:
 
 func _process(delta: float) -> void:
 	_update_cursor()
+	_plog_tick(delta)
 	if base != null and base.picks > 0 and not game_over and not levelup_menu.visible and not castle_menu.visible and not pause_menu.visible and not hud_editor.visible and not hub_panel.visible and not _manual_paused and (chapter_scene == null or not chapter_scene.blocking()):
 		_open_levelup()
 	_update_camera(delta)
@@ -1001,6 +1007,21 @@ func _process(delta: float) -> void:
 	else:
 		_clear_timer = -1.0
 
+# Play log: a snapshot every 5 s while playing, and a line when the frame rate drops.
+func _plog_tick(delta: float) -> void:
+	if base == null or game_over or get_tree().paused:
+		return
+	_plog_t += delta
+	_plog_fps_t = maxf(_plog_fps_t - delta, 0.0)
+	var fps := Engine.get_frames_per_second()
+	if fps > 0.0 and fps < 40.0 and _plog_fps_t <= 0.0:
+		_plog_fps_t = 3.0
+		PlayLog.event("FPS_DIP", "fps=%d  mobs=%d scenery=%d nodes=%d" % [int(fps), _count_hostiles(), Scenery.all.size(), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
+	if _plog_t < 5.0:
+		return
+	_plog_t = 0.0
+	PlayLog.event("SAMPLE", "wave=%d hp=%.0f/%.0f shield=%.0f/%.0f charge=%.0f mobs=%d kills=%d gold=%d xp_lv=%d pos=(%d,%d) fps=%d nodes=%d mem=%dMB" % [level, base.hp, base.max_hp, maxf(base.shield, 0.0), base.shield_cap(), base.charge, _count_hostiles(), stat_kills, coins, base.xp_level, int(base.position.x), int(base.position.y), int(fps), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), OS.get_static_memory_usage() / 1048576])
+
 # The real number of hostile mobs standing right now (bosses and Rogue Castles included).
 # The wave is cleared and spawning is capped from this, never from a counter that can drift.
 func _count_hostiles() -> int:
@@ -1057,6 +1078,8 @@ func _update_shake(delta: float) -> void:
 		camera.offset = Vector2.ZERO
 
 func _on_base_damaged(amount: float) -> void:
+	if amount >= base.max_hp * 0.04:
+		PlayLog.event("BIG_HIT", "-%.1f  hp=%.0f/%.0f shield=%.0f  mobs=%d" % [amount, base.hp, base.max_hp, maxf(base.shield, 0.0), _count_hostiles()])
 	ch_taken += amount
 	_add_shake(minf(7.0 + amount * 3.0, 24.0))
 	vignette.flash(minf(0.55 + amount * 0.12, 1.0))
@@ -1069,6 +1092,8 @@ func _on_base_blocked() -> void:
 	_notify(Loc.t("Absorbed by the Energy Shield!"), "eshield", Color(0.4, 0.85, 1.0), "block")
 
 func _on_card_proc(id: String) -> void:
+	if id != "dodge":
+		PlayLog.event("CARD_PROC", id)
 	match id:
 		"aegis_start":
 			_notify(Loc.t("Aegis Overload!  Nothing can hurt you"), "walls", Color(1.0, 0.85, 0.4), "eshield")
@@ -1102,6 +1127,7 @@ func _on_card_proc(id: String) -> void:
 			_notify(Loc.t("Shatter!  The shield exploded"), "star", Color(1.0, 0.6, 0.3), "eshield")
 
 func _on_base_shield_broken() -> void:
+	PlayLog.event("SHIELD_DOWN", "hp=%.0f/%.0f mobs=%d" % [base.hp, base.max_hp, _count_hostiles()])
 	Sfx.play("boss_phase", -6.0)
 	_add_shake(10.0)
 	_notify(Loc.t("Energy Shield down!"), "eshield", Color(1.0, 0.55, 0.3), "eshield")
@@ -1110,6 +1136,7 @@ func _on_base_shield_broken() -> void:
 
 func _level_cleared() -> void:
 	var cleared := level
+	PlayLog.event("WAVE_CLEAR", "wave=%d kills=%d gold=%d hp=%.0f/%.0f" % [cleared, stat_kills, coins, base.hp, base.max_hp])
 	var biome_done := cleared % LEVELS_PER_BIOME == 0
 	level += 1
 	Sfx.play("biome_win" if biome_done else "win")
@@ -2738,6 +2765,7 @@ func _on_reroll() -> void:
 func _on_buff_picked(id: String, pts: int, rar: int) -> void:
 	if base.picks <= 0:
 		return
+	PlayLog.event("CARD", "%s  rarity=%d  wave=%d" % [id, rar, level])
 	base.grant_card(id, pts, rar)
 	base.picks -= 1
 	if Cards.is_evo(id):
@@ -2843,6 +2871,7 @@ func _on_base_destroyed() -> void:
 	if game_over:
 		return
 	game_over = true
+	PlayLog.event("DEATH", "wave=%d kills=%d time=%s mobs=%d castle=%s" % [level, stat_kills, _fmt_time(stat_time), _count_hostiles(), str(base.ctype)])
 	Sfx.play("fail")
 	_add_shake(26.0)
 	var blast := CastleBlast.new()
