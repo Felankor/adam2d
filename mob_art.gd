@@ -10,24 +10,24 @@ const PX := 3.0
 const ROTATING := []
 const FLIPPING := []
 # seen from above like the map: painted for 16 headings so the light always comes from the upper left
-const DIRECTIONAL := ["soldier", "ally", "medic", "guard", "crew", "bee", "golem", "mudgolem", "demon", "stalker", "b_dark", "herald", "b_seraph", "thornling", "angler", "b_leviathan", "destroyer", "cruiser", "missilecruiser", "carrier", "fighter", "soul", "fallen", "wisp", "phantom", "falcon", "warthog", "stealth", "pillar", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antflyer", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren", "aatruck", "tank", "heavytank", "apoctank", "sinner", "earthworm", "mech", "aegis", "worm", "hunter", "drone", "starship", "corvette", "b_hell", "b_garden", "b_mud", "b_titan", "b_void"]
+const DIRECTIONAL := ["soldier", "ally", "medic", "guard", "crew", "bee", "golem", "mudgolem", "demon", "stalker", "b_dark", "herald", "b_seraph", "thornling", "angler", "b_leviathan", "destroyer", "cruiser", "missilecruiser", "carrier", "fighter", "soul", "fallen", "wisp", "phantom", "falcon", "warthog", "stealth", "pillar", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antflyer", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren", "aatruck", "spider", "giantspider", "arachne", "tank", "heavytank", "apoctank", "sinner", "earthworm", "mech", "aegis", "worm", "hunter", "drone", "starship", "corvette", "b_hell", "b_garden", "b_mud", "b_titan", "b_void", "chopper", "aegisship"]
 const DIRS := 16
 # frames, and how many frames per unit of the mob's walk phase (see Enemy._walk)
 const INFO := {
 	"soldier": [4, 0.64], "ally": [4, 0.64], "medic": [4, 0.64], "guard": [4, 0.64], "crew": [4, 0.64], "bee": [2, 3.0],
 	"tank": [3, 0.6], "heavytank": [3, 0.6], "apoctank": [3, 0.6], "sinner": [4, 0.5], "earthworm": [4, 0.22], "mech": [2, 0.6], "aegis": [1, 1.0], "worm": [4, 0.22],
-	"golem": [4, 0.95], "mudgolem": [4, 0.95], "demon": [4, 0.45], "stalker": [4, 0.8], "b_dark": [4, 0.7], "herald": [2, 2.4], "b_seraph": [2, 2.0], "thornling": [4, 0.8], "b_queen": [4, 0.8], "angler": [4, 0.8], "b_leviathan": [4, 0.7], "destroyer": [1, 1.0], "cruiser": [1, 1.0], "missilecruiser": [1, 1.0], "carrier": [1, 1.0], "fighter": [2, 3.0], "troll": [4, 0.5], "trollwarrior": [4, 0.5], "trollcaptain": [4, 0.5], "trollking": [4, 0.5], "titan": [4, 0.4], "pillar": [1, 1.0], "ant": [4, 0.4], "antwarden": [4, 0.4], "antspitter": [4, 0.4], "antflyer": [4, 1.2], "antking": [4, 0.4], "antqueen": [4, 0.4], "cursed": [4, 0.64], "crpg": [4, 0.64], "cmini": [4, 0.64], "cgren": [4, 0.64], "aatruck": [3, 0.6], "soul": [4, 0.5], "fallen": [4, 2.0], "wisp": [2, 3.0], "phantom": [2, 3.0], "falcon": [2, 3.0], "warthog": [2, 3.0], "stealth": [2, 3.0], "hunter": [2, 1.5], "drone": [2, 1.5],
-	"starship": [2, 1.5], "corvette": [2, 1.5], "void": [2, 0.25],
+	"golem": [4, 0.95], "mudgolem": [4, 0.95], "demon": [8, 0.45], "stalker": [4, 0.8], "b_dark": [4, 0.7], "herald": [2, 2.4], "b_seraph": [2, 2.0], "thornling": [4, 0.8], "b_queen": [4, 0.8], "angler": [4, 0.8], "b_leviathan": [4, 0.7], "destroyer": [1, 1.0], "cruiser": [1, 1.0], "missilecruiser": [1, 1.0], "carrier": [1, 1.0], "fighter": [2, 3.0], "troll": [8, 0.5], "trollwarrior": [8, 0.5], "trollcaptain": [8, 0.5], "trollking": [8, 0.5], "titan": [8, 0.4], "pillar": [1, 1.0], "ant": [4, 0.4], "antwarden": [4, 0.4], "antspitter": [4, 0.4], "antflyer": [4, 1.2], "antking": [4, 0.4], "antqueen": [4, 0.4], "spider": [4, 0.7], "giantspider": [4, 0.6], "arachne": [4, 0.5], "cursed": [4, 0.64], "crpg": [4, 0.64], "cmini": [4, 0.64], "cgren": [4, 0.64], "aatruck": [3, 0.6], "soul": [4, 0.5], "fallen": [8, 2.0], "wisp": [2, 3.0], "phantom": [2, 3.0], "falcon": [2, 3.0], "warthog": [2, 3.0], "stealth": [2, 3.0], "hunter": [2, 1.5], "drone": [2, 1.5],
+	"starship": [2, 1.5], "corvette": [2, 1.5], "chopper": [2, 14.0], "aegisship": [2, 1.5], "void": [2, 0.25],
 	"b_garden": [1, 1.0], "b_leaves": [10, 1.0], "b_mud": [1, 1.0], "b_titan": [1, 1.0],
 	"b_void": [2, 1.0], "b_hell": [4, 1.0],
 	"castle0": [1, 1.0], "castle1": [1, 1.0], "castle2": [1, 1.0], "castle3": [1, 1.0], "castle4": [1, 1.0],
 }
 # Procedural motion on top of the frames (no extra textures): 1 walkers bob and squash with every step,
 # 2 vehicles rumble, 3 flyers and ghosts hover.
-const WALKERS := ["soldier", "ally", "medic", "guard", "crew", "sinner", "golem", "mudgolem", "demon", "stalker", "thornling", "fallen", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren"]
+const WALKERS := ["soldier", "ally", "medic", "guard", "crew", "sinner", "golem", "mudgolem", "demon", "stalker", "thornling", "fallen", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren", "spider", "giantspider", "arachne"]
 const RUMBLERS := ["tank", "heavytank", "apoctank", "mech", "aatruck", "aegis"]
 const SHIPS := ["destroyer", "cruiser", "missilecruiser", "carrier"]
-const HOVERERS := ["bee", "herald", "wisp", "antflyer", "drone", "starship", "corvette", "hunter", "void", "soul"]
+const HOVERERS := ["chopper", "aegisship", "bee", "herald", "wisp", "antflyer", "drone", "starship", "corvette", "hunter", "void", "soul"]
 
 static func gait_of(key: String) -> int:
 	if WALKERS.has(key):
@@ -61,7 +61,9 @@ static func key_for(kind: String, space: bool, ally: bool) -> String:
 			return "corvette" if space else "mech"
 		"soldier":
 			return "drone" if space else "soldier"
-		"worm", "earthworm", "sinner", "golem", "demon", "stalker", "herald", "thornling", "angler", "destroyer", "cruiser", "missilecruiser", "carrier", "fighter", "pillar", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antflyer", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren", "aatruck", "soul", "fallen", "wisp", "phantom", "falcon", "warthog", "stealth", "hunter", "void", "bee", "medic", "aegis":
+		"aegis":
+			return "aegisship" if space else "aegis"
+		"worm", "earthworm", "sinner", "golem", "demon", "stalker", "herald", "thornling", "angler", "destroyer", "cruiser", "missilecruiser", "carrier", "fighter", "pillar", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antflyer", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren", "aatruck", "spider", "giantspider", "arachne", "soul", "fallen", "wisp", "phantom", "falcon", "warthog", "stealth", "hunter", "void", "bee", "medic", "chopper":
 			return kind
 	return "soldier"
 
@@ -97,6 +99,8 @@ static func scale_for(key: String) -> float:
 		"demon":
 			return 0.72
 		"stalker":
+			return 0.85
+		"spider", "giantspider", "arachne":
 			return 0.85
 		"herald":
 			return 0.8
@@ -134,6 +138,10 @@ static func scale_for(key: String) -> float:
 			return 0.8
 		"aegis":
 			return 0.9
+		"chopper":
+			return 0.9
+		"aegisship":
+			return 1.0
 	return 1.0
 
 static func rotates(key: String) -> bool:
@@ -696,6 +704,12 @@ static func _paint(key: String, f: int, ang: float = 0.0) -> Cv:
 			return _soldier(f, ang, 10)
 		"aatruck":
 			return _aatruck(f, ang)
+		"spider":
+			return _spider(f, ang, 0)
+		"giantspider":
+			return _spider(f, ang, 1)
+		"arachne":
+			return _spider(f, ang, 2)
 		"ally":
 			return _soldier(f, ang, 1)
 		"medic":
@@ -774,6 +788,10 @@ static func _paint(key: String, f: int, ang: float = 0.0) -> Cv:
 			return _hunter(f, ang)
 		"drone":
 			return _drone(f, ang)
+		"chopper":
+			return _chopper(f, ang)
+		"aegisship":
+			return _aegisship(f, ang)
 		"starship":
 			return _starship(f, ang)
 		"corvette":
@@ -956,6 +974,60 @@ static func _tank(f: int, ang: float, variant: int = 0) -> Cv:
 		s.ell(Vector3(1.5, 3.6, 12.6), Vector3(0.6, 0.6, 0.6), [_hx("ff3030")])
 	return s.render(44, 44, 34.0)
 
+# ---- Cursed Garden spiders: 0 spider, 1 Giant Spider, 2 Arachne ----
+const _SP_K := [1.5, 3.2, 5.6]
+const _SP_C := [["1c0e0a", "3c2014", "5e3622", "86583a"], ["10101c", "24203c", "403868", "6a5c9a"], ["08080c", "181820", "2c2c3a", "4c4c62"]]
+
+static func _spider(f: int, ang: float, v: int) -> Cv:
+	var s := Scene3.new(ang)
+	var k: float = _SP_K[v]
+	var body := _P(_SP_C[v])
+	var dk := body.slice(0, 3)
+	var bone := _P(["8a8070", "c8c0b0", "f0e8d8"])
+	var gold := _P(["8a5c14", "d49a2c", "ffd060", "fff2b0"])
+	var mark := _P(["7a2a08", "d86a18", "ffb040"]) if v == 0 else (_P(["5a1c3c", "b83a8c", "ff80d0"]) if v == 1 else gold)
+	var venom := _P(["0a5a18", "30c030", "a0ff60"])
+	var ph: float = [0.0, 1.0, 0.0, -1.0][f % 4]
+	var fw := [4.6, 2.2, -1.4, -4.4]
+	for i in 4:
+		var hx := 2.6 - 1.7 * float(i)
+		for sg: float in [-1.0, 1.0]:
+			var q := ph * (1.0 if (i + (1 if sg > 0.0 else 0)) % 2 == 0 else -1.0) * 1.7
+			var lift := 1.0 if q > 0.8 else 0.0
+			var hip := Vector3(hx, sg * 1.8, 4.2) * k
+			var knee := Vector3(hx + float(fw[i]) * 0.7 + q * 0.4, sg * 6.2, 9.0 + lift) * k
+			var foot := Vector3(hx + float(fw[i]) * 1.5 + q, sg * 10.4, 0.6) * k
+			s.cap(hip, knee, 0.5 * k, dk)
+			s.cap(knee, foot, 0.42 * k, dk)
+	s.ell(Vector3(-5.0, 0.0, 5.4) * k, Vector3(5.6, 4.2, 4.0) * k, body)
+	s.ell(Vector3(2.4, 0.0, 4.8) * k, Vector3(3.4, 3.0, 2.6) * k, body)
+	if v == 0:
+		s.ell(Vector3(-4.4, 0.0, 9.2) * k, Vector3(1.8, 1.0, 0.5) * k, mark)
+		s.ell(Vector3(-6.6, 0.0, 8.4) * k, Vector3(1.2, 0.9, 0.5) * k, mark)
+	elif v == 1:
+		for x: float in [-7.0, -4.6, -2.2]:
+			for sg: float in [-1.0, 1.0]:
+				s.ell(Vector3(x, sg * 2.3, 8.2) * k, Vector3(0.9, 0.9, 0.5) * k, mark)
+		s.ell(Vector3(-4.6, 0.0, 9.4) * k, Vector3(2.4, 1.2, 0.5) * k, mark)
+	else:
+		s.ell(Vector3(-7.0, 0.0, 8.6) * k, Vector3(2.8, 2.4, 1.6) * k, venom)         # glowing venom sac
+		for x: float in [-3.0, -0.8]:
+			s.ell(Vector3(x, 0.0, 9.0) * k, Vector3(0.7, 3.6, 0.5) * k, mark)
+		for e in 5:                                                                      # golden crown
+			var a := float(e) * TAU / 5.0
+			s.cone(Vector3(2.4 + 1.7 * cos(a), 1.7 * sin(a), 7.0) * k, 0.45 * k, 1.5 * k, gold)
+		s.ell(Vector3(2.4, 0.0, 6.6) * k, Vector3(2.2, 2.2, 0.5) * k, gold)
+	var eye := [_hx("ff3030")] if v == 0 else ([_hx("ffd040")] if v == 1 else [_hx("80ff40")])
+	for sg: float in [-1.0, 1.0]:
+		s.ell(Vector3(5.5, sg * 1.0, 6.0) * k, Vector3(0.65, 0.65, 0.65) * k, eye)
+		s.ell(Vector3(5.6, sg * 2.0, 5.2) * k, Vector3(0.5, 0.5, 0.5) * k, eye)
+		s.cap(Vector3(5.4, sg * 0.9, 3.8) * k, Vector3(7.5, sg * 0.6, 2.0) * k, (0.55 if v < 2 else 0.7) * k, bone)
+		if v == 2:
+			s.ell(Vector3(7.6, sg * 0.6, 1.6) * k, Vector3(0.5, 0.5, 0.8) * k, venom)   # dripping fangs
+	var w := int(30.0 * k) + 6
+	var h := int(26.0 * k) + 6
+	return s.render(w, h, float(h) * 0.58)
+
 static func _aatruck(f: int, ang: float) -> Cv:
 	var s := Scene3.new(ang)
 	var trd := _P(["0a0810", "181420", "28222e", "3a3444"])
@@ -1050,10 +1122,33 @@ const _TR_SK := [["2a3a24", "46603a", "6c8a54", "92b078"], ["2c3844", "485a6c", 
 static func _tv(x: float, y: float, z: float, k: float) -> Vector3:
 	return Vector3(x, y, z) * k
 
+# Frames 4-7 of a troll are the overhead swing: arm and weapon go from raised behind the head, over the top, down in front.
+const _SW_PSI := [-25.0, 18.0, 88.0, 128.0]      # arm angle from straight up, degrees (forward is positive)
+const _SW_TH := [-42.0, 6.0, 74.0, 122.0]        # weapon angle, the same way
+
+static func _dir_xz(deg: float) -> Vector3:
+	var a := deg_to_rad(deg)
+	return Vector3(sin(a), 0.0, cos(a))
+
+# The swinging arm: shoulder -> elbow -> hand. Returns the hand position.
+static func _sw_arm(s: Scene3, sh: Vector3, y_hand: float, psi: float, length: float, k: float, skin: Array, hand_col: Array, thick: float) -> Vector3:
+	var d := _dir_xz(psi)
+	var hand := sh + d * length
+	hand.y = y_hand
+	var elbow := sh + _dir_xz(psi - 22.0) * (length * 0.55)
+	elbow.y = (sh.y + y_hand) * 0.5
+	s.cap(_tv(sh.x, sh.y, sh.z, k), _tv(elbow.x, elbow.y, elbow.z, k), thick * k, skin)
+	s.ell(_tv(elbow.x, elbow.y, elbow.z, k), _tv(2.0, 2.0, 2.0, k), hand_col)
+	s.cap(_tv(elbow.x, elbow.y, elbow.z, k), _tv(hand.x, hand.y, hand.z, k), thick * 0.9 * k, skin)
+	s.ell(_tv(hand.x, hand.y, hand.z, k), _tv(2.1, 2.1, 2.1, k), hand_col)
+	return hand
+
 static func _troll(f: int, ang: float, v: int) -> Cv:
 	var s := Scene3.new(ang)
 	var k: float = _TR_K[v]
-	var sw: float = [0.0, 3.4, 0.0, -3.4][f % 4]
+	var swing := f >= 4
+	var sp := clampi(f - 4, 0, 3)
+	var sw: float = [0.0, 3.4, 0.0, -3.4][f % 4] if not swing else [0.0, 0.0, 0.0, 0.0][sp]
 	var sk := _P(_TR_SK[v])
 	var dk := sk.slice(0, 3)
 	var iron := _P(["14161c", "2a2e38", "444c5c", "6c788c"])
@@ -1066,7 +1161,7 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 	var cloth := _P(["3a2a14", "5c4422", "7a5c32"]) if v != 3 else red
 	for sg: float in [-1.0, 1.0]:
 		var z := sw * sg
-		var lift := 1.7 if ((f % 4 == 0 and sg > 0.0) or (f % 4 == 2 and sg < 0.0)) else 0.0     # the swinging leg lifts off the ground
+		var lift := 1.7 if (not swing and ((f % 4 == 0 and sg > 0.0) or (f % 4 == 2 and sg < 0.0))) else 0.0     # the swinging leg lifts off the ground
 		s.cap(_tv(z, sg * 2.6, 1.8 + lift, k), _tv(z * 0.5, sg * 2.6, 7.0, k), 2.1 * k, dk)
 		s.ell(_tv(z * 0.6 + 1.4, sg * 2.6, 1.4 + lift, k), _tv(2.6, 1.9, 1.3, k), dk)
 	s.ell(_tv(0, 0, 10, k), _tv(3.6, 5.0, 4.4, k), dk)
@@ -1078,6 +1173,8 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 		for sg: float in [-1.0, 1.0]:
 			s.ell(_tv(3.6, sg * 2.5, 12.6, k), _tv(1.8, 2.6, 2.0, k), sk.slice(1))
 			s.ell(_tv(-0.2, sg * 6.8, 13.6, k), _tv(2.6, 2.5, 2.5, k), sk.slice(0, 3))
+			if swing and sg > 0.0:
+				continue                                              # this arm is drawn below, with the weapon
 			s.cap(_tv(0.4, sg * 7.0, 13.4, k), _tv(3.4, sg * 7.2, 10.8, k), 1.9 * k, sk)
 			s.ell(_tv(3.8, sg * 7.1, 10.6, k), _tv(2.2, 2.2, 2.2, k), sk.slice(0, 3))
 			s.cap(_tv(4.0, sg * 6.9, 10.4, k), _tv(6.0, sg * 5.6, 10.0, k), 1.8 * k, sk.slice(1))
@@ -1089,7 +1186,35 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 		for sg: float in [-1.0, 1.0]:
 			s.cap(_tv(5.6, sg * 1.6, 15.8, k), _tv(6.4, sg * 1.7, 18.2, k), 0.45 * k, bone)
 			s.ell(_tv(5.5, sg * 1.3, 19.0, k), _tv(0.5, 0.6, 0.45, k), _P(["ffe030"]))
-	if v == 0:
+	var hand_s := Vector3.ZERO
+	if swing and v < 4:
+		hand_s = _sw_arm(s, Vector3(0.4, 7.0, 13.4), 6.0, _SW_PSI[sp], 7.4, k, sk, dk, 1.9)
+		var wd := _dir_xz(_SW_TH[sp])
+		var wy := Vector3(0, 1, 0)
+		match v:
+			0:     # club
+				var tipc := hand_s + wd * 13.0
+				s.cap(_tv(hand_s.x, hand_s.y, hand_s.z, k), _tv(tipc.x, tipc.y, tipc.z, k), 1.3 * k, wood)
+				var hd := tipc + wd * 1.0
+				s.ell(_tv(hd.x, hd.y, hd.z, k), _tv(2.4, 2.4, 3.0, k), wood)
+				for e in 3:
+					var o := wy * float(e - 1) * 1.3
+					var p0 := tipc - wd * 1.2 + o
+					var p1 := tipc + wd * 0.6 + wy * float(e - 1) * 2.4
+					s.cap(_tv(p0.x, p0.y, p0.z, k), _tv(p1.x, p1.y, p1.z, k), 0.3 * k, iron)
+			1:     # axe
+				var tipa := hand_s + wd * 12.0
+				s.cap(_tv(hand_s.x, hand_s.y, hand_s.z, k), _tv(tipa.x, tipa.y, tipa.z, k), 0.8 * k, wood)
+				s.ell(_tv(tipa.x, tipa.y, tipa.z, k), _tv(0.8, 3.4, 2.6, k), iron)
+			2:     # captain: a rock in the fist, hammered down
+				var rk := hand_s + wd * 2.2
+				s.ell(_tv(rk.x, rk.y, rk.z, k), _tv(2.7, 2.7, 2.7, k), rock)
+			3:     # king's club
+				var tipk := hand_s + wd * 15.0
+				s.cap(_tv(hand_s.x, hand_s.y, hand_s.z, k), _tv(tipk.x, tipk.y, tipk.z, k), 1.6 * k, wood)
+				var hk := tipk + wd * 1.2
+				s.ell(_tv(hk.x, hk.y, hk.z, k), _tv(3.0, 3.0, 3.6, k), gold.slice(0, 3))
+	if v == 0 and not swing:
 		s.cap(_tv(6.2, 5.4, 9.5, k), _tv(10.5, 6.0, 22.0, k), 1.3 * k, wood)
 		s.ell(_tv(11, 6.2, 23.0, k), _tv(2.4, 2.4, 3.0, k), wood)
 		for e in 3:
@@ -1100,8 +1225,9 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 			s.cap(_tv(2.8, sg * 3.0, 19.2, k), _tv(2.2, sg * 5.6, 24.2, k), 0.7 * k, bone)
 		s.ell(_tv(5.0, -7.0, 10.6, k), _tv(1.0, 3.8, 4.4, k), iron)
 		s.ell(_tv(5.6, -7.0, 10.6, k), _tv(0.5, 1.6, 1.6, k), gold.slice(0, 3))
-		s.cap(_tv(6.2, 5.4, 8.0, k), _tv(10.0, 5.8, 20.0, k), 0.8 * k, wood)
-		s.ell(_tv(10.2, 5.8, 19.4, k), _tv(0.8, 3.4, 2.6, k), iron)
+		if not swing:
+			s.cap(_tv(6.2, 5.4, 8.0, k), _tv(10.0, 5.8, 20.0, k), 0.8 * k, wood)
+			s.ell(_tv(10.2, 5.8, 19.4, k), _tv(0.8, 3.4, 2.6, k), iron)
 		s.ell(_tv(2.6, 0, 13.6, k), _tv(2.4, 5.2, 1.1, k), iron)
 	if v == 2:
 		s.cap(_tv(-3.2, 0, 6.0, k), _tv(-3.2, 0, 28.0, k), 0.5 * k, wood)
@@ -1110,7 +1236,8 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 		for sg: float in [-1.0, 1.0]:
 			s.ell(_tv(-0.2, sg * 6.8, 15.8, k), _tv(2.8, 2.6, 1.4, k), iron)
 			s.cone(_tv(-0.2, sg * 7.0, 17.4, k), 1.0 * k, 1.8 * k, iron)
-		s.ell(_tv(8.2, 5.2, 11.4, k), _tv(2.6, 2.6, 2.6, k), rock)
+		if not swing:
+			s.ell(_tv(8.2, 5.2, 11.4, k), _tv(2.6, 2.6, 2.6, k), rock)
 		s.ell(_tv(2.8, 0, 19.2, k), _tv(3.3, 3.3, 1.6, k), iron)
 	if v == 3:
 		for e in 5:
@@ -1120,8 +1247,9 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 		s.ell(_tv(-3.0, 0, 11.0, k), _tv(1.4, 6.2, 6.4, k), red)
 		for sg: float in [-1.0, 1.0]:
 			s.ell(_tv(-0.2, sg * 6.8, 15.8, k), _tv(3.0, 2.7, 1.5, k), gold.slice(0, 3))
-		s.cap(_tv(6.2, 5.4, 9.5, k), _tv(11, 6, 24.0, k), 1.6 * k, wood)
-		s.ell(_tv(11.6, 6.2, 25.0, k), _tv(3.0, 3.0, 3.6, k), gold.slice(0, 3))
+		if not swing:
+			s.cap(_tv(6.2, 5.4, 9.5, k), _tv(11, 6, 24.0, k), 1.6 * k, wood)
+			s.ell(_tv(11.6, 6.2, 25.0, k), _tv(3.0, 3.0, 3.6, k), gold.slice(0, 3))
 		s.ell(_tv(8.0, -5.4, 11.4, k), _tv(2.8, 2.8, 2.8, k), rock)
 	if v >= 4:
 		var elite := v == 5
@@ -1140,10 +1268,11 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 			s.ell(_tv(0, sg * 7.6, 15.6, k), _tv(4.0, 3.4, 2.6, k), plate)
 			s.ell(_tv(0.4, sg * 7.8, 17.2, k), _tv(2.8, 2.4, 1.2, k), plate.slice(1))
 			s.cap(_tv(0, sg * 8.6, 17.4, k), _tv(-1.0, sg * 10.4, 22.0, k), 1.0 * k, plate.slice(1))
-			s.cap(_tv(0, sg * 7.2, 14.4, k), _tv(2.6, sg * 6.4, 18.0, k), 2.7 * k, body.slice(1))
-			s.ell(_tv(2.8, sg * 6.2, 18.2, k), _tv(2.6, 2.4, 2.4, k), body)
-			s.cap(_tv(3.0, sg * 6.0, 18.4, k), _tv(5.8, sg * 3.4, 20.2, k), 2.3 * k, body.slice(1))
-			s.ell(_tv(6.2, sg * 3.0, 19.6, k), _tv(2.4, 2.2, 2.2, k), plate)
+			if not swing:
+				s.cap(_tv(0, sg * 7.2, 14.4, k), _tv(2.6, sg * 6.4, 18.0, k), 2.7 * k, body.slice(1))
+				s.ell(_tv(2.8, sg * 6.2, 18.2, k), _tv(2.6, 2.4, 2.4, k), body)
+				s.cap(_tv(3.0, sg * 6.0, 18.4, k), _tv(5.8, sg * 3.4, 20.2, k), 2.3 * k, body.slice(1))
+				s.ell(_tv(6.2, sg * 3.0, 19.6, k), _tv(2.4, 2.2, 2.2, k), plate)
 		s.cap(_tv(0.8, 0, 16.0, k), _tv(1.8, 0, 18.0, k), 3.0 * k, body)
 		s.ell(_tv(2.4, 0, 19.0, k), _tv(3.4, 3.4, 3.0, k), plate.slice(1))
 		s.ell(_tv(4.8, 0, 17.6, k), _tv(1.8, 2.8, 1.1, k), body)
@@ -1159,7 +1288,30 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 			for e2 in 5:
 				var a2 := float(e2) * TAU / 5.0 + 0.3
 				s.cone(_tv(2.4 + 2.6 * cos(a2), 2.6 * sin(a2), 22.0, k), 0.6 * k, 1.4 * k, plate.slice(2))
-		if elite:    # Great Black Mace
+		var hands := Vector3.ZERO
+		var wdir := Vector3(0, 0, 1)
+		if swing:      # both arms bring the weapon down together
+			var bh: Array = []
+			for sg: float in [-1.0, 1.0]:
+				bh.append(_sw_arm(s, Vector3(0.0, sg * 7.4, 15.6), sg * 3.2, _SW_PSI[sp], 9.0, k, body.slice(1), plate, 2.6))
+			hands = ((bh[0] as Vector3) + (bh[1] as Vector3)) * 0.5
+			wdir = _dir_xz(_SW_TH[sp])
+		if swing and elite:    # Great Black Mace, swung
+			var blk2 := _P(["06060a", "14141c", "26262e", "3c3c48"])
+			var tm := hands + wdir * 18.0
+			s.cap(_tv(hands.x, hands.y, hands.z, k), _tv(tm.x, tm.y, tm.z, k), 1.1 * k, blk2)
+			var hm := tm + wdir * 1.6
+			s.ell(_tv(hm.x, hm.y, hm.z, k), _tv(3.6, 3.6, 3.9, k), blk2)
+			s.ell(_tv(hm.x, hm.y, hm.z, k), _tv(3.7, 3.7, 0.7, k), lava)
+			for sy: float in [-1.0, 1.0]:
+				var sp0 := hm + Vector3(0, sy * 3.0, 0)
+				var sp1 := hm + Vector3(0, sy * 5.4, 0)
+				s.cap(_tv(sp0.x, sp0.y, sp0.z, k), _tv(sp1.x, sp1.y, sp1.z, k), 0.8 * k, blk2.slice(2))
+		elif swing:           # Titan: a boulder held in both fists
+			var rb := hands + wdir * 4.0
+			s.ell(_tv(rb.x, rb.y, rb.z, k), _tv(3.4, 3.4, 3.4, k), rock)
+			s.ell(_tv(rb.x + 0.9, rb.y - 1.0, rb.z + 1.2, k), _tv(1.8, 1.6, 1.2, k), rock.slice(2))
+		elif elite:    # Great Black Mace
 			var blk := _P(["06060a", "14141c", "26262e", "3c3c48"])
 			s.cap(_tv(5.8, 3.4, 19.6, k), _tv(10.0, 6.4, 35.0, k), 1.1 * k, blk)
 			s.ell(_tv(5.8, 3.4, 19.4, k), _tv(1.4, 1.4, 1.4, k), blk.slice(1))
@@ -1174,8 +1326,8 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 			s.ell(_tv(5.6, 0, 25.0, k), _tv(3.0, 3.0, 3.0, k), rock)
 			s.ell(_tv(6.6, -1.0, 26.6, k), _tv(1.8, 1.6, 1.2, k), rock.slice(2))
 	var w := int(30.0 * k) + 6
-	var h := int(38.0 * k) + 6
-	var gy := float(h) * 0.80
+	var h := int(44.0 * k) + 6
+	var gy := float(h) * 0.84
 	if v == 5:
 		h += int(10.0 * k)
 		gy += 10.0 * k
@@ -1271,6 +1423,62 @@ static func _starship(f: int, ang: float) -> Cv:
 	s.ell(Vector3(-5, 0, 13), Vector3(5, 0.5, 0.7), _P(["a01818", "d83030"]))
 	return s.render(44, 38, 26.0)
 
+static func _chopper(f: int, ang: float) -> Cv:
+	var s := Scene3.new(ang)
+	var body := _P(["1c2416", "34462a", "54703c", "7a9a58"])
+	var dark := _P(["0a0c08", "1a1e14", "2c3222"])
+	var glass := _P(["1c5868", "3a98b0", "9aeaff"])
+	var metal := _P(["14161c", "2a2e38", "444c5c", "6c788c"])
+	var fire := _P(["a03008", "ff7418", "ffc040"])
+	for sg: float in [-1.0, 1.0]:                          # skids
+		s.cap(Vector3(-3.5, sg * 3.4, 3.2), Vector3(5.5, sg * 3.4, 3.2), 0.5, metal)
+		s.cap(Vector3(-1.0, sg * 3.0, 3.4), Vector3(-1.0, sg * 2.2, 7.0), 0.4, metal)
+		s.cap(Vector3(3.0, sg * 3.0, 3.4), Vector3(3.0, sg * 2.2, 7.0), 0.4, metal)
+	s.cap(Vector3(-5.0, 0, 10.0), Vector3(-15.5, 0, 11.4), 1.2, body)       # tail boom
+	s.ell(Vector3(-15.8, 0, 13.4), Vector3(1.0, 0.5, 2.8), body.slice(1))     # tail fin
+	var tr := 2.4 if f % 2 == 0 else 1.2
+	s.ell(Vector3(-16.0, 1.3, 13.2), Vector3(0.4, 0.5, tr), dark)             # tail rotor
+	for sg: float in [-1.0, 1.0]:                          # stub wings with rocket pods and gun pods
+		s.ell(Vector3(0.0, sg * 5.6, 8.2), Vector3(1.5, 2.6, 0.7), body.slice(1))
+		s.ell(Vector3(2.0, sg * 7.0, 7.6), Vector3(2.6, 1.0, 1.0), dark)
+		s.ell(Vector3(4.4, sg * 7.0, 7.6), Vector3(0.7, 0.8, 0.8), fire.slice(0, 2))
+	s.ell(Vector3(0, 0, 9.6), Vector3(6.4, 3.4, 3.6), body)                    # fuselage
+	s.ell(Vector3(-1.5, 0, 11.4), Vector3(4.0, 2.6, 1.6), body.slice(1))
+	s.ell(Vector3(4.6, 0, 10.4), Vector3(2.8, 2.4, 2.2), glass)                # cockpit
+	s.cap(Vector3(6.6, 1.2, 6.8), Vector3(10.0, 1.2, 6.2), 0.45, dark)         # nose gun
+	s.ell(Vector3(10.2, 1.2, 6.2), Vector3(0.5, 0.5, 0.5), fire.slice(1))
+	s.cap(Vector3(0, 0, 12.6), Vector3(0, 0, 14.0), 0.7, metal)                # rotor mast
+	var th := float(f) * 0.9 + 0.3                                             # the blades turn between the two frames
+	for k in 2:
+		var a := th + float(k) * PI * 0.5
+		var d := Vector3(cos(a), sin(a), 0.0) * 11.5
+		var hub := Vector3(0, 0, 14.2)
+		s.cap(hub - d, hub + d, 0.4, metal)
+	s.ell(Vector3(0, 0, 14.2), Vector3(1.2, 1.2, 0.8), metal.slice(1))
+	return s.render(52, 44, 28.0)
+
+# Space Aegis: a big, armoured starship with shield emitters on its wings.
+static func _aegisship(f: int, ang: float) -> Cv:
+	var s := Scene3.new(ang)
+	var hull := _P(["1c2232", "384460", "586890", "8294c0"])
+	var wing := _P(["0e121c", "1e2638", "2e3a56", "46567c"])
+	var glow := _P(["1a6a80", "40c0e0", "a0f4ff"])
+	var fire := _P(["c05a08", "ff9020", "ffd060"])
+	for y: float in [-4.0, 0.0, 4.0]:
+		s.ell(Vector3(-19.0 - float(f) * 0.7, y, 10), Vector3(3.2, 1.4, 1.4), fire)
+	s.ell(Vector3(-5, -11, 10), Vector3(9, 4.4, 1.1), wing, _rz(-0.5))
+	s.ell(Vector3(-5, 11, 10), Vector3(9, 4.4, 1.1), wing, _rz(0.5))
+	for sg: float in [-1.0, 1.0]:                       # shield emitters
+		s.cap(Vector3(1.0, sg * 11.0, 10), Vector3(1.0, sg * 11.0, 16.5), 0.9, hull)
+		s.ell(Vector3(1.0, sg * 11.0, 17.2), Vector3(1.9, 1.9, 1.9), glow)
+	s.ell(Vector3(0, 0, 10), Vector3(18, 6.0, 4.6), hull)
+	s.ell(Vector3(-4, 0, 13.4), Vector3(9, 4.0, 2.0), hull.slice(1))
+	s.ell(Vector3(5, 0, 15), Vector3(6.5, 3.0, 2.4), hull.slice(1))
+	s.ell(Vector3(9, 0, 16), Vector3(2.8, 1.8, 1.0), glow)
+	s.ell(Vector3(14, 0, 9.5), Vector3(4.0, 2.4, 1.6), glow.slice(0, 2))        # forward cannon glow
+	s.ell(Vector3(-8, 0, 14.4), Vector3(4.0, 0.6, 0.8), _P(["a01818", "d83030"]))
+	return s.render(70, 52, 32.0)
+
 static func _corvette(f: int, ang: float) -> Cv:
 	var s := Scene3.new(ang)
 	var wing := _P(["181c28", "2c3244", "444c64", "5e6888"])
@@ -1358,7 +1566,9 @@ static func _dv(x: float, y: float, z: float) -> Vector3:
 static func _demon(f: int, ang: float) -> Cv:
 	var s := Scene3.new(ang)
 	var fl: float = [0.0, 0.35, 0.6, 0.35][f % 4]
-	var sw: float = [0.0, 2.0, 0.0, -2.0][f % 4]
+	var swing := f >= 4
+	var sp := clampi(f - 4, 0, 3)
+	var sw: float = [0.0, 2.0, 0.0, -2.0][f % 4] if not swing else 0.0
 	var fk: float = [0.0, 1.0, 0.0, 1.0][f % 4]
 	var skin := _P(["1a0206", "3c0609", "621018", "8c1a22"])
 	var dsk := _P(["0a0102", "1c0306", "30060a", "4a0c10"])
@@ -1411,14 +1621,28 @@ static func _demon(f: int, ang: float) -> Cv:
 		s.ell(_dv(0.6, sy * 8.0, 24.0), _dv(2.4, 2.2, 1.0), iron.slice(1))
 		s.cap(_dv(0.6, sy * 8.2, 24.0), _dv(-0.6, sy * 10.8, 29.5), 1.1 * _DK, bone)
 		s.cap(_dv(1.8, sy * 9.4, 23.0), _dv(2.2, sy * 12.6, 26.5), 0.8 * _DK, bone)
+		if swing:
+			continue
 		s.cap(_dv(0.8, sy * 8.2, 20.5), _dv(6.6, sy * 6.6, 17.4), 2.2 * _DK, skin)    # arms
 		s.cap(_dv(6.6, sy * 6.6, 17.4), _dv(10.8, sy * 4.0, 18.6), 1.8 * _DK, dsk)
 		s.ell(_dv(5.4, sy * 7.0, 18.2), _dv(1.8, 1.6, 1.6), iron)
 		for c: float in [-1.0, 0.0, 1.0]:
 			s.cap(_dv(10.8, sy * 4.0 + c, 18.6), _dv(13.4, sy * 3.0 + c * 1.5, 18.0), 0.5 * _DK, bone)
 	var pf: float = [0.0, 0.8, 1.5, 0.8][f % 4]
-	s.ell(_dv(14.2, -3.0, 19.4), _dv(2.4 + pf, 2.4 + pf, 2.4 + pf), ember.slice(0, 3))   # flame in hand
-	s.ell(_dv(14.4, -3.0, 19.8), _dv(1.4, 1.4, 1.4), ember.slice(2))
+	if swing:      # both clawed arms rake down overhead, the flame rides in one fist
+		var wdd := _dir_xz(_SW_TH[sp])
+		for sy: float in [-1.0, 1.0]:
+			var hh := _sw_arm(s, Vector3(0.8, sy * 8.2, 20.5), sy * 4.0, _SW_PSI[sp], 12.0, _DK, skin, iron, 2.2)
+			for c: float in [-1.0, 0.0, 1.0]:
+				var ce := hh + wdd * 3.4 + Vector3(0, c * 1.5, 0)
+				s.cap(_dv(hh.x, hh.y + c, hh.z), _dv(ce.x, ce.y, ce.z), 0.5 * _DK, bone)
+			if sy < 0.0:
+				var fp := hh + wdd * 4.2
+				s.ell(_dv(fp.x, fp.y, fp.z), _dv(2.6 + pf, 2.6 + pf, 2.6 + pf), ember.slice(0, 3))
+				s.ell(_dv(fp.x, fp.y, fp.z + 0.4), _dv(1.5, 1.5, 1.5), ember.slice(2))
+	else:
+		s.ell(_dv(14.2, -3.0, 19.4), _dv(2.4 + pf, 2.4 + pf, 2.4 + pf), ember.slice(0, 3))   # flame in hand
+		s.ell(_dv(14.4, -3.0, 19.8), _dv(1.4, 1.4, 1.4), ember.slice(2))
 	s.ell(_dv(3.2, 0, 25.5), _dv(4.2, 4.6, 4.4), skin)                                # head
 	s.ell(_dv(5.8, 0, 23.3), _dv(2.8, 3.2, 1.6), dsk)                                 # jaw
 	for sy: float in [-1.0, 1.0]:
@@ -2406,13 +2630,18 @@ static func _stealth(f: int, ang: float) -> Cv:
 
 const _FK := 1.55
 
+static func _fp(p: Vector3) -> Vector3:
+	return p * _FK
+
 static func _fv(x: float, y: float, z: float) -> Vector3:
 	return Vector3(x, y, z) * _FK
 
 static func _fallen(f: int, ang: float) -> Cv:
 	var s := Scene3.new(ang)
 	var fl: float = [0.0, 0.5, 0.7, 0.3][f % 4]
-	var sw: float = [0.0, 2.0, 0.0, -2.0][f % 4]
+	var swing := f >= 4
+	var sp := clampi(f - 4, 0, 3)
+	var sw: float = [0.0, 2.0, 0.0, -2.0][f % 4] if not swing else 0.0
 	var gold := _P(["a06818", "e8a830", "ffe070", "fffbd0"])
 	var steel := _P(["30343e", "50566a", "7c84a0", "b4bcd4"])
 	var cloak := _P(["34343c", "585864", "8c8c9c", "c4c4d2"])
@@ -2477,9 +2706,10 @@ static func _fallen(f: int, ang: float) -> Cv:
 			s.ell(_fv(0, sy * 7.8, zz), _fv(4.2 * sc, 3.6 * sc, 1.5), steel if q % 2 == 0 else dk)
 			s.ell(_fv(0.4, sy * 7.8, zz + 0.9), _fv(3.2 * sc, 2.8 * sc, 0.5), gold.slice(0, 3))
 		s.cap(_fv(0, sy * 8.6, 22.5), _fv(-1.5, sy * 11.5, 27.5), 0.9 * _FK, steel)     # pauldron spike
-		s.cap(_fv(0, sy * 7.4, 18.8), _fv(8, sy * 1.8, 15.4), 1.7 * _FK, steel)         # arms reaching the hilt
-		s.ell(_fv(5.4, sy * 3.8, 16.6), _fv(2.6, 1.5, 1.5), gold.slice(0, 3))           # bracers
-		s.ell(_fv(8.4, sy * 1.4, 15.2), _fv(1.5, 1.5, 1.5), dk)                         # gauntlets
+		if not swing:
+			s.cap(_fv(0, sy * 7.4, 18.8), _fv(8, sy * 1.8, 15.4), 1.7 * _FK, steel)         # arms reaching the hilt
+			s.ell(_fv(5.4, sy * 3.8, 16.6), _fv(2.6, 1.5, 1.5), gold.slice(0, 3))           # bracers
+			s.ell(_fv(8.4, sy * 1.4, 15.2), _fv(1.5, 1.5, 1.5), dk)                         # gauntlets
 		var lg := sw if sy < 0.0 else -sw
 		s.cap(_fv(lg, sy * 2.4, 6), _fv(lg * 0.5, sy * 2.4, 9.5), 2.0 * _FK, dk)         # greaves
 	s.cone(_fv(-2.6, 0, 27.5), 4.6 * _FK, 5.0 * _FK, cloak)                          # cloak behind the head
@@ -2489,36 +2719,64 @@ static func _fallen(f: int, ang: float) -> Cv:
 	s.ell(_fv(4.5, 0, 25.0), _fv(0.7, 1.1, 1.3), _P(["3a3e50", "5c6074"]))
 	s.ell(_fv(4.5, -1.2, 27.0), _fv(0.4, 0.9, 0.28), gold.slice(1))
 	s.ell(_fv(4.5, 1.2, 27.0), _fv(0.4, 0.9, 0.28), gold.slice(1))
-	# divine greatsword: gold hilt, flared crossguard with a blue gem, long bright blade, animated light
-	var zs := 14.8
-	var hg := _P(["8a5c14", "d49a2c", "ffd060", "fff2b0"])
-	var bl := _P(["6c7894", "a4b2d0", "d4e0f4", "f4f8ff"])
-	var gl := _P(["fff0a0", "fffbd8", "ffffff"])
-	var gem := _P(["2038a0", "5a88ff", "c8e0ff"])
-	var white := _P(["ffffff"])
-	var pulse: float = [0.0, 0.5, 1.0, 0.5][f % 4]
-	s.ell(_fv(5.2, 0, zs), _fv(1.5, 1.5, 1.5), hg)
-	s.ell(_fv(5.0, 0, zs + 0.9), _fv(0.8, 0.8, 0.6), gem)
-	s.cap(_fv(6.2, 0, zs), _fv(11.0, 0, zs), 0.9 * _FK, hg)
-	s.cap(_fv(11.4, -6.8, zs), _fv(11.4, 6.8, zs), 0.9 * _FK, hg)
-	for sy: float in [-1.0, 1.0]:
-		s.cap(_fv(11.4, sy * 6.8, zs), _fv(13.6, sy * 8.0, zs), 0.8 * _FK, hg)
-		s.ell(_fv(14.0, sy * 8.1, zs), _fv(1.2, 1.4, 0.8), hg)
-		s.cap(_fv(13, sy * (3.6 + 0.5 * pulse), zs - 0.8), _fv(35, sy * (2.0 + 0.3 * pulse), zs - 0.8), (0.9 + 0.4 * pulse) * _FK, _P(["e0b838", "ffe880", "fff6c0"]))   # pulsing golden aura
-	s.ell(_fv(11.6, 0, zs + 0.8), _fv(1.0, 1.0, 0.8), gem)
-	s.cap(_fv(12.8, 0, zs), _fv(30, 0, zs), 2.2 * _FK, bl)
-	s.cap(_fv(30, 0, zs), _fv(36.5, 0, zs), 1.3 * _FK, bl)
-	s.cap(_fv(14, 0, zs + 0.9), _fv(32, 0, zs + 0.9), 0.6 * _FK, _P(["8090b0", "b0c0e0"]))
-	s.cap(_fv(13, -1.8, zs + 0.4), _fv(34, -0.6, zs + 0.4), 0.35 * _FK, gl)
-	s.cap(_fv(13, 1.8, zs + 0.4), _fv(34, 0.6, zs + 0.4), 0.35 * _FK, gl)
-	var sx := 15.0 + float(f % 4) * 5.5                  # a flash of light sliding along the blade
-	s.ell(_fv(sx, 0, zs + 1.2), _fv(3.0, 1.5, 1.0), gl)
-	s.ell(_fv(sx, 0, zs + 1.5), _fv(1.4, 0.9, 0.8), white)
-	var sparks := [[33.0, 2.8, 3.0], [26.0, -3.0, 4.0], [19.0, 3.2, 2.0], [36.0, -2.2, 5.0]]      # twinkling sparks
-	for j in 4:
-		if (j + f) % 4 < 2:
-			var sp: Array = sparks[j]
-			s.ell(_fv(float(sp[0]), float(sp[1]), zs + float(sp[2])), _fv(1.0, 1.0, 1.0), white)
+	if swing:      # the greatsword comes down overhead in both fists
+		var hg2 := _P(["8a5c14", "d49a2c", "ffd060", "fff2b0"])
+		var bl2 := _P(["6c7894", "a4b2d0", "d4e0f4", "f4f8ff"])
+		var gl2 := _P(["fff0a0", "fffbd8", "ffffff"])
+		var gem2 := _P(["2038a0", "5a88ff", "c8e0ff"])
+		var hs: Array = []
+		for sy: float in [-1.0, 1.0]:
+			hs.append(_sw_arm(s, Vector3(0.0, sy * 7.4, 19.0), sy * 1.8, _SW_PSI[sp], 9.0, _FK, steel, dk, 1.7))
+		var hd: Vector3 = ((hs[0] as Vector3) + (hs[1] as Vector3)) * 0.5
+		var wd2 := _dir_xz(_SW_TH[sp])
+		var yv := Vector3(0, 1, 0)
+		var pom := hd - wd2 * 2.0
+		s.ell(_fp(pom), _fv(1.5, 1.5, 1.5), hg2)
+		s.cap(_fp(hd - wd2 * 1.5), _fp(hd + wd2 * 5.0), 0.9 * _FK, hg2)
+		var gc := hd + wd2 * 5.8
+		s.cap(_fp(gc - yv * 6.8), _fp(gc + yv * 6.8), 0.9 * _FK, hg2)
+		s.ell(_fp(gc + wd2 * 0.8), _fv(1.0, 1.0, 0.8), gem2)
+		var b0 := hd + wd2 * 7.0
+		var b1 := hd + wd2 * 25.0
+		var b2 := hd + wd2 * 31.5
+		s.cap(_fp(b0 + yv * 3.4), _fp(b1 + yv * 2.0), (0.9 + 0.5 * float(sp) / 3.0) * _FK, _P(["e0b838", "ffe880", "fff6c0"]))
+		s.cap(_fp(b0 - yv * 3.4), _fp(b1 - yv * 2.0), (0.9 + 0.5 * float(sp) / 3.0) * _FK, _P(["e0b838", "ffe880", "fff6c0"]))
+		s.cap(_fp(b0), _fp(b1), 2.2 * _FK, bl2)
+		s.cap(_fp(b1), _fp(b2), 1.3 * _FK, bl2)
+		s.cap(_fp(b0 - yv * 1.8), _fp(b1 - yv * 0.6), 0.35 * _FK, gl2)
+		s.cap(_fp(b0 + yv * 1.8), _fp(b1 + yv * 0.6), 0.35 * _FK, gl2)
+		s.ell(_fp(b2), _fv(2.0 + float(sp), 2.0 + float(sp), 2.0 + float(sp)), _P(["ffffff"]))
+	else:
+		# divine greatsword: gold hilt, flared crossguard with a blue gem, long bright blade, animated light
+		var zs := 14.8
+		var hg := _P(["8a5c14", "d49a2c", "ffd060", "fff2b0"])
+		var bl := _P(["6c7894", "a4b2d0", "d4e0f4", "f4f8ff"])
+		var gl := _P(["fff0a0", "fffbd8", "ffffff"])
+		var gem := _P(["2038a0", "5a88ff", "c8e0ff"])
+		var white := _P(["ffffff"])
+		var pulse: float = [0.0, 0.5, 1.0, 0.5][f % 4]
+		s.ell(_fv(5.2, 0, zs), _fv(1.5, 1.5, 1.5), hg)
+		s.ell(_fv(5.0, 0, zs + 0.9), _fv(0.8, 0.8, 0.6), gem)
+		s.cap(_fv(6.2, 0, zs), _fv(11.0, 0, zs), 0.9 * _FK, hg)
+		s.cap(_fv(11.4, -6.8, zs), _fv(11.4, 6.8, zs), 0.9 * _FK, hg)
+		for sy: float in [-1.0, 1.0]:
+			s.cap(_fv(11.4, sy * 6.8, zs), _fv(13.6, sy * 8.0, zs), 0.8 * _FK, hg)
+			s.ell(_fv(14.0, sy * 8.1, zs), _fv(1.2, 1.4, 0.8), hg)
+			s.cap(_fv(13, sy * (3.6 + 0.5 * pulse), zs - 0.8), _fv(35, sy * (2.0 + 0.3 * pulse), zs - 0.8), (0.9 + 0.4 * pulse) * _FK, _P(["e0b838", "ffe880", "fff6c0"]))   # pulsing golden aura
+		s.ell(_fv(11.6, 0, zs + 0.8), _fv(1.0, 1.0, 0.8), gem)
+		s.cap(_fv(12.8, 0, zs), _fv(30, 0, zs), 2.2 * _FK, bl)
+		s.cap(_fv(30, 0, zs), _fv(36.5, 0, zs), 1.3 * _FK, bl)
+		s.cap(_fv(14, 0, zs + 0.9), _fv(32, 0, zs + 0.9), 0.6 * _FK, _P(["8090b0", "b0c0e0"]))
+		s.cap(_fv(13, -1.8, zs + 0.4), _fv(34, -0.6, zs + 0.4), 0.35 * _FK, gl)
+		s.cap(_fv(13, 1.8, zs + 0.4), _fv(34, 0.6, zs + 0.4), 0.35 * _FK, gl)
+		var sx := 15.0 + float(f % 4) * 5.5                  # a flash of light sliding along the blade
+		s.ell(_fv(sx, 0, zs + 1.2), _fv(3.0, 1.5, 1.0), gl)
+		s.ell(_fv(sx, 0, zs + 1.5), _fv(1.4, 0.9, 0.8), white)
+		var sparks := [[33.0, 2.8, 3.0], [26.0, -3.0, 4.0], [19.0, 3.2, 2.0], [36.0, -2.2, 5.0]]      # twinkling sparks
+		for j in 4:
+			if (j + f) % 4 < 2:
+				var spk: Array = sparks[j]
+				s.ell(_fv(float(spk[0]), float(spk[1]), zs + float(spk[2])), _fv(1.0, 1.0, 1.0), white)
 	return s.render(150, 140, 82.0)
 
 static func _wisp(f: int, ang: float) -> Cv:

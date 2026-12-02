@@ -149,6 +149,8 @@ var _picks_button: Button
 var _class_note: Label
 var _class_buttons: Dictionary = {}
 var _held_time: float = 0.0
+var _build_box: VBoxContainer
+var _relic_box: VBoxContainer
 var _held_tick: float = 0.0
 
 func _ready() -> void:
@@ -210,6 +212,7 @@ func _ready() -> void:
 	points_row.add_theme_constant_override("separation", 12)
 	right.add_child(points_row)
 	points_row.add_child(_points)
+	_points.visible = false                  # the picks counter is gone: only the "Choose a buff" button shows when a pick is waiting
 	_reset_button = Button.new()
 	_reset_button.focus_mode = Control.FOCUS_NONE
 	_reset_button.custom_minimum_size = Vector2(250, 52)
@@ -217,6 +220,7 @@ func _ready() -> void:
 	Tip.attach(_reset_button, "Reset points", "Takes back all spent stat points so you can spend them again. Click twice to confirm.", "star")
 	_reset_button.pressed.connect(_on_reset_pressed)
 	_reset_button.visible = false
+	_reset_button.custom_minimum_size = Vector2(0, 0)
 	points_row.add_child(_reset_button)
 	_picks_button = Button.new()
 	_picks_button.focus_mode = Control.FOCUS_NONE
@@ -224,21 +228,16 @@ func _ready() -> void:
 	_picks_button.text = Loc.t("Choose a buff")
 	_picks_button.pressed.connect(func() -> void: picks_requested.emit())
 	points_row.add_child(_picks_button)
-	var note := Label.new()
-	note.text = Loc.t("Hover anything to read about it")
-	note.add_theme_font_size_override("font_size", PixelUI.mfs(16))
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size = Vector2(680, 0)
-	note.add_theme_color_override("font_color", PixelUI.DIM)
-	right.add_child(note)
 
 	# --- castle class ---
 	var cls_head := Ornament.new()
 	cls_head.text = Loc.t("Castle class")
 	right.add_child(cls_head)
+	cls_head.visible = false                 # the castle class window section is gone
 	var cls_row := HBoxContainer.new()
 	cls_row.add_theme_constant_override("separation", 10)
 	right.add_child(cls_row)
+	cls_row.visible = false
 	for cid: String in CastleClass.IDS:
 		var cb := Button.new()
 		cb.focus_mode = Control.FOCUS_NONE
@@ -256,6 +255,21 @@ func _ready() -> void:
 	_class_note.custom_minimum_size = Vector2(680, 0)
 	_class_note.add_theme_color_override("font_color", PixelUI.DIM)
 	right.add_child(_class_note)
+	_class_note.visible = false
+
+	# --- the build: every card you hold, with stack counts (scrolls when it grows) ---
+	var build_head := Ornament.new()
+	build_head.text = Loc.t("Build")
+	right.add_child(build_head)
+	_build_box = VBoxContainer.new()
+	right.add_child(_build_box)
+
+	var relic_head := Ornament.new()
+	relic_head.text = Loc.t("Relics")
+	right.add_child(relic_head)
+	_relic_box = VBoxContainer.new()
+	right.add_child(_relic_box)
+
 
 	var n := 1
 	for s in STATS:
@@ -295,6 +309,7 @@ func _ready() -> void:
 		pl.custom_minimum_size = Vector2(150, 0)
 		pl.set_meta("fit", "shrink")
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pl.visible = false                       # stat points are gone: cards replaced them
 		row.add_child(pl)
 		_stat_pts.append(pl)
 		_stat_nodes.append([icon, name_label, val, pl])
@@ -307,15 +322,18 @@ func _ready() -> void:
 		btn.visible = false
 		row.add_child(btn)
 		_stat_buttons.append(btn)
+		row_panel.visible = false                # the stat rows duplicated the left column and made the window too tall
 		n += 1
 
 	# --- weapon upgrade: [current] > [next]  name, who can use it            [Upgrade  coin price] ---
 	var up_head := Ornament.new()
 	up_head.text = Loc.t("Weapon upgrade")
 	right.add_child(up_head)
+	up_head.visible = false                  # weapons evolve through cards now
 	var up_panel := PanelContainer.new()
 	up_panel.add_theme_stylebox_override("panel", PixelUI.plate(Color(0.045, 0.032, 0.024, 0.9), PixelUI.BRONZE, 2))
 	right.add_child(up_panel)
+	up_panel.visible = false
 	var up := HBoxContainer.new()
 	up.add_theme_constant_override("separation", 10)
 	up_panel.add_child(up)
@@ -370,6 +388,7 @@ func _ready() -> void:
 	var lz := HBoxContainer.new()
 	lz.add_theme_constant_override("separation", 8)
 	right.add_child(lz)
+	lz.visible = false                       # the laser sight switch lives in Settings now
 	var lic := IconRect.new()
 	lic.custom_minimum_size = Vector2(34, 34)
 	lic.set_kind("sight")
@@ -580,7 +599,7 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 		c.queue_free()
 	var w := b.weapon_tier
 	var dmg := float(Weapons.DAMAGE[w]) * b.dmg_factor()
-	var shots := b.attack_speed / float(Weapons.INTERVAL[w])
+	var shots := b.atk_total() / float(Weapons.INTERVAL[w])
 
 	# --- header: castle name, where you are, experience ---
 	var name_l := Label.new()
@@ -598,37 +617,81 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 	_bar(b.hp, b.max_hp, Color(0.8, 0.22, 0.18), "%s   %d / %d" % [Loc.t("Health"), ceili(b.hp), ceili(b.max_hp)], "Health", "Your castle's health. At zero the castle falls. Repair it with the Repair skill, or Mechanics repair it slowly.", "walls")
 	if Base.MANA_ON:
 		_bar(b.energy, b.max_energy, Color(0.22, 0.45, 0.9), "%s   %d / %d" % [Loc.t("Mana"), int(b.energy), int(b.max_energy)], "Mana", "Every shot spends mana, and it refills over time. Mana regen and Max mana are stats you can raise.", "energy")
+	if b.shield_cap() > 0.0:
+		_bar(b.shield, b.shield_cap(), Color(0.3, 0.75, 1.0), "%s   %d / %d" % [Loc.t("Shield"), ceili(b.shield), ceili(b.shield_cap())], "Shield", "Absorbs damage before your health. It recharges by itself a few seconds after the last hit.", "shield")
+		_dim("%s %.0f/s  (%s %.1f s)" % [Loc.t("Shield recharge"), b.shield_rate() * b.shield_cap(), Loc.t("after"), b.shield_delay()], "Shield recharge", "How fast the shield refills, and how long it waits after the last hit.", "shield")
+	if b.pop > 0 or b.stacks("gates") > 0:
+		_dim("%s %d   -   %s %d / %d" % [Loc.t("Refugees"), b.pop, Loc.t("Turrets"), b.turret_count(), b.max_auto()], "Refugees", "The refugees living in your castle. Their cards turn them into turrets, repairs and damage. A critical hit costs you one.", "ally")
 	_dim("%s %.1f  (-%d%% %s)" % [Loc.t("Armor"), b.armor_points(), roundi((1.0 - Weapons.armor_mult(b.armor_points())) * 100.0), Loc.t("damage taken")], "Armor", "Armor takes a part of every hit. Enemy shells and beams have their own armor penetration that cancels some of it.", "shield")
 
-	# --- weapon ---
-	_heading("Weapon")
-	var wrow := HBoxContainer.new()
-	wrow.add_theme_constant_override("separation", 14)
-	_info.add_child(wrow)
-	var wic := IconRect.new()
-	wic.custom_minimum_size = Vector2(60, 60)
-	wic.set_kind(Weapons.id_of(w))
-	wic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	wrow.add_child(wic)
-	Tip.attach(wic, Weapons.name_of(w), Weapons.note_of(w), Weapons.id_of(w))
-	var wn := Label.new()
-	wn.text = Loc.t(Weapons.name_of(w))
-	wn.add_theme_font_size_override("font_size", PixelUI.mfs(26))
-	wn.add_theme_color_override("font_color", PixelUI.CREAM)
-	wn.add_theme_constant_override("outline_size", PixelUI.ol(4))
-	wn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	wrow.add_child(wn)
-	Tip.attach(wn, Weapons.name_of(w), Weapons.note_of(w), Weapons.id_of(w))
-	var tiles := GridContainer.new()
-	tiles.columns = 2
-	tiles.add_theme_constant_override("h_separation", 10)
-	tiles.add_theme_constant_override("v_separation", 10)
-	_info.add_child(tiles)
-	_tile(tiles, "%.1f" % dmg, "Damage per shot", "How much damage one shot does, after your damage stat points.")
-	_tile(tiles, "%.1f" % shots, "Shots per second", "How many shots you can fire each second while you have mana.")
-	if Base.MANA_ON:
-		_tile(tiles, "%d" % int(Weapons.ENERGY_COST[w]), "Mana per shot", "How much mana every shot costs.")
-	_tile(tiles, Loc.t("True damage") if Weapons.is_true(float(Weapons.PEN[w])) else "%d" % int(Weapons.PEN[w]), "Armor penetration", "Cancels this many points of enemy armor, so armored mobs take more damage. True damage ignores armor and shields completely.")
+	_dim("%s %d" % [Loc.t("Move speed"), int(b.move_speed * b.move_mult * Relics.mult(b.relics, "spd") * CastleClass.speed(b.cls))], "Move speed", "How fast your castle flies.", "speed")
+
+	# --- weapon (the Shield Castle has no gun: its damage source is the Energy Tower) ---
+	if b.has_tower():
+		_heading("Damage source")
+		var trow := HBoxContainer.new()
+		trow.add_theme_constant_override("separation", 14)
+		_info.add_child(trow)
+		var tic := IconRect.new()
+		tic.custom_minimum_size = Vector2(60, 60)
+		tic.set_kind("star")
+		tic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		trow.add_child(tic)
+		var tdesc := "No gun. The tower arcs lightning into the nearest mobs. Tesla Coil adds bolt targets, Conduit adds damage and armor penetration."
+		Tip.attach(tic, "Energy Tower", tdesc, "star")
+		var tn := Label.new()
+		tn.text = Loc.t("Energy Tower")
+		tn.add_theme_font_size_override("font_size", PixelUI.mfs(26))
+		tn.add_theme_color_override("font_color", PixelUI.CREAM)
+		tn.add_theme_constant_override("outline_size", PixelUI.ol(4))
+		tn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		trow.add_child(tn)
+		Tip.attach(tn, "Energy Tower", tdesc, "star")
+		var cn := b.stacks("conduit")
+		var bolt := Cards.TOWER_DMG * b.dmg_factor() * (1.0 + Cards.CONDUIT_PCT * float(cn))
+		var rate := b.atk_total() / Cards.TOWER_INTERVAL
+		var tg := b.tower_targets()
+		var ttiles := GridContainer.new()
+		ttiles.columns = 2
+		ttiles.add_theme_constant_override("h_separation", 10)
+		ttiles.add_theme_constant_override("v_separation", 10)
+		_info.add_child(ttiles)
+		_tile(ttiles, "%d" % roundi(bolt * float(tg) * rate), "Damage per second", "Damage per bolt times bolts per second times targets, with all your cards and bonuses right now.")
+		_tile(ttiles, "%.1f" % bolt, "Damage per bolt", "How much damage one bolt does to each mob it hits, after your damage stat points and Conduit.")
+		_tile(ttiles, "%.1f" % rate, "Bolts per second", "How many times the tower strikes each second. Attack speed makes it faster.")
+		_tile(ttiles, "%d" % tg, "Bolt targets", "How many mobs one strike hits at the same time. Each Tesla Coil adds one.")
+		_tile(ttiles, "%d" % int(Cards.TOWER_RANGE), "Tower range", "The tower only strikes mobs inside this distance.")
+		_tile(ttiles, "%d" % int(Cards.CONDUIT_PEN * float(cn)), "Armor penetration", "Cancels this many points of enemy armor. Every Conduit adds more.")
+	else:
+		_heading("Weapon")
+		var wrow := HBoxContainer.new()
+		wrow.add_theme_constant_override("separation", 14)
+		_info.add_child(wrow)
+		var wic := IconRect.new()
+		wic.custom_minimum_size = Vector2(60, 60)
+		wic.set_kind(Weapons.id_of(w))
+		wic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		wrow.add_child(wic)
+		Tip.attach(wic, Weapons.name_of(w), Weapons.note_of(w), Weapons.id_of(w))
+		var wn := Label.new()
+		wn.text = Loc.t(Weapons.name_of(w))
+		wn.add_theme_font_size_override("font_size", PixelUI.mfs(26))
+		wn.add_theme_color_override("font_color", PixelUI.CREAM)
+		wn.add_theme_constant_override("outline_size", PixelUI.ol(4))
+		wn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		wrow.add_child(wn)
+		Tip.attach(wn, Weapons.name_of(w), Weapons.note_of(w), Weapons.id_of(w))
+		var tiles := GridContainer.new()
+		tiles.columns = 2
+		tiles.add_theme_constant_override("h_separation", 10)
+		tiles.add_theme_constant_override("v_separation", 10)
+		_info.add_child(tiles)
+		_tile(tiles, "%d" % roundi(dmg * shots), "Damage per second", "Damage per shot times shots per second, with all your cards and bonuses right now.")
+		_tile(tiles, "%.1f" % dmg, "Damage per shot", "How much damage one shot does, after your damage stat points.")
+		_tile(tiles, "%.1f" % shots, "Shots per second", "How many shots you can fire each second while you have mana.")
+		if Base.MANA_ON:
+			_tile(tiles, "%d" % int(Weapons.ENERGY_COST[w]), "Mana per shot", "How much mana every shot costs.")
+		_tile(tiles, Loc.t("True damage") if Weapons.is_true(float(Weapons.PEN[w])) else "%d" % int(Weapons.PEN[w]), "Armor penetration", "Cancels this many points of enemy armor, so armored mobs take more damage. True damage ignores armor and shields completely.")
 
 	if Base.HELPERS_ON:
 		# --- helpers and turrets ---
@@ -662,10 +725,21 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 	Tip.attach(gc, "Gold", "Dropped by every kill. Spend it on weapon upgrades and the Shipyard.", "coin")
 	Tip.attach(gl, "Gold", "Dropped by every kill. Spend it on weapon upgrades and the Shipyard.", "coin")
 	_dim("%s %d" % [Loc.t("Repair cost"), b.repair_cost()], "Repair and skills", "What the Repair skill costs right now (it grows with your level and the health it would restore), and the cooldowns of your skills.", "repair")
+	if b.skill_slots.size() > 3 and Cards.ult_of(b.cards) != "":
+		var uid := Cards.ult_of(b.cards)
+		_dim("%s: %s  (%s)   %d s" % [Loc.t("Ultimate"), Loc.t(Cards.name_of(uid)), Loc.t("key 4"), int(Cards.ult_cd(uid))], Cards.name_of(uid), Loc.t(Cards.desc_of(uid)), Cards.icon_of(uid))
 	_dim("%s %d s / %d s" % [Loc.t("Skills"), int(Base.BOOST_COOLDOWN), int(Base.REPAIR_COOLDOWN)], "Repair and skills", "What the Repair skill costs right now (it grows with your level and the health it would restore), and the cooldowns of your skills.", "repair")
 	_dim(str(ctx.get("stats", "")))
 	_dim("%s %d" % [Loc.t("Power"), int(ctx.get("power", 0))], "Power", "One number for how strong your castle is. Mobs have a power too, so you can compare.", "damage")
 
+	for c in _build_box.get_children():
+		_build_box.remove_child(c)
+		c.queue_free()
+	_build_box.add_child(CardHistory.make_stacks(b, 680.0, 280.0))
+	for c in _relic_box.get_children():
+		_relic_box.remove_child(c)
+		c.queue_free()
+	_relic_box.add_child(CardHistory.make_relics(b))
 	_points.text = "%s: %d" % [Loc.t("Level-up picks"), b.picks]
 	_picks_button.visible = b.picks > 0
 	_class_note.text = Loc.t(str(CastleClass.info(b.cls)["note"]))
@@ -685,7 +759,7 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 			"damage":
 				bv = "%.1f -> %.1f" % [float(Weapons.DAMAGE[w]), float(Weapons.DAMAGE[w]) * b.damage_mult]
 			"attack":
-				bv = "100%% -> %d%%" % roundi(b.attack_speed * 100.0)
+				bv = "100%% -> %d%%" % roundi(b.atk_total() * 100.0)
 			"regen":
 				bv = "20.0 -> %.1f" % b.energy_regen
 			"energy":
@@ -714,12 +788,34 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 
 	_w_from.set_kind(Weapons.id_of(w))
 	Tip.attach(_w_from, Weapons.name_of(w), Weapons.note_of(w), Weapons.id_of(w), Loc.t("Your current weapon"))
-	if w >= Weapons.MAX_TIER:
+	var typed := CastleType.valid(b.ctype)
+	var evos: Array = Cards.next_evos(b) if typed else []
+	if (typed and evos.is_empty()) or (not typed and w >= Weapons.MAX_TIER):
 		_w_to.visible = false
 		_w_arrow.visible = false
 		_weapon_label.text = Loc.t("maximum weapon reached")
 		_weapon_note.text = Loc.t("Gunners can only use up to the Gatling Gun")
 		_weapon_button.text = "MAX"
+		_weapon_button.icon = null
+		_weapon_button.disabled = true
+	elif typed and not evos.is_empty():
+		# the weapon evolves through level-up cards (the tree can fork): show where it can go and how far the build is
+		var e0: Dictionary = evos[0]
+		var names: Array = []
+		for e in evos:
+			names.append(Loc.t(str((e as Dictionary)["name"])))
+		var have: int = mini(int(e0["have"]), int(e0["need"]))
+		var prog := "%d / %d  %s" % [have, int(e0["need"]), Loc.t(str(e0["tag"]))]
+		var t0 := int(e0["tier"])
+		_w_to.visible = true
+		_w_arrow.visible = true
+		_w_to.set_kind(Weapons.id_of(t0))
+		var tip_body := Weapons.note_of(t0) + "\n" + Loc.t("Level-up cards of your build line (%s) bring the next weapon. When you have enough, its evolution card is offered at every level-up.") % Loc.t(str(e0["tag"]))
+		Tip.attach(_w_to, " / ".join(names), tip_body, Weapons.id_of(t0), prog)
+		Tip.attach(_weapon_label, " / ".join(names), tip_body, Weapons.id_of(t0), prog)
+		_weapon_label.text = " / ".join(names)
+		_weapon_note.text = Loc.t("Evolves through level-up cards") + (("  +  " + Loc.t("a relic")) if bool(e0["relic"]) else "")
+		_weapon_button.text = prog
 		_weapon_button.icon = null
 		_weapon_button.disabled = true
 	else:

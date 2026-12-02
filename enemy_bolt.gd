@@ -24,6 +24,7 @@ var blast_radius: float = 90.0
 var pierce: bool = false           # Hell Arrows: cannot be shot down, fly through everything
 var max_range: float = 3200.0
 var _travelled: float = 0.0
+var _sc_hit: Array = []            # scenery this shell has already damaged
 var _t: float = 0.0
 
 # Only guided projectiles (Apocalypse Tank missiles, seeking Void Orbs) can be shot down; everything else flies through our shots.
@@ -45,17 +46,38 @@ func _process(delta: float) -> void:
 	var step := speed * delta
 	position += direction * step
 	_travelled += step
+	if not dest_mode:
+		var scn := Scenery.along(position - direction * step, position, 6.0, _sc_hit)
+		if scn != null:
+			_sc_hit.append(scn)
+			scn.hit(damage * 2.0)
 	if dest_mode:
 		if position.distance_to(dest) <= step + 2.0:
 			position = dest
+			var landed_on := base_ref != null and is_instance_valid(base_ref) and base_ref.position.distance_to(dest) <= blast_radius + reach * 0.6
+			Scenery.blast(dest, blast_radius, damage * 3.0)
+			if style == "webarrow":
+				if landed_on:
+					Fx.spawn(get_parent(), "spark", dest, Color(0.5, 1.0, 0.3), "", 1.0, 0.35)
+					hit_base.emit(damage)
+				else:
+					var pp := PoisonPuddle.new()                      # a miss leaves a pool of poison where the arrow lands
+					pp.position = dest
+					pp.dps = maxf(1.0, damage * 0.35)
+					pp.base_ref = base_ref
+					get_parent().add_child(pp)
+					Fx.spawn(get_parent(), "spark", dest, Color(0.6, 0.4, 1.0), "", 1.2, 0.4)
+				Sfx.play("bolt", -6.0)
+				queue_free()
+				return
 			Fx.spawn(get_parent(), "explosion", dest, Color.WHITE, "", blast_radius / 90.0, 0.6)
 			Sfx.play("rocket_boom", -4.0)
-			if base_ref != null and is_instance_valid(base_ref) and base_ref.position.distance_to(dest) <= blast_radius + reach * 0.6:
+			if landed_on:
 				hit_base.emit(damage)
 			queue_free()
 			return
 	elif base_ref != null and position.distance_to(base_ref.position) <= reach:
-		if style == "rock" or style == "missile" or style == "voidorb" or style == "holy" or style == "thorn" or style == "bubble" or style == "laser" or style == "lightblade" or style == "acid":
+		if style == "rock" or style == "missile" or style == "voidorb" or style == "holy" or style == "thorn" or style == "bubble" or style == "laser" or style == "lightblade" or style == "acid" or style == "webarrow":
 			Fx.spawn(get_parent(), "explosion", position, Color.WHITE, "", 0.7, 0.45)
 		hit_base.emit(damage)
 		queue_free()
@@ -108,6 +130,25 @@ func _draw() -> void:
 			PixelFx.disc(self, Vector2.ZERO, 8.0, Color(0.05, 0.2, 0.05))
 			PixelFx.disc(self, Vector2.ZERO, 6.0, Color(0.35, 0.85, 0.2))
 			PixelFx.disc(self, Vector2(-2.0, -2.0), 2.5, Color(0.8, 1.0, 0.5))
+		"web":
+			var wsd := dir.orthogonal()
+			for sg in [-1.0, 1.0]:
+				PixelFx.line(self, -dir * 6.0, -dir * 30.0 + wsd * 10.0 * sg, Color(0.9, 0.92, 1.0, 0.5), 2.0)
+			PixelFx.line(self, -dir * 4.0, -dir * 34.0, Color(0.9, 0.92, 1.0, 0.45), 2.0)
+			PixelFx.disc(self, Vector2.ZERO, 12.0, Color(0.55, 0.58, 0.7, 0.35))
+			PixelFx.disc(self, Vector2.ZERO, 9.0, Color(0.85, 0.88, 0.95))
+			PixelFx.ring(self, Vector2.ZERO, 7.0, Color(0.5, 0.52, 0.65), 2.0)
+			PixelFx.line(self, Vector2(-6.0, 0.0), Vector2(6.0, 0.0), Color(0.5, 0.52, 0.65), 2.0)
+			PixelFx.line(self, Vector2(0.0, -6.0), Vector2(0.0, 6.0), Color(0.5, 0.52, 0.65), 2.0)
+		"webarrow":
+			var asd := dir.orthogonal()
+			PixelFx.line(self, -dir * 4.0, -dir * 36.0, Color(0.45, 0.9, 0.25, 0.4), 8.0)
+			PixelFx.line(self, -dir * 24.0, dir * 18.0, Color(0.06, 0.1, 0.05), 5.0)
+			PixelFx.line(self, -dir * 24.0, dir * 18.0, Color(0.85, 0.88, 0.95), 2.5)
+			PixelFx.line(self, dir * 18.0, dir * 8.0 + asd * 7.0, Color(0.5, 1.0, 0.3), 3.0)
+			PixelFx.line(self, dir * 18.0, dir * 8.0 - asd * 7.0, Color(0.5, 1.0, 0.3), 3.0)
+			PixelFx.disc(self, dir * 19.0, 5.0, Color(0.55, 1.0, 0.3))
+			PixelFx.disc(self, dir * 19.0, 2.5, Color(0.9, 1.0, 0.6))
 		"bullet":
 			PixelFx.line(self, Vector2.ZERO, -dir * 22.0, Color(1.0, 0.35, 0.3, 0.6), 3.0)
 			PixelFx.disc(self, Vector2.ZERO, 6.0, Color(0.15, 0.03, 0.02))

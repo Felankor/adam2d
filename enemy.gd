@@ -19,7 +19,7 @@ var kind: String = "soldier"      # "soldier", "tank", "mech", "worm", "golem", 
 # Movement domain: where a unit can be and what it can be blocked by. GROUND walks on land and goes round water and lava,
 # WATER floats only on water (no unit uses it yet), AIR flies over everything. Weapons and map rules can use this later.
 enum Domain { GROUND, WATER, AIR }
-const AIR_KINDS := ["bee", "hunter", "void", "herald", "fighter", "antflyer", "wisp", "phantom", "falcon", "warthog", "stealth"]
+const AIR_KINDS := ["bee", "hunter", "void", "herald", "fighter", "antflyer", "wisp", "phantom", "falcon", "warthog", "stealth", "chopper"]
 const JET_KINDS := ["phantom", "falcon", "warthog", "stealth"]     # strafing jets: they fly in, fire, peel away and come back
 const JET_CAP := 90
 static var view_rect: Rect2 = Rect2()        # what the camera sees (+ margin): enemies off screen skip their extra drawing
@@ -51,6 +51,7 @@ var power_mult: float = 1.0       # manual tweak for the PowerScore (see power.g
 var mud: bool = false              # a Mud Golem (brown clay golem called by the Mud Colossus)
 var is_minion: bool = false       # summoned by a boss: no gold, vanishes when the boss dies
 var is_ally: bool = false
+var is_convoy: bool = false      # a refugee of the "Protect the convoy" wave
 var hp: float = 10.0
 var max_hp: float = 10.0
 var speed: float = 70.0
@@ -106,11 +107,24 @@ var _art: Dictionary = {}
 var _art_key: String = ""
 var _push: Vector2 = Vector2.ZERO   # knockback velocity, decays smoothly
 var _slow_time: float = 0.0         # while > 0 the enemy moves slower after a hit
+# Elements (see Ammo): burning, chilled and frozen
+var _burn_t: float = 0.0
+var _burn_dps: float = 0.0
+var _burn_acc: float = 0.0
+var _burn_tick: float = 0.0
+var _ember: int = 0                 # Scorched Earth level: dying while burning leaves a field of fire
+var _chill: int = 0                 # chills so far; Ammo.CHILL_NEEDED freezes
+var _chill_t: float = 0.0
+var _frozen_t: float = 0.0
+var _frost_immune: float = 0.0      # a mob that has just thawed cannot be frozen again at once
+var _shatter: int = 0               # Glass Shards level: dying frozen bursts into ice shards
+var raider: bool = false             # Guard-the-Stronghold waves: this mob attacks the Stronghold instead of the castle
 var art_scale: float = 1.0          # extra size of the sprite (Heavy / Apocalypse Tank)
 var master: Enemy = null            # a Sinner remembers the Demon that spawned it
 var _sinners_alive: int = 0
 var stand_off: float = 0.0          # ships: keep this fraction of shoot_range from the target (0 = charge in)
 var _orbit: float = 1.0
+var _burst: int = 0                 # Chopper: machine-gun bursts fired so far (every 12th shot is a pair of rockets)
 var _clones_alive: int = 0           # a Fallen Angel counts its living duplicates
 var _clone_cd: float = 6.0
 var _life_t: float = 0.0             # a duplicate fades after this many seconds (0 = lives on)
@@ -121,6 +135,12 @@ var _slam_t: float = 0.0
 var _slam_fx: float = 0.0
 var _missile_cd: float = 3.0        # Apocalypse Tank: time to the next guided missile
 const SLAM_TIME := 0.8
+# Trolls, Demons and Fallen Angels swing their weapon overhead, top to bottom: the blow (or the thrown rock) lands at 60% of the swing.
+const SWING_ART := ["troll", "trollwarrior", "trollcaptain", "trollking", "titan", "demon", "fallen"]
+const SWING_TIME := 0.7
+var _swing_t: float = 0.0
+var _swing_hit: bool = false
+var _swing_throw: bool = false
 # Apocalypse Tank: a golden shield that makes it untouchable for 5 s (when it is hit critically or drops below 30% health).
 const INVULN_TIME := 5.0
 const INVULN_COOLDOWN := 20.0           # from the moment it starts, so it comes back 15 s after it ends
@@ -489,7 +509,41 @@ static func make(k: String, level: int) -> Enemy:
 			e.shoot_interval = 0.9
 			e._shoot_cd = randf_range(0.5, 1.6)
 			e.reward = 14 + int(level * 1.0)
-			e.radius = 30.0
+			e.radius = 42.0
+			e.art_scale = 1.4
+		"spider":     # Cursed Garden: a quick hunter that leaps at the castle from a distance
+			e.hp = (20.0 + lvl * 5.5) * GameState.hp_mult()
+			e.speed = minf(105.0 + lvl * 3.0, 190.0) * GameState.speed_mult()
+			e.damage = 1.6 * dmg_mult
+			e.armor = 2.0
+			e.reward = 3 + int(level * 0.45)
+			e.radius = 17.0
+			e._leap_cd = randf_range(0.3, 1.6)
+		"giantspider":  # Cursed Garden: calls 7 spiders and shoots webs from afar that cripple the castle's movement
+			e.hp = (140.0 + lvl * 34.0) * GameState.hp_mult()
+			e.speed = minf(46.0 + lvl * 1.5, 80.0) * GameState.speed_mult()
+			e.damage = 3.0 * dmg_mult
+			e.armor = 8.0
+			e.shoots = true
+			e.shoot_range = randf_range(560.0, 640.0)
+			e.shoot_interval = 3.2
+			e._shoot_cd = randf_range(1.0, 2.5)
+			e.reward = 22 + int(level * 1.8)
+			e.radius = 38.0
+			e._sinner_cd = 0.4
+		"arachne":    # Cursed Garden: the queen of the spiders - calls 3 Giant Spiders, poison web-arrows, every attack poisons
+			e.hp = (1000.0 + lvl * 210.0) * GameState.hp_mult()
+			e.speed = minf(40.0 + lvl * 1.2, 62.0) * GameState.speed_mult()
+			e.damage = 5.0 * dmg_mult
+			e.armor = 14.0
+			e.armor_pen = 8.0
+			e.shoots = true
+			e.shoot_range = randf_range(760.0, 860.0)
+			e.shoot_interval = 1.9
+			e._shoot_cd = randf_range(1.0, 2.0)
+			e.reward = 160 + int(level * 6.0)
+			e.radius = 64.0
+			e._sinner_cd = 1.0
 		"soul":       # Forgotten Realm: Lesser Soul - the grey-white cousin of the Sinner, faster and frailer
 			e.hp = (16.0 + lvl * 4.0) * GameState.hp_mult()
 			e.speed = minf(46.0 + lvl * 2.5, 105.0) * 2.1 * GameState.speed_mult()
@@ -606,15 +660,35 @@ static func make(k: String, level: int) -> Enemy:
 			e.power_mult = 1.4
 			e.reward = 3 + int(level * 0.4)
 			e.radius = 16.0
-		"aegis":      # energy shield soaks damage first, recharges if you stop hitting it
-			e.hp = (24.0 + lvl * 3.5) * GameState.hp_mult()
-			e.speed = minf(45.0 + lvl * 1.5, 90.0) * GameState.speed_mult()
-			e.damage = 1.8 * dmg_mult
-			e.armor = 10.0
-			e.shield_max = e.hp * 0.8
+		"aegis":      # Space: a big shielded starship. The energy shield soaks damage first and recharges if you stop hitting it
+			e.hp = (80.0 + lvl * 10.0) * GameState.hp_mult()
+			e.speed = minf(40.0 + lvl * 1.2, 80.0) * GameState.speed_mult()
+			e.damage = 3.5 * dmg_mult
+			e.armor = 25.0
+			e.armor_pen = 12.0
+			e.shield_max = e.hp * 1.2
 			e.shield = e.shield_max
-			e.reward = 4 + int(level * 0.5)
-			e.radius = 20.0
+			e.shoots = true
+			e.shoot_range = randf_range(420.0, 500.0)
+			e.shoot_interval = 1.8
+			e._shoot_cd = randf_range(0.6, 1.6)
+			e.reward = 9 + int(level * 1.0)
+			e.radius = 44.0
+		"chopper":    # attack helicopter: machine gun plus pairs of small rockets, keeps its distance like a ship
+			e.hp = (60.0 + lvl * 9.0) * GameState.hp_mult()
+			e.speed = minf(95.0 + lvl * 1.5, 150.0) * GameState.speed_mult()
+			e.damage = 0.9 * dmg_mult
+			e.armor = 12.0
+			e.shoots = true
+			e.shoot_range = randf_range(620.0, 740.0)
+			e.shoot_interval = 0.26
+			e.stand_off = 0.75
+			e._shoot_cd = randf_range(0.3, 1.2)
+			e.dodge_chance = 0.2
+			e.dodge_cd_time = 1.2
+			e.dodge_dash = 260.0
+			e.reward = 6 + int(level * 0.7)
+			e.radius = 34.0
 		_:
 			e.kind = "soldier"
 			e.hp = (10.0 + lvl * 4.0) * GameState.hp_mult()
@@ -622,7 +696,7 @@ static func make(k: String, level: int) -> Enemy:
 			e.damage = 1.0 * dmg_mult
 			e.reward = 1 + int(level * 0.5)
 			e.radius = 15.0
-	if space_mode and (e.kind == "tank" or e.kind == "heavytank" or e.kind == "apoctank" or e.kind == "mech" or e.kind == "soldier"):
+	if space_mode and (e.kind == "tank" or e.kind == "heavytank" or e.kind == "apoctank" or e.kind == "mech" or e.kind == "soldier" or e.kind == "aegis"):
 		e.space = true
 		match e.kind:
 			"tank", "heavytank", "apoctank":      # starship
@@ -630,6 +704,8 @@ static func make(k: String, level: int) -> Enemy:
 				e.dodge_chance = 0.5
 				e.dodge_cd_time = 1.5
 				e.dodge_dash = 380.0
+			"aegis":
+				e.speed *= 1.0
 			"mech":      # space corvette
 				e.speed *= 1.25
 				e.dodge_chance = 0.8
@@ -794,9 +870,12 @@ func _update_sprite() -> void:
 		_art = MobArt.frames(_art_key, MobArt.dir_of(_heading))
 	_sprite.offset = _art["off"]
 	var n: int = _art["n"]
-	var fr := int(floorf(_walk * MobArt.frame_rate(_art_key))) % n
+	var nw := 4 if (n == 8 and _art_key in SWING_ART) else n       # frames 0-3 walk, 4-7 the overhead swing
+	var fr := int(floorf(_walk * MobArt.frame_rate(_art_key))) % nw
 	if fr < 0:
-		fr += n
+		fr += nw
+	if _swing_t > 0.0:
+		fr = 4 + mini(3, int((1.0 - _swing_t / SWING_TIME) * 4.0))
 	_sprite.texture = (_art["flash" if _flash > 0.0 else "tex"] as Array)[fr]
 	var k := MobArt.PX * MobArt.scale_for(_art_key)
 	if is_small:
@@ -808,10 +887,10 @@ func _update_sprite() -> void:
 	_sprite.scale = Vector2(k, k)
 	_sprite.position = Vector2(0.0, -sin(clampf(1.0 - _slam_t / SLAM_TIME, 0.0, 1.0) * PI) * 26.0) if _slam_t > 0.0 else Vector2.ZERO
 	if _leap_t > 0.0:
-		_sprite.position = Vector2(0.0, -sin(clampf(1.0 - _leap_t / LEAP_TIME, 0.0, 1.0) * PI) * (34.0 if kind == "stalker" else 70.0))
+		_sprite.position = Vector2(0.0, -sin(clampf(1.0 - _leap_t / LEAP_TIME, 0.0, 1.0) * PI) * (34.0 if kind == "stalker" else (30.0 if kind == "spider" else 70.0)))
 	var gait := MobArt.gait_of(_art_key)
-	if gait != 0 and _slam_t <= 0.0 and _leap_t <= 0.0:
-		var cyc := _walk * MobArt.frame_rate(_art_key) / float(maxi(n, 1)) * TAU      # one full walk cycle = TAU
+	if gait != 0 and _slam_t <= 0.0 and _leap_t <= 0.0 and _swing_t <= 0.0:
+		var cyc := _walk * MobArt.frame_rate(_art_key) / float(maxi(nw, 1)) * TAU      # one full walk cycle = TAU
 		var wob := float(get_instance_id() % 13)
 		if gait == 1:
 			var up := 0.5 + 0.5 * cos(cyc * 2.0)                  # highest when the legs pass, lowest at full stride
@@ -830,6 +909,15 @@ func _update_sprite() -> void:
 		elif kind != "stealth":
 			_sprite.position.y += sin(float(Time.get_ticks_msec()) * 0.004 + wob) * radius * 0.12   # hover
 	_update_invuln_fx()
+	if _invuln <= 0.0:
+		if _frozen_t > 0.0:
+			_sprite.modulate = Color(0.55, 0.8, 1.4)
+		elif _chill > 0:
+			_sprite.modulate = Color(1.0 - 0.1 * float(_chill), 1.0 - 0.03 * float(_chill), 1.0 + 0.08 * float(_chill))
+		elif _burn_t > 0.0:
+			_sprite.modulate = Color(1.35, 0.8 + 0.15 * sin(float(Time.get_ticks_msec()) * 0.02), 0.6)
+		else:
+			_sprite.modulate = Color.WHITE
 	if MobArt.rotates(_art_key):
 		_sprite.rotation = _heading
 	elif MobArt.flips(_art_key):
@@ -886,9 +974,133 @@ func _tick_common(delta: float) -> void:
 
 # Speed after the hit-slow is applied (35% speed right after a hit, recovering).
 func _move_speed() -> float:
+	var chilled := 1.0 - 0.08 * float(_chill) if _chill > 0 else 1.0
 	if _slow_time <= 0.0:
-		return speed
-	return speed * lerpf(1.0, 0.35, clampf(_slow_time / 0.4, 0.0, 1.0))
+		return speed * chilled
+	return speed * chilled * lerpf(1.0, 0.35, clampf(_slow_time / 0.4, 0.0, 1.0))
+
+# ---------- elements ----------
+
+# The element of this mob: the chapter decides (Hell = fire, High Mountains = ice, Deep Ocean = water), and a boss
+# is the full thing. Fire mobs shrug off fire and fear ice; ice mobs the other way round; water mobs put fire out.
+var _elem: String = "?"
+
+func element() -> String:
+	if _elem == "?":
+		_elem = ""
+		if not is_ally and kind != "pillar" and kind != "minicastle":
+			match terrain_biome:
+				7:
+					_elem = "fire"
+				2:
+					_elem = "ice"
+				6:
+					_elem = "water"
+	return _elem
+
+# How strongly the element shows: 1 for a boss, 0.4 for an ordinary mob of the chapter.
+func elem_power() -> float:
+	return 1.0 if kind == "boss" else 0.4
+
+func ignite(dps: float, dur: float, ember: int = 0) -> void:
+	if dead or is_ally or kind == "pillar":
+		return
+	var el := element()
+	if el == "fire":
+		if kind == "boss":
+			return                                      # a fire boss cannot be set on fire
+		dps *= 0.4
+	elif el == "water":
+		dur *= 0.5
+	_burn_dps = maxf(_burn_dps, dps)
+	_burn_t = maxf(_burn_t, dur)
+	_ember = maxi(_ember, ember)
+
+func chill(n: int, shatter: int = 0) -> void:
+	if dead or is_ally or kind == "pillar":
+		return
+	if element() == "ice" and (kind == "boss" or randf() < 0.6):
+		return                                          # an ice boss cannot be chilled
+	_shatter = maxi(_shatter, shatter)
+	if _frozen_t > 0.0 or _frost_immune > 0.0:
+		return
+	_chill += n
+	_chill_t = 4.0
+	if _chill >= Ammo.CHILL_NEEDED:
+		_chill = 0
+		var big := kind in ["apoctank", "fallen", "titan", "trollking", "antking", "antqueen", "arachne", "demon", "carrier", "pillar"]
+		_frozen_t = Ammo.FREEZE_TIME * (0.4 if big else 1.0)       # bosses and elites thaw much sooner
+		Fx.spawn(get_parent(), "spark", position, Color(0.7, 0.92, 1.0), "", 1.6, 0.4)
+		Sfx.play("shield_hit", -6.0)
+
+func _status_tick(delta: float) -> void:
+	_frost_immune = maxf(_frost_immune - delta, 0.0)
+	if _frozen_t > 0.0:
+		_frozen_t -= delta
+		if _frozen_t <= 0.0:
+			_frozen_t = 0.0
+			_frost_immune = 4.0
+			_shatter = 0
+	elif _chill > 0:
+		_chill_t -= delta
+		if _chill_t <= 0.0:
+			_chill = 0
+			_shatter = 0
+	if _burn_t > 0.0:
+		_burn_t -= delta
+		_burn_acc += _burn_dps * delta
+		_burn_tick -= delta
+		if _burn_tick <= 0.0:
+			_burn_tick = 0.5
+			Fx.spawn(get_parent(), "spark", position + Vector2(randf_range(-0.5, 0.5), randf_range(-0.6, 0.2)) * radius, Color(1.0, 0.5, 0.1), "", 0.6, 0.3)
+			if _burn_acc >= 1.0:
+				var d := _burn_acc
+				_burn_acc = 0.0
+				_dot(d)
+		if _burn_t <= 0.0:
+			_burn_dps = 0.0
+			_burn_acc = 0.0
+
+# Damage over time: ignores armor and shields, no knockback and no hit sound.
+func _dot(amount: float) -> void:
+	if dead or _invuln > 0.0:
+		return
+	var par := get_parent()
+	var d := minf(amount, hp)
+	hp -= amount
+	dealt_total += maxf(d, 0.0)
+	_flash = 0.05
+	_bar_time = 2.0
+	Fx.spawn(par, "number", position + Vector2(randf_range(-10.0, 10.0), -radius - 6.0), Color(1.0, 0.55, 0.15), str(int(ceil(amount))), 0.7, 0.55)
+	if hp <= 0.0:
+		dead = true
+		_tell_master()
+		_death_elements(par)
+		Fx.spawn(par, "spark", position, Color(1.0, 0.45, 0.1), "", 1.7, 0.5, true)
+		Sfx.play("kill")
+		died.emit(self)
+		queue_free()
+
+# Dying burning leaves a field of fire (Scorched Earth); dying frozen bursts into ice shards (Glass Shards).
+func _death_elements(par: Node) -> void:
+	if _burn_t > 0.0 and _ember > 0:
+		FirePatch.make(par, position, maxf(_burn_dps, 3.0), _ember)
+	if _frozen_t > 0.0 and _shatter > 0:
+		var dmg := maxf(max_hp * 0.25, 30.0) * float(_shatter)
+		var r := Ammo.SHATTER_RADIUS
+		Fx.spawn(par, "spark", position, Color(0.75, 0.95, 1.0), "", 2.6, 0.5, true)
+		for i in 7:
+			var a := TAU * float(i) / 7.0 + randf() * 0.4
+			Fx.spawn(par, "spark", position + Vector2.RIGHT.rotated(a) * randf_range(0.4, 1.0) * r, Color(0.6, 0.88, 1.0), "", 1.2, 0.4)
+		Sfx.play("shield_hit", -2.0)
+		Sfx.play("block", -4.0)
+		var me := self
+		for o in Field.near(position, r):
+			if o == me or o.dead or o.is_ally:
+				continue
+			if position.distance_to(o.position) - o.radius <= r:
+				o.take_damage(dmg, 0.0)
+				o.chill(2, _shatter)
 
 # Called on every hit: pushes the enemy back a little and slows it briefly.
 func _hit_reaction(from_dir: Vector2, strength: float) -> void:
@@ -929,6 +1141,24 @@ func _special_tick(delta: float) -> void:
 					_scale_pop = 0.3
 					Sfx.play("boss_summon", -4.0)
 					request.emit("kingguards", self, 3)
+		"giantspider":
+			if _sinners_alive <= 0 and dist_t < 1200.0:         # calls 7 spiders; when they are gone, more come after a pause
+				_sinner_cd -= delta
+				if _sinner_cd <= 0.0:
+					_sinners_alive = 7
+					_sinner_cd = 14.0
+					_scale_pop = 0.25
+					Sfx.play("boss_summon", -5.0)
+					request.emit("spiders", self, 7)
+		"arachne":
+			if _sinners_alive <= 0 and dist_t < 1500.0:         # calls 3 Giant Spiders (they do not call spiders of their own)
+				_sinner_cd -= delta
+				if _sinner_cd <= 0.0:
+					_sinners_alive = 3
+					_sinner_cd = 20.0
+					_scale_pop = 0.3
+					Sfx.play("boss_summon", -3.0)
+					request.emit("giantspiders", self, 3)
 		"antqueen":
 			_sinner_cd -= delta
 			if _sinner_cd <= 0.0 and _sinners_alive < 14:
@@ -1020,6 +1250,18 @@ func _do_shot() -> void:
 		f = (target - position).normalized()      # guns and launchers swivel; the hull keeps its own heading
 	var origin := position + f * (radius * 1.0 if kind in WATER_KINDS else 38.0 * maxf(art_scale, 1.0))
 	match kind:
+		"chopper":
+			var cf := (target - position).normalized()
+			var cmuz := position + cf * 30.0
+			_burst += 1
+			if _burst % 12 == 0:                  # two small rockets, one from each pod
+				var cs := cf.orthogonal() * 18.0
+				launch.emit("rocket", cmuz + cs, target, damage * 1.8)
+				launch.emit("rocket", cmuz - cs, target, damage * 1.8)
+				Sfx.play("rocket", -6.0)
+			else:
+				launch.emit("tracer", cmuz, target + Vector2(randf_range(-30.0, 30.0), randf_range(-30.0, 30.0)), damage)
+				Sfx.play("tank_fire", -14.0)
 		"cruiser":
 			var cside := f.orthogonal() * radius * 0.32
 			shoot.emit(origin + cside, damage)
@@ -1099,6 +1341,14 @@ func _do_shot() -> void:
 		"golem":
 			launch.emit("rock", position + f * radius * 0.8, target, damage * (0.55 if is_small else 0.9))
 			Sfx.play("bolt", -4.0)
+		"giantspider":
+			launch.emit("web", position + f * radius * 0.9, target, damage)
+			Sfx.play("bolt", -4.0)
+		"arachne":
+			var wside := f.orthogonal() * radius * 0.25
+			launch.emit("webarrow", position + f * radius * 0.9 + wside, target, damage)
+			launch.emit("webarrow", position + f * radius * 0.9 - wside, target, damage)
+			Sfx.play("bolt", -2.0)
 		"thornling":
 			launch.emit("thorn", position + f * radius * 0.9, target, damage)
 			Sfx.play("bolt", -5.0)
@@ -1187,6 +1437,10 @@ func _process(delta: float) -> void:
 		return
 	_tick_common(delta)
 	_special_tick(delta)
+	_status_tick(delta)
+	if _frozen_t > 0.0:                         # frozen solid: no moving, no shooting
+		queue_redraw()
+		return
 	if kind == "pillar":                        # a pillar never moves and never "arrives"
 		queue_redraw()
 		return
@@ -1196,6 +1450,23 @@ func _process(delta: float) -> void:
 		if _slam_t <= 0.0:
 			_slam_t = 0.0
 			_land()
+		queue_redraw()
+		return
+	if _swing_t > 0.0:                          # a troll's overhead swing: it stands still meanwhile
+		_swing_t -= delta
+		_heading = (target - position).angle()
+		if not _swing_hit and _swing_t <= SWING_TIME * 0.4:
+			_swing_hit = true
+			if _swing_throw:
+				_do_shot()
+			else:
+				dead = true
+				_tell_master()
+				arrived.emit(self)
+				queue_free()
+				return
+		if _swing_t <= 0.0:
+			_swing_t = 0.0
 		queue_redraw()
 		return
 	if _leap_t > 0.0:                           # a Demon leaping over lava: fast, straight, ignores the ground
@@ -1208,7 +1479,7 @@ func _process(delta: float) -> void:
 			if Backdrop.liquid_at(terrain_biome, position):
 				_leap_t = 0.2                   # still over the lava: keep going
 			else:
-				_leap_cd = randf_range(2.2, 3.4) if kind == "stalker" else (randf_range(3.0, 5.0) if kind == "fallen" else 0.4)
+				_leap_cd = randf_range(2.2, 3.4) if (kind == "stalker" or kind == "spider") else (randf_range(3.0, 5.0) if kind == "fallen" else 0.4)
 				_scale_pop = 0.15
 		queue_redraw()
 		return
@@ -1236,7 +1507,7 @@ func _process(delta: float) -> void:
 				_peel_t = randf_range(1.6, 2.4)
 			queue_redraw()
 			return
-	if kind in WATER_KINDS and not is_ally and stand_off > 0.0 and dist <= shoot_range:
+	if (kind in WATER_KINDS or kind == "chopper") and not is_ally and stand_off > 0.0 and dist <= shoot_range:
 		_ship_move(delta, to_target, dist)
 		queue_redraw()
 		return
@@ -1246,8 +1517,15 @@ func _process(delta: float) -> void:
 		_shoot_cd -= delta
 		if _shoot_cd <= 0.0:
 			_shoot_cd = shoot_interval
-			_do_shot()
+			if _art_key in SWING_ART:
+				_swing_start(true)
+			else:
+				_do_shot()
 		position += _update_dodge(delta) * delta
+		queue_redraw()
+		return
+	if dist <= reach and _art_key in SWING_ART:
+		_swing_start(false)
 		queue_redraw()
 		return
 	if dist <= reach:
@@ -1258,7 +1536,7 @@ func _process(delta: float) -> void:
 		return
 	var dir := to_target / dist
 	_heading = dir.angle()
-	if kind == "stalker" and not is_ally and _leap_cd <= 0.0 and dist > reach + 170.0 and dist < reach + 420.0:
+	if (kind == "stalker" or kind == "spider") and not is_ally and _leap_cd <= 0.0 and dist > reach + 170.0 and dist < reach + 420.0:
 		# pounce: a low, fast leap straight at the castle
 		_leap_dir = dir
 		_leap_t = LEAP_TIME * clampf((dist - reach - 40.0) / (LEAP_SPEED * LEAP_TIME), 0.3, 1.0)
@@ -1276,6 +1554,12 @@ func _process(delta: float) -> void:
 	position += step
 	_walk += delta * spd * 0.12
 	queue_redraw()
+
+func _swing_start(throw: bool) -> void:
+	_swing_t = SWING_TIME
+	_swing_hit = false
+	_swing_throw = throw
+	_heading = (target - position).angle()
 
 # Walking units do not cross ponds and lava: they slide along the bank, and only wade through
 # (slowly) when they have been stuck for a few seconds, so a wave can never get stuck for good.
@@ -1375,7 +1659,7 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 		_hit_sfx("shield_hit")
 		return
 	var armor_factor := Weapons.armor_mult(armor, pen)
-	var raw := amount * armor_factor * dmg_taken_mult
+	var raw := amount * armor_factor * dmg_taken_mult * (Ammo.FROZEN_TAKEN if _frozen_t > 0.0 else 1.0)
 	var absorbed := 0.0
 	if shield > 0.0 and not Weapons.is_true(pen):
 		absorbed = minf(shield, raw)
@@ -1399,7 +1683,7 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 	var kick := 1.6 if crit else 1.0
 	var back := -Vector2.RIGHT.rotated(_heading)
 	match kind:
-		"tank", "golem", "demon", "heavytank", "stalker", "thornling", "angler", "cruiser", "missilecruiser", "carrier", "warthog", "fallen", "aatruck", "antking", "antqueen", "antwarden", "troll", "trollwarrior", "trollcaptain", "trollking", "titan":
+		"tank", "golem", "demon", "heavytank", "stalker", "thornling", "angler", "cruiser", "missilecruiser", "carrier", "warthog", "fallen", "aatruck", "giantspider", "arachne", "antking", "antqueen", "antwarden", "troll", "trollwarrior", "trollcaptain", "trollking", "titan":
 			_hit_reaction(back, (35.0 if kind == "tank" else 20.0) * kick)    # heavy: barely moves
 		"apoctank":
 			pass                                  # elite: no knockback and no hit-slow, shots do not push it around
@@ -1423,7 +1707,7 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 		_hit_sfx("block")
 	else:
 		Fx.spawn(par, "spark", position, Color(1.0, 0.85, 0.3), "", 1.0, 0.35)
-		_hit_sfx("hit_heavy" if kind in ["tank", "heavytank", "apoctank", "golem", "demon", "mech", "cruiser", "missilecruiser", "carrier", "warthog", "stealth", "fallen", "aatruck", "troll", "trollwarrior", "trollcaptain", "trollking", "titan"] else "hit")
+		_hit_sfx("hit_heavy" if kind in ["tank", "heavytank", "apoctank", "golem", "demon", "mech", "cruiser", "missilecruiser", "carrier", "warthog", "stealth", "fallen", "aatruck", "giantspider", "arachne", "troll", "trollwarrior", "trollcaptain", "trollking", "titan"] else "hit")
 	var shown := str(int(ceil(dealt + absorbed)))
 	if crit:
 		shown += "!"
@@ -1431,6 +1715,7 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 	if hp <= 0.0:
 		dead = true
 		_tell_master()
+		_death_elements(par)
 		if kind == "tank" or kind == "hunter" or kind == "mech" or kind == "golem" or kind == "demon" or kind == "heavytank" or kind == "apoctank" or kind in JET_KINDS or kind == "antking" or kind == "antqueen" or kind == "trollking" or kind == "titan" or kind == "pillar" or kind == "carrier":
 			Fx.spawn(par, "explosion", position, Color.WHITE, "", 1.0, 0.6, true)
 			Sfx.play("explode")
@@ -1497,8 +1782,9 @@ func _draw_overlays() -> void:
 		var frac := clampf(shield / maxf(shield_max, 0.001), 0.0, 1.0)
 		if frac > 0.0:
 			draw_set_transform(Vector2.ZERO, _heading, Vector2.ONE)
-			PixelFx.arc(self, Vector2.ZERO, 26.0, -1.0, 1.0, Color(0.35, 0.9, 1.0, 0.25 + 0.65 * frac), 6.0)
-			PixelFx.arc(self, Vector2.ZERO, 26.0, -1.0, 1.0, Color(0.85, 1.0, 1.0, 0.6 * frac), 2.0)
+			var ar := maxf(26.0, radius * 1.15)
+			PixelFx.arc(self, Vector2.ZERO, ar, -1.0, 1.0, Color(0.35, 0.9, 1.0, 0.25 + 0.65 * frac), 6.0)
+			PixelFx.arc(self, Vector2.ZERO, ar, -1.0, 1.0, Color(0.85, 1.0, 1.0, 0.6 * frac), 2.0)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # A ship's bubbling wake: bubbles spring up along both sides of the hull and trail off behind it. They get

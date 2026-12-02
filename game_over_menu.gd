@@ -6,6 +6,9 @@ signal retry_requested
 signal quit_requested
 
 var _info: Label
+var base_ref: Base = null          # set by the game: the castle whose cards are shown
+var _box: VBoxContainer
+var _hist: Control = null
 var _retry: Button
 
 func _ready() -> void:
@@ -25,20 +28,27 @@ func _ready() -> void:
 
 	var panel := PanelContainer.new()
 	var sb := PixelUI.box(Color(0.1, 0.05, 0.04, 0.97), Color(0.7, 0.32, 0.18))
-	sb.set_content_margin_all(46)
+	sb.set_content_margin_all(34)
 	panel.add_theme_stylebox_override("panel", sb)
 	center.add_child(panel)
 	PixelUI.fit(panel)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 20)
+	box.add_theme_constant_override("separation", 16)
+	box.custom_minimum_size = Vector2(700, 0)
 	panel.add_child(box)
+	_box = box
 
-	box.add_child(PixelTitle.make("Your castle has been destroyed!", 40, PixelUI.BAD))
+	box.add_child(PixelTitle.make("Your castle has been destroyed!", 30, PixelUI.BAD))
 
 	_info = Label.new()
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_info.add_theme_font_size_override("font_size", PixelUI.mfs(24))
+	_info.add_theme_font_size_override("font_size", PixelUI.mfs(26))
+	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info.custom_minimum_size = Vector2(660, 0)
+	_info.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.02))
+	_info.add_theme_constant_override("outline_size", PixelUI.ol(3))
+	_info.add_theme_constant_override("line_spacing", 6)
 	box.add_child(_info)
 
 	box.add_child(HSeparator.new())
@@ -50,13 +60,20 @@ func _button(text: String, handler: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(480, 68)
-	b.add_theme_font_size_override("font_size", PixelUI.mfs(30))
+	b.custom_minimum_size = Vector2(600, 60)
+	b.add_theme_font_size_override("font_size", PixelUI.mfs(28))
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(handler)
 	return b
 
 func open(info: String, retry_text: String) -> void:
+	if _hist != null and is_instance_valid(_hist):
+		_hist.queue_free()
+	_hist = null
+	if base_ref != null and not base_ref.card_log.is_empty():
+		_hist = CardHistory.make(base_ref, 640.0, 168.0)
+		_box.add_child(_hist)
+		_box.move_child(_hist, _info.get_index() + 1)
 	_info.text = info
 	_retry.text = retry_text
 	modulate.a = 0.0

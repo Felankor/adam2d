@@ -56,7 +56,7 @@ static func castle_dps(weapon_tier: int, energy_regen: float, dmg_mult: float, a
 	var interval: float = Weapons.INTERVAL[weapon_tier]
 	var cost: float = Weapons.cost(weapon_tier)
 	var dmg: float = Weapons.DAMAGE[weapon_tier]
-	var shots := atk / interval if cost <= 0.0 else minf(atk / interval, energy_regen / cost)
+	var shots := atk / interval if (cost <= 0.0 or not Base.MANA_ON) else minf(atk / interval, energy_regen / cost)
 	var dps := dmg * shots
 	if autos > 0:
 		var adm: float = Weapons.AUTO_DAMAGE[mini(weapon_tier, Weapons.AUTO_MAX_TIER)]
@@ -67,7 +67,7 @@ static func castle_ehp(max_hp: float, shield: float = 0.0) -> float:
 	return max_hp + shield   # the Energy Shield is a second health bar (the Barrier skill is gone)
 
 static func of_base(b: Base) -> float:
-	var dps := castle_dps(b.weapon_tier, b.energy_regen, b.damage_mult, b.auto_cannons, b.auto_interval, b.attack_speed)
+	var dps := castle_dps(b.weapon_tier, b.energy_regen, b.damage_mult, b.turret_count(), b.auto_interval, b.atk_total())
 	return score(castle_ehp(b.max_hp, b.shield_cap()), dps)
 
 # Power of one freshly made enemy of this kind (handy for building wave budgets).

@@ -6,6 +6,7 @@ signal damaged(amount: float)
 signal critical(amount: float)
 signal blocked
 signal shield_broken
+signal card_proc(id: String)        # a rule card just did something (Immortal Keep, Shatter): the game shows a note
 signal poisoned
 signal burning(dps: float)
 signal status(text: String, kind: String)
@@ -63,10 +64,40 @@ var xp: int = 0                     # XP towards the next level
 var free_points: int = 0            # old unspent stat points (only used while loading an old save)
 var picks: int = 0                  # level-up buff choices waiting (one per level)
 var cls: String = "standard"        # castle class (see CastleClass)
+var ctype: String = ""              # castle type chosen at the start of a new game (see CastleType); "" = old save / hub
+var _tower_cd: float = 0.0
+var _tower_flash: float = 0.0
+var _bolts: Array = []              # lightning on screen: [from (world), to (world), time left]
+var swarm_time: float = 0.0         # Swarm Strike (ultimate): seconds left
+var _dr_ang: Array[float] = []
+var _dr_aim: Array[float] = []
+var _dr_cd: Array[float] = []
+var _dr_n: Array[int] = []
+var _dr_flash: Array[float] = []
 var dash_time: float = 0.0
 var _dash_dir: Vector2 = Vector2.RIGHT
 var push_fx: float = 0.0            # 1 -> 0 while the Mob Push ring expands
 var stat_pts: Dictionary = {}       # points spent per stat id; each point = +1% over the default
+var cards: Dictionary = {}          # level-up cards held: card id -> stacks (see Cards)
+var relics: Array = []              # relic ids held (dropped by Rogue Castles, see Relics)
+var card_log: Array = []            # every pick in order: [card id, castle level, rarity]
+var heat: float = 0.0               # Hot Barrels: 0..1
+var streak_n: int = 0              # Kill Streak: kills in the current streak
+var streak_t: float = 0.0
+var pop: int = 0                    # refugees living in the castle (Refugee Fortress build)
+var warden_time: float = 0.0
+var fort_time: float = 0.0        # Fortress Mode (ultimate): seconds left
+var _react_n: int = 0
+var _react_t: float = 0.0
+var _still_t: float = 0.0
+var phantom_time: float = 0.0     # Phantom Storm (ultimate): seconds left
+var _ph_acc: float = 0.0
+var _slip_t: float = 0.0
+var rain_time: float = 0.0         # Rain of Fire (ultimate): seconds left
+var _rain_acc: float = 0.0
+var _rain_n: int = 0
+var aegis_time: float = 0.0         # Aegis Overload (ultimate): seconds of invulnerability left
+var _thorn_cd: float = 0.0
 
 var max_energy: float = 100.0
 var energy: float = 100.0
@@ -113,6 +144,10 @@ var _poison_acc: float = 0.0
 var burn_time: float = 0.0          # seconds of burning left (Hell Lord fire and arrows)
 var burn_dps: float = 0.0
 var _burn_acc: float = 0.0
+var stun_time: float = 0.0          # stunned: cannot move or shoot
+var freeze_time: float = 0.0        # frozen solid: cannot move
+var shock_time: float = 0.0         # shocked: takes 25% more damage
+var _st_max: Dictionary = {}        # the longest each status has run (the HUD icons use it for their bars)
 var slow_time: float = 0.0          # seconds the castle is slowed (Mud Colossus mud)
 var slow_factor: float = 1.0
 var _vel: Vector2 = Vector2.ZERO
@@ -131,6 +166,9 @@ var _heal_acc: float = 0.0
 var _anim: float = 0.0
 var _hurt: float = 0.0
 var _muzzle: float = 0.0
+const CHARGE_MAX := 1.5             # hold the right mouse button this long for a full charge
+const CHARGE_MIN := 0.3             # released earlier than this: nothing is fired
+var charge_t: float = 0.0
 var _gat_spin: float = 0.0          # Gatling barrel turn (cycles)
 var _gat_rate: float = 0.0
 var _pix: PixelCastle = null
@@ -147,6 +185,34 @@ func _ready() -> void:
 		_pix = PixelCastle.new()
 		add_child(_pix)
 
+# ---------- castle type: start loadout, gun or tower, drones ----------
+
+func start_as(id: String) -> void:
+	if not CastleType.valid(id):
+		return
+	ctype = id
+	var d := CastleType.info(id)
+	auto_cannons = int(d["turrets"])
+	var starter := str(d["starter"])
+	var sd := Cards.info(starter)
+	var pts := 0
+	if str(sd["kind"]) == "stat":
+		pts = int((Buffs.PTS[str(sd["stat"])] as Array)[1])
+	grant_card(starter, pts, 1)
+	shield = -1.0
+
+func has_gun() -> bool:
+	return CastleType.has_gun(ctype)
+
+func has_tower() -> bool:
+	return CastleType.has_tower(ctype)
+
+func drone_count() -> int:
+	return stacks("dronebay") if ctype == "drone" else 0
+
+func tower_targets() -> int:
+	return 1 + Cards.COIL_N * stacks("coil")
+
 func body_radius() -> float:
 	return (42.0 + tier * 5.0) * CastleArt.SCALE
 
@@ -158,7 +224,7 @@ func hit_radius() -> float:
 
 # XP needed to go from this level to the next one.
 static func xp_needed(lv: int) -> int:
-	return 30 + 15 * lv + 2 * lv * lv
+	return 60 + 30 * lv + 4 * lv * lv
 
 # Adds XP; returns how many levels were gained.
 func add_xp(amount: int) -> int:
@@ -171,9 +237,13 @@ func add_xp(amount: int) -> int:
 		gained += 1
 	return gained
 
+# Attack speed with the relics.
+func atk_total() -> float:
+	return attack_speed * Relics.mult(relics, "atk") * (1.0 + Cards.HEAT_PCT * float(stacks("hotbarrels")) * heat)
+
 # Max health including the Max health stat points (+1% per point).
 func hp_total() -> float:
-	return float(TIER_HP[tier] + hp_bonus) * pow(1.01, float(int(stat_pts.get("health", 0)))) * CastleClass.hp(cls)
+	return float(TIER_HP[tier] + hp_bonus) * pow(1.01, float(int(stat_pts.get("health", 0)))) * CastleClass.hp(cls) * Relics.mult(relics, "hp")
 
 # Spends one stat point (each point = +1% over the default value).
 func spend_point(id: String) -> bool:
@@ -217,7 +287,92 @@ func spend_point(id: String) -> bool:
 func shield_cap() -> float:
 	if not shield_on():
 		return 0.0
-	return max_hp * SHIELD_BASE * pow(1.01, float(int(stat_pts.get("eshield", 0))))
+	return max_hp * SHIELD_BASE * pow(1.01, float(int(stat_pts.get("eshield", 0)))) * (1.0 + Cards.SHELL_PCT * float(stacks("shell"))) * Relics.mult(relics, "shield")
+
+func shield_delay() -> float:
+	return maxf(SHIELD_DELAY - Cards.WIND_DELAY * float(stacks("wind")), Cards.WIND_MIN) if stacks("wind") > 0 else SHIELD_DELAY
+
+func shield_rate() -> float:
+	return SHIELD_RECHARGE * (1.0 + Cards.WIND_RATE * float(stacks("wind"))) * Relics.mult(relics, "recharge")
+
+func stacks(id: String) -> int:
+	return int(cards.get(id, 0))
+
+# How many cards of each tag the castle holds: {tag: count}.
+func tag_counts() -> Dictionary:
+	return Cards.tag_counts(cards)
+
+# A new wave starts (room for once-per-wave card effects).
+func new_wave() -> void:
+	pass
+
+# A level-up card: stat cards add stat points, rule cards just count (their effects read `cards`).
+func grant_card(id: String, pts: int, rar: int) -> void:
+	if not Cards.valid(id):
+		return
+	var old_cap := shield_cap()
+	var d := Cards.info(id)
+	if str(d["kind"]) == "stat":
+		grant_buff(str(d["stat"]), pts)
+	cards[id] = int(cards.get(id, 0)) + 1
+	if id == "gates":
+		add_refugees(Cards.GATES_N)
+	if (Cards.DATA[id] as Dictionary).has("ult"):
+		skill_slots[3] = id                            # the ultimate goes on skill key 4
+		skill_cd_max[3] = Cards.ult_cd(id)
+		skill_cd[3] = 0.0
+	card_log.append([id, xp_level, rar])
+	if card_log.size() > 400:
+		card_log.pop_front()
+	if shield >= 0.0 and shield_cap() > old_cap:
+		shield += shield_cap() - old_cap              # a bigger shield comes in full
+	queue_redraw()
+
+# Takes one pick of a card back (the Dockyard sells cards): stat points leave again, rule cards count down.
+# `rar` is the rarity the card was picked at. Returns false when the castle does not hold it.
+func revoke_card(id: String, rar: int) -> bool:
+	if not Cards.valid(id) or int(cards.get(id, 0)) <= 0:
+		return false
+	var d := Cards.info(id)
+	if str(d["kind"]) == "stat":
+		var stat := str(d["stat"])
+		var pts := int((Buffs.PTS[stat] as Array)[clampi(rar, 0, (Buffs.PTS[stat] as Array).size() - 1)])
+		for i in pts:
+			if int(stat_pts.get(stat, 0)) <= 0:
+				break
+			stat_pts[stat] = int(stat_pts[stat]) - 1
+			match stat:
+				"damage":
+					damage_mult /= 1.01
+				"attack":
+					attack_speed /= 1.01
+				"regen":
+					energy_regen /= 1.01
+				"energy":
+					max_energy /= 1.01
+					energy = minf(energy, max_energy)
+				"speed":
+					move_mult /= 1.01
+	cards[id] = int(cards[id]) - 1
+	if int(cards[id]) <= 0:
+		cards.erase(id)
+		if (Cards.DATA[id] as Dictionary).has("ult") and skill_slots[3] == id:
+			skill_slots[3] = ""
+			skill_cd[3] = 0.0
+			skill_cd_max[3] = 1.0
+	if id == "gates":
+		pop = maxi(pop - Cards.GATES_N, 0)
+	for i in range(card_log.size() - 1, -1, -1):
+		var e: Array = card_log[i]
+		if str(e[0]) == id and int(e[2]) == rar:
+			card_log.remove_at(i)
+			break
+	max_hp = hp_total()
+	hp = minf(hp, max_hp)
+	if shield > shield_cap():
+		shield = shield_cap()
+	queue_redraw()
+	return true
 
 # The Energy Shield is a build now: it exists once you hold at least one Shield point (a level-up card).
 func shield_on() -> bool:
@@ -257,7 +412,8 @@ func reset_stat_points() -> int:
 	var total := 0
 	for id in stat_pts.keys():
 		total += int(stat_pts[id])
-	if total <= 0:
+	var ncards := card_log.size()
+	if total <= 0 and ncards <= 0:
 		return 0
 	damage_mult /= pow(1.01, float(int(stat_pts.get("damage", 0))))
 	attack_speed /= pow(1.01, float(int(stat_pts.get("attack", 0))))
@@ -266,11 +422,26 @@ func reset_stat_points() -> int:
 	move_mult /= pow(1.01, float(int(stat_pts.get("speed", 0))))
 	energy = minf(energy, max_energy)
 	stat_pts.clear()
+	pop = maxi(pop - Cards.GATES_N * stacks("gates"), 0)       # the refugees from Open Gates leave with their cards
+	cards.clear()
+	card_log.clear()
+	aegis_time = 0.0
+	rain_time = 0.0
+	phantom_time = 0.0
+	fort_time = 0.0
+	warden_time = 0.0
+	_react_n = 0
+	heat = 0.0
+	streak_n = 0
+	skill_slots[3] = ""
+	skill_cd[3] = 0.0
+	skill_cd_max[3] = 1.0
 	max_hp = hp_total()
 	hp = minf(hp, max_hp)
-	free_points += total
+	var back := ncards if ncards > 0 else ceili(float(total) / 5.0)
+	picks += back                                    # every card picked comes back as a pick
 	queue_redraw()
-	return total
+	return back
 
 # True once the Auto fire rate stat has reached its cap (no more points can go into it).
 func auto_rate_maxed() -> bool:
@@ -310,17 +481,34 @@ func heal(amount: float) -> void:
 
 # Castle armor: 3 per castle stage plus 0.5 per Armor stat point.
 func armor_points() -> float:
-	return maxf(3.0 * float(tier) + 0.5 * float(int(stat_pts.get("armor", 0))) + CastleClass.armor(cls), 0.0)
+	var a := 3.0 * float(tier) + 0.5 * float(int(stat_pts.get("armor", 0))) + CastleClass.armor(cls) + Relics.armor_bonus(relics)
+	if stacks("laststand") > 0 and hp < max_hp * Cards.LAST_STAND_HP:
+		a += Cards.LAST_STAND_ARMOR * float(stacks("laststand"))
+	if stacks("overflow") > 0 and shield >= shield_cap() * Cards.OVERFLOW_FILL and shield_cap() > 0.0:
+		a += Cards.OVERFLOW_ARMOR * float(stacks("overflow"))
+	a += float(mini(_react_n, Cards.REACT_MAX * stacks("reactive"))) * (1.0 if stacks("reactive") > 0 else 0.0)
+	if fort_time > 0.0:
+		a += Cards.FORT_ARMOR
+	return maxf(a, 0.0)
 
 # pen = armor penetration of the attacker. Poison ignores armor.
 func take_damage(amount: float, pen: float = 0.0) -> void:
-	if hp <= 0.0 or dash_time > 0.0:
+	if hp <= 0.0 or dash_time > 0.0 or aegis_time > 0.0:
 		return
+	if stacks("afterimage") > 0 and is_moving() and randf() < minf(Cards.AFTER_PCT * float(stacks("afterimage")), Cards.AFTER_MAX):
+		card_proc.emit("dodge")
+		return
+	if shock_time > 0.0:
+		amount *= 1.25
 	var dealt := amount
 	var absorbed := 0.0
 	if not Weapons.is_true(pen):
 		# armor first, then the Energy Shield; Void Gun hits (true damage) skip both
-		dealt = amount * Weapons.armor_mult(armor_points(), pen)
+		dealt = amount * Weapons.armor_mult(armor_points(), pen) * Relics.taken(relics, shield > 0.0) * (Cards.PHANTOM_TAKEN if phantom_time > 0.0 else 1.0) * (Cards.FORT_TAKEN if fort_time > 0.0 else 1.0) * (pow(Cards.STILL_TAKEN, float(stacks("fortify"))) if _still_t >= Cards.STILL_TIME else 1.0)
+		if stacks("reactive") > 0:
+			_react_n = mini(_react_n + 1, Cards.REACT_MAX * stacks("reactive"))
+			_react_t = Cards.REACT_TIME
+		_thorns(dealt)
 		_shield_idle = 0.0
 		if shield > 0.0:
 			absorbed = minf(shield, dealt)
@@ -331,6 +519,7 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 			if shield <= 0.0:
 				shield = 0.0
 				_sh_break = 1.0
+				_shatter()
 				shield_broken.emit()
 	if dealt <= 0.0:
 		if absorbed > 0.0:
@@ -340,11 +529,71 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 	hp = maxf(hp - dealt, 0.0)
 	_hurt = 0.25
 	damaged.emit(dealt)
+	if was_crit and pop > 0:
+		pop = maxi(pop - Cards.POP_LOSS_CRIT, 0)
+		card_proc.emit("pop_lost")
 	if was_crit:
 		critical.emit(dealt)
 	if hp <= 0.0:
 		set_process(false)
 		destroyed.emit()
+
+# Thorns: mobs close to the castle take a share of the damage it takes.
+func _thorns(d: float) -> void:
+	var n := stacks("thorns") + (Cards.FORT_THORNS if fort_time > 0.0 else 0)
+	if n <= 0 or _thorn_cd > 0.0 or d <= 0.0 or not is_inside_tree():
+		return
+	_thorn_cd = Cards.THORNS_CD
+	var reach := Cards.THORNS_RADIUS + hit_radius()
+	var dmg := d * Cards.THORNS_PCT * float(n) * Relics.mult(relics, "thorns")
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as Enemy
+		if e == null or not is_instance_valid(e) or e.is_ally or e.dead:
+			continue
+		if e.position.distance_to(position) <= reach + e.radius:
+			e.take_damage(dmg, 0.0)
+
+# Aegis Overload ends: the shield is full again and blasts the mobs around the castle.
+func _aegis_end() -> void:
+	shield = shield_cap()
+	_sh_hit = 1.0
+	push_fx = 1.0
+	if is_inside_tree():
+		var dmg := shield_cap() * Cards.AEGIS_MULT
+		var reach := Cards.AEGIS_RADIUS + hit_radius()
+		for node in get_tree().get_nodes_in_group("enemies"):
+			var e := node as Enemy
+			if e == null or not is_instance_valid(e) or e.is_ally or e.dead:
+				continue
+			var off := e.position - position
+			var dist := off.length()
+			if dist > reach + e.radius:
+				continue
+			e.take_damage(dmg, 0.0)
+			if not (e is Boss) and e.kind != "apoctank":
+				e._hit_reaction(off.normalized() if dist > 1.0 else Vector2.RIGHT, Cards.AEGIS_PUSH * (0.3 if e is MiniBoss else 1.0))
+	card_proc.emit("aegis_end")
+
+# Shatter: a broken shield explodes, hurting and throwing back the mobs around the castle.
+func _shatter() -> void:
+	var n := stacks("shatter")
+	if n <= 0 or not is_inside_tree():
+		return
+	var dmg := shield_cap() * Cards.SHATTER_MULT * float(n)
+	var reach := Cards.SHATTER_RADIUS + hit_radius()
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as Enemy
+		if e == null or not is_instance_valid(e) or e.is_ally or e.dead:
+			continue
+		var off := e.position - position
+		var dist := off.length()
+		if dist > reach + e.radius:
+			continue
+		e.take_damage(dmg, 0.0)
+		if not (e is Boss) and e.kind != "apoctank":
+			e._hit_reaction(off.normalized() if dist > 1.0 else Vector2.RIGHT, Cards.SHATTER_PUSH * (0.3 if e is MiniBoss else 1.0))
+	push_fx = 1.0
+	card_proc.emit("shatter")
 
 # Poison (Petek Bomb clouds and bee stings): HP loss every second. It ignores armor and the Energy Shield.
 func apply_poison(dps: float, seconds: float) -> void:
@@ -375,9 +624,55 @@ func apply_slow(factor: float, seconds: float) -> void:
 	if fresh:
 		status.emit("Slowed!  Movement -%d%% for %d s" % [int((1.0 - factor) * 100.0), int(ceil(seconds))], "slow")
 
+# Stun, freeze and shock (for the elemental mobs and bosses). Not applied while the Aegis or the Barrier is up.
+func apply_stun(seconds: float) -> void:
+	if barrier_time > 0.0 or aegis_time > 0.0 or hp <= 0.0:
+		return
+	stun_time = maxf(stun_time, seconds)
+	status.emit("Stunned!  You cannot move or shoot for %d s" % int(ceil(seconds)), "slow")
+
+func apply_freeze(seconds: float) -> void:
+	if barrier_time > 0.0 or aegis_time > 0.0 or hp <= 0.0:
+		return
+	freeze_time = maxf(freeze_time, seconds)
+	status.emit("Frozen!  You cannot move for %d s" % int(ceil(seconds)), "slow")
+
+func apply_shock(seconds: float) -> void:
+	if barrier_time > 0.0 or aegis_time > 0.0 or hp <= 0.0:
+		return
+	shock_time = maxf(shock_time, seconds)
+	status.emit("Shocked!  +25%% damage taken for %d s" % int(ceil(seconds)), "slow")
+
 # A push from outside (a black hole pulls the castle in).
 func shove(v: Vector2) -> void:
 	position += v
+
+# Turrets in use: the ones Gunners built plus the ones refugees man (Barracks), up to the castle's slots.
+func turret_count() -> int:
+	var extra := 0
+	var b := stacks("barracks")
+	if b > 0:
+		extra = pop / maxi(Cards.BARRACKS_BASE - b, 1)
+	return mini(auto_cannons + extra, max_auto())
+
+func add_refugees(n: int) -> void:
+	pop = clampi(pop + n, 0, 999)
+
+# Warden Swarm: refugees run out of the castle (half of them, at least 4, at most 14).
+func _send_wardens() -> void:
+	if not is_inside_tree():
+		return
+	var n := clampi(pop / 2, 4, 14)
+	var sps := atk_total() / float(Weapons.INTERVAL[weapon_tier])
+	var dps := float(Weapons.DAMAGE[weapon_tier]) * dmg_factor() * sps
+	for i in n:
+		var w := Warden.new()
+		w.position = position + Vector2.RIGHT.rotated(TAU * float(i) / float(n)) * 60.0
+		w.damage = dps * Cards.WARDEN_DPS * Warden.HIT_EVERY
+		w.pen = _pen_of(weapon_tier)
+		w.life = Cards.WARDEN_TIME
+		w.home = self
+		get_parent().add_child(w)
 
 func max_auto() -> int:
 	return AUTO_SLOTS[clampi(tier, 0, AUTO_SLOTS.size() - 1)]
@@ -405,7 +700,7 @@ func _ensure_platforms() -> void:
 
 # Evenly spread, symmetric around the castle (2 = left and right, 4 = diagonals, ...).
 func _platform_goal(i: int) -> float:
-	var n := maxi(auto_cannons, 1)
+	var n := maxi(turret_count(), 1)
 	return 90.0 + 180.0 / float(n) + 360.0 * float(i) / float(n)
 
 func _platform_bob(i: int) -> float:
@@ -451,7 +746,7 @@ func _update_platforms(delta: float) -> void:
 	var interval := auto_interval / attack_speed / auto_rate_factor()
 	var adm: float = Weapons.AUTO_DAMAGE[wt] * dmg_factor()
 	for i in PLATFORM_MODES.size():
-		if i >= auto_cannons:
+		if i >= turret_count():
 			_plat_in[i] = 0.0
 			_plat_target[i] = null
 			continue
@@ -486,6 +781,127 @@ func _update_platforms(delta: float) -> void:
 			_plat_flash[i] = 0.07
 			_plat_recoil[i] = 1.0
 
+# Energy Tower: no gun, instead lightning strikes the nearest mobs in range.
+func _tower_tick(delta: float) -> void:
+	_tower_cd -= delta
+	if _tower_cd > 0.0:
+		return
+	var best: Array = []
+	for e in Field.near(position, Cards.TOWER_RANGE):
+		if e.dead or e.is_ally:
+			continue
+		var d := position.distance_to(e.position)
+		if d <= Cards.TOWER_RANGE + e.radius * 0.5:
+			best.append([d, e])
+	if best.is_empty():
+		_tower_cd = 0.1
+		return
+	best.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	_tower_cd = Cards.TOWER_INTERVAL / atk_total()
+	var cn := stacks("conduit")
+	var dmg := Cards.TOWER_DMG * dmg_factor() * (1.0 + Cards.CONDUIT_PCT * float(cn))
+	var pen := Cards.CONDUIT_PEN * float(cn)
+	var top := position + _tower_top()
+	for i in mini(tower_targets(), best.size()):
+		var e: Enemy = (best[i] as Array)[1]
+		_bolts.append([top, e.position, 0.16])
+		e.take_damage(dmg, pen)
+	_tower_flash = 1.0
+	Sfx.play(Weapons.SOUNDS[0], -8.0)
+
+func _tower_top() -> Vector2:
+	var r := hit_radius()
+	return Vector2(0.0, sin(_anim * 1.5) * (3.0 + body_radius() * 0.05) - r * 0.03 - 60.0 * _weapon_k())
+
+# Drones: a flock hovering round the castle, each one shoots the nearest mob.
+func _dr_pos(i: int) -> Vector2:
+	var n := maxi(drone_count(), 1)
+	var a := _anim * 0.8 + TAU * float(i) / float(n)
+	var rx := hit_radius() * 1.15 + 40.0
+	return Vector2(cos(a) * rx, -hit_radius() * 0.35 + sin(a) * rx * 0.5 + sin(_anim * 2.1 + float(i)) * 5.0)
+
+func _drones_tick(delta: float) -> void:
+	var n := drone_count()
+	while _dr_ang.size() < n:
+		_dr_ang.append(0.0)
+		_dr_aim.append(0.0)
+		_dr_cd.append(randf() * 0.4)
+		_dr_n.append(0)
+		_dr_flash.append(0.0)
+	var rate := atk_total() * (1.0 + Cards.ROTOR_PCT * float(stacks("rotors")))
+	var dmul := 1.0
+	if swarm_time > 0.0:
+		rate *= Cards.SWARM_RATE
+		dmul = Cards.SWARM_DMG
+	var interval := Cards.DRONE_INTERVAL / rate
+	var cand: Array = []
+	for e in Field.near(position, Cards.DRONE_RANGE):
+		if not e.dead and not e.is_ally and position.distance_to(e.position) <= Cards.DRONE_RANGE + e.radius * 0.5:
+			cand.append(e)
+	for i in n:
+		_dr_flash[i] = maxf(_dr_flash[i] - delta, 0.0)
+		_dr_cd[i] -= delta
+		var from := position + _dr_pos(i)
+		var tgt: Enemy = null
+		var bd := INF
+		for e in cand:
+			if e.dead:
+				continue
+			var d := from.distance_squared_to(e.position)
+			if d < bd:
+				bd = d
+				tgt = e
+		if tgt == null:
+			continue
+		_dr_aim[i] = lerp_angle(_dr_aim[i], (tgt.position - from).angle(), 1.0 - exp(-14.0 * delta))
+		if _dr_cd[i] > 0.0:
+			continue
+		_dr_cd[i] = interval * randf_range(0.95, 1.05)
+		_dr_flash[i] = 0.07
+		_dr_n[i] += 1
+		_drone_shot(i, from, tgt, dmul)
+
+func _drone_shot(i: int, from: Vector2, tgt: Enemy, dmul: float) -> void:
+	var dmg := Cards.DRONE_DMG * dmg_factor() * dmul
+	var every := maxi(Cards.MISSILE_EVERY - stacks("missiles") + 1, 2)
+	var rocket := stacks("missiles") > 0 and _dr_n[i] % every == 0
+	var ang := (tgt.position - from).angle() + randf_range(-0.03, 0.03)
+	if Field.shots().size() < MAX_SHOTS:
+		var p := Projectile.new()
+		p.position = from
+		if rocket:
+			p.kind = "rocket"
+			p.velocity = Vector2.RIGHT.rotated(ang) * 700.0
+			p.life = 2.0
+			p.splash = Cards.MISSILE_SPLASH
+			p.damage = dmg * Cards.MISSILE_MULT
+		else:
+			p.kind = "bullet"
+			p.velocity = Vector2.RIGHT.rotated(ang) * 1700.0
+			p.life = 1.2
+			p.damage = dmg
+			p.pierce = stacks("lance")
+		p.pen = _pen_of(0)
+		var dam := Ammo.of(self)
+		if not dam.is_empty():
+			p.ammo = dam
+			p.damage *= Ammo.dmg_mult(dam)
+			p.pierce += int(dam.get("ap_pierce", 0))
+		get_parent().add_child(p)
+	Sfx.play(Weapons.SOUNDS[0], -12.0)
+	var al := stacks("arclink")
+	if al > 0 and _bolts.size() < 24:
+		var hit := 0
+		for e in Field.near(tgt.position, Cards.ARC_RANGE):
+			if e == tgt or e.dead or e.is_ally:
+				continue
+			if tgt.position.distance_to(e.position) <= Cards.ARC_RANGE:
+				e.take_damage(dmg * Cards.ARC_PCT * float(al), 0.0)
+				_bolts.append([tgt.position, e.position, 0.12])
+				hit += 1
+				if hit >= Cards.ARC_N:
+					break
+
 func _turn_to(cur: float, want: float, step: float) -> float:
 	var d := angle_difference(cur, want)
 	if absf(d) <= step:
@@ -503,6 +919,12 @@ func add_auto_cannon() -> bool:
 func upgrade_auto_rate() -> void:
 	auto_interval = maxf(auto_interval * 0.85, AUTO_INTERVAL_MIN)
 	auto_range = minf(auto_range + RANGE_STEP, MAX_RANGE)
+
+# Evolving through a card: jump to a weapon of the tree (not just tier + 1).
+func evolve_to(tier: int) -> void:
+	weapon_tier = clampi(tier, 0, Weapons.MAX_TIER)
+	refunded_damage_pts = 0
+	queue_redraw()
 
 func upgrade_weapon() -> bool:
 	if weapon_tier >= Weapons.MAX_TIER:
@@ -563,6 +985,57 @@ func use_skill(slot: int) -> bool:
 			skill_cd[slot] = BOOST_COOLDOWN
 			skill_cd_max[slot] = BOOST_COOLDOWN
 			return true
+		"aegis":
+			if stacks("aegis") <= 0:
+				return false
+			aegis_time = Cards.AEGIS_TIME
+			skill_cd[slot] = Cards.AEGIS_CD
+			skill_cd_max[slot] = Cards.AEGIS_CD
+			card_proc.emit("aegis_start")
+			return true
+		"warden":
+			if stacks("warden") <= 0:
+				return false
+			warden_time = Cards.WARDEN_TIME
+			skill_cd[slot] = Cards.WARDEN_CD
+			skill_cd_max[slot] = Cards.WARDEN_CD
+			_send_wardens()
+			card_proc.emit("warden_start")
+			return true
+		"fortress":
+			if stacks("fortress") <= 0:
+				return false
+			fort_time = Cards.FORT_TIME
+			skill_cd[slot] = Cards.FORT_CD
+			skill_cd_max[slot] = Cards.FORT_CD
+			card_proc.emit("fort_start")
+			return true
+		"phantom":
+			if stacks("phantom") <= 0:
+				return false
+			phantom_time = Cards.PHANTOM_TIME
+			_ph_acc = 0.0
+			skill_cd[slot] = Cards.PHANTOM_CD
+			skill_cd_max[slot] = Cards.PHANTOM_CD
+			card_proc.emit("phantom_start")
+			return true
+		"droneswarm":
+			if stacks("droneswarm") <= 0:
+				return false
+			swarm_time = Cards.SWARM_TIME
+			skill_cd[slot] = Cards.SWARM_CD
+			skill_cd_max[slot] = Cards.SWARM_CD
+			card_proc.emit("swarm_start")
+			return true
+		"rainfire":
+			if stacks("rainfire") <= 0:
+				return false
+			rain_time = Cards.RAIN_TIME
+			_rain_acc = 0.0
+			skill_cd[slot] = Cards.RAIN_CD
+			skill_cd_max[slot] = Cards.RAIN_CD
+			card_proc.emit("rain_start")
+			return true
 		"dash":
 			var dd := Vector2(Input.get_action_strength("move_right") - Input.get_action_strength("move_left"), Input.get_action_strength("move_down") - Input.get_action_strength("move_up"))
 			if dd == Vector2.ZERO:
@@ -578,7 +1051,14 @@ func use_skill(slot: int) -> bool:
 
 # Total damage multiplier (upgrades, allies and the Overcharge skill).
 func dmg_factor() -> float:
-	return damage_mult * (BOOST_MULT if boost_time > 0.0 else 1.0)
+	var surge := 1.0
+	if stacks("surge") > 0 and shield_cap() > 0.0:
+		surge += Cards.SURGE_PCT * float(stacks("surge")) * clampf(shield / shield_cap(), 0.0, 1.0)
+	var rally := 1.0 + float(stacks("rally")) * minf(Cards.RALLY_PER * float(pop), Cards.RALLY_MAX)
+	var fist := 1.0 + Cards.FIST_PCT * float(stacks("ironfist")) * armor_points() / 4.0
+	var moving := 1.0 + Cards.MOVING_PCT * float(stacks("movingtarget")) * (1.0 if is_moving() else 0.0)
+	var streak := 1.0 + Cards.STREAK_PCT * float(stacks("killstreak")) * float(streak_n)
+	return damage_mult * surge * streak * moving * fist * rally * Relics.mult(relics, "dmg") * (BOOST_MULT if boost_time > 0.0 else 1.0)
 
 func to_dict() -> Dictionary:
 	return {
@@ -587,9 +1067,14 @@ func to_dict() -> Dictionary:
 		"hp_bonus": hp_bonus,
 		"picks": picks,
 		"cls": cls,
+		"ctype": ctype,
 		"xp_level": xp_level,
 		"xp": xp,
 		"stat_pts": stat_pts.duplicate(),
+		"cards": cards.duplicate(),
+		"card_log": card_log.duplicate(true),
+		"relics": relics.duplicate(),
+		"pop": pop,
 		"max_energy": max_energy,
 		"energy_regen": energy_regen,
 		"damage_mult": damage_mult,
@@ -621,6 +1106,9 @@ func from_dict(d: Dictionary) -> void:
 	hp_bonus = int(d.get("hp_bonus", 0))
 	free_points = maxi(int(d.get("free_points", 0)), 0)
 	picks = maxi(int(d.get("picks", 0)), 0)
+	ctype = str(d.get("ctype", ""))
+	if ctype != "" and not CastleType.valid(ctype):
+		ctype = ""
 	cls = str(d.get("cls", "standard"))
 	if not CastleClass.valid(cls):
 		cls = "standard"
@@ -630,6 +1118,29 @@ func from_dict(d: Dictionary) -> void:
 	var saved_pts := d.get("stat_pts", {}) as Dictionary
 	for k in saved_pts:
 		stat_pts[str(k)] = maxi(int(saved_pts[k]), 0)
+	cards = {}
+	var saved_cards := d.get("cards", {}) as Dictionary
+	for k in saved_cards:
+		var ck := "aegis" if str(k) == "keep" else str(k)         # Immortal Keep (v0.247) became Aegis Overload
+		if Cards.valid(ck):
+			cards[ck] = clampi(int(saved_cards[k]), 0, 99)
+	card_log = []
+	var saved_log := d.get("card_log", []) as Array
+	for e in saved_log:
+		if e is Array and (e as Array).size() >= 3:
+			var lk := "aegis" if str(e[0]) == "keep" else str(e[0])
+			if Cards.valid(lk):
+				card_log.append([lk, int(e[1]), int(e[2])])
+	pop = clampi(int(d.get("pop", 0)), 0, 999)
+	relics = []
+	for rid in (d.get("relics", []) as Array):
+		if Relics.valid(str(rid)) and not relics.has(str(rid)):
+			relics.append(str(rid))
+	if cards.is_empty():
+		for cid in ["damage", "attack", "autorate", "health", "armor", "speed", "eshield"]:    # saves from before cards: count the stat points as cards
+			var sp := int(stat_pts.get(str(Cards.info(cid)["stat"]), 0))
+			if sp > 0:
+				cards[cid] = maxi(1, int(round(float(sp) / 8.0)))
 	max_hp = hp_total()
 	hp = minf(float(d.get("hp", max_hp)), max_hp)
 	max_energy = _num(d.get("max_energy", 100.0), 100.0, 10.0, 1.0e9)
@@ -659,6 +1170,12 @@ func from_dict(d: Dictionary) -> void:
 	for i in skill_slots.size():
 		if i < saved.size() and str(saved[i]) != "" and str(saved[i]) != "barrier":
 			skill_slots[i] = str(saved[i])
+	var ult := Cards.ult_of(cards)
+	if ult != "":
+		skill_slots[3] = ult
+		skill_cd_max[3] = Cards.ult_cd(ult)
+	elif skill_slots[3] == "aegis" or skill_slots[3] == "rainfire" or skill_slots[3] == "phantom" or skill_slots[3] == "fortress" or skill_slots[3] == "warden" or skill_slots[3] == "droneswarm":
+		skill_slots[3] = ""
 	_apply_class_skill()
 	queue_redraw()
 
@@ -679,14 +1196,51 @@ func _process(delta: float) -> void:
 	if shield < 0.0 or shield > cap:
 		shield = cap if shield < 0.0 else minf(shield, cap)
 	_shield_idle += delta
-	if _shield_idle >= SHIELD_DELAY and shield < cap:
-		shield = minf(shield + cap * SHIELD_RECHARGE * delta, cap)
+	_thorn_cd = maxf(_thorn_cd - delta, 0.0)
+	if aegis_time > 0.0:
+		aegis_time = maxf(aegis_time - delta, 0.0)
+		if aegis_time <= 0.0:
+			_aegis_end()
+	if rain_time > 0.0:
+		_rain_tick(delta)
+	if phantom_time > 0.0:
+		_phantom_tick(delta)
+	if fort_time > 0.0:
+		fort_time = maxf(fort_time - delta, 0.0)
+	if warden_time > 0.0:
+		warden_time = maxf(warden_time - delta, 0.0)
+	if stacks("hospital") > 0 and pop > 0 and hp < max_hp and hp > 0.0:
+		heal(max_hp * minf(Cards.HOSPITAL_PER * float(pop), Cards.HOSPITAL_MAX) * float(stacks("hospital")) * delta)
+	if _react_t > 0.0:
+		_react_t -= delta
+		if _react_t <= 0.0:
+			_react_n = 0
+	if stacks("fortify") > 0:
+		if is_moving():
+			_still_t = 0.0
+		else:
+			_still_t += delta
+			if _still_t >= Cards.STILL_TIME and hp < max_hp and hp > 0.0:
+				heal(max_hp * Cards.STILL_HEAL * float(stacks("fortify")) * delta)
+	if stacks("slipstream") > 0:
+		_slip_tick(delta)
+	if streak_t > 0.0:
+		streak_t -= delta
+		if streak_t <= 0.0:
+			streak_n = 0
+	if stacks("hotbarrels") > 0:
+		if can_fire and has_gun() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and charge_t <= 0.0:
+			heat = minf(heat + delta / Cards.HEAT_RISE, 1.0)
+		else:
+			heat = maxf(heat - delta / Cards.HEAT_FALL, 0.0)
+	if _shield_idle >= shield_delay() and shield < cap:
+		shield = minf(shield + cap * shield_rate() * delta, cap)
 	if poison_time > 0.0:
 		poison_time = maxf(poison_time - delta, 0.0)
 		_poison_acc += delta
 		if _poison_acc >= 1.0:
 			_poison_acc -= 1.0
-			if barrier_time <= 0.0:
+			if barrier_time <= 0.0 and aegis_time <= 0.0:
 				hp = maxf(hp - poison_dps, 0.0)
 				_hurt = 0.15
 				damaged.emit(poison_dps)
@@ -706,7 +1260,7 @@ func _process(delta: float) -> void:
 		_burn_acc += delta
 		if _burn_acc >= 1.0:
 			_burn_acc -= 1.0
-			if barrier_time <= 0.0:
+			if barrier_time <= 0.0 and aegis_time <= 0.0:
 				hp = maxf(hp - burn_dps, 0.0)
 				_hurt = 0.15
 				damaged.emit(burn_dps)
@@ -724,6 +1278,9 @@ func _process(delta: float) -> void:
 		skill_cd[i] = maxf(skill_cd[i] - delta, 0.0)
 	if boost_time > 0.0:
 		boost_time = maxf(boost_time - delta, 0.0)
+	stun_time = maxf(stun_time - delta, 0.0)
+	freeze_time = maxf(freeze_time - delta, 0.0)
+	shock_time = maxf(shock_time - delta, 0.0)
 	if barrier_time > 0.0:
 		_barrier_zap(delta)
 		barrier_time -= delta
@@ -731,11 +1288,21 @@ func _process(delta: float) -> void:
 			barrier_time = 0.0
 			Sfx.play("barrier_end")
 
+	# Charged shot: hold the right mouse button, release to fire everything the charge stored in one piercing shot.
+	if can_fire and has_gun() and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and _fire_cd <= 0.0:
+		if charge_t <= 0.0:
+			Sfx.play("beam_charge", -10.0)
+		charge_t = minf(charge_t + delta * atk_total(), CHARGE_MAX)
+	elif charge_t > 0.0:
+		if charge_t >= CHARGE_MIN and can_fire and _fire_cd <= 0.0:
+			_fire_charged(charge_t)
+		charge_t = 0.0
+
 	# Manual weapon: hold left mouse button, costs energy
 	var cost: float = 0.0 if boost_time > 0.0 else Weapons.cost(weapon_tier)
-	if can_fire and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _fire_cd <= 0.0 and energy >= cost:
+	if can_fire and has_gun() and charge_t <= 0.0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _fire_cd <= 0.0 and energy >= cost:
 		energy -= cost
-		_fire_cd = Weapons.INTERVAL[weapon_tier] / attack_speed
+		_fire_cd = Weapons.INTERVAL[weapon_tier] / atk_total()
 		var dmg: float = Weapons.DAMAGE[weapon_tier]
 		var angle := aim_angle
 		if weapon_tier == 0:
@@ -748,6 +1315,20 @@ func _process(delta: float) -> void:
 	# Auto-weapons: share one timer, so shots are evenly spread out.
 	# They use the manual weapon tier, up to the Gatling Gun.
 	_update_platforms(delta)
+	if can_fire:
+		if has_tower():
+			_tower_tick(delta)
+		if drone_count() > 0:
+			_drones_tick(delta)
+	if swarm_time > 0.0:
+		swarm_time = maxf(swarm_time - delta, 0.0)
+	_tower_flash = maxf(_tower_flash - delta * 5.0, 0.0)
+	var bi := _bolts.size() - 1
+	while bi >= 0:
+		(_bolts[bi] as Array)[2] = float((_bolts[bi] as Array)[2]) - delta
+		if float((_bolts[bi] as Array)[2]) <= 0.0:
+			_bolts.remove_at(bi)
+		bi -= 1
 
 	# Mechanics: slow repairs
 	if mechanics > 0 and hp < max_hp:
@@ -763,6 +1344,9 @@ func _process(delta: float) -> void:
 
 # The castle can be flown around the map with the move keys (WASD by default).
 func _move(delta: float) -> void:
+	if stun_time > 0.0 or freeze_time > 0.0:
+		_vel = Vector2.ZERO
+		return
 	if dash_time > 0.0:
 		_vel = _dash_dir * DASH_SPEED
 		position += _vel * delta
@@ -772,13 +1356,15 @@ func _move(delta: float) -> void:
 		Input.get_action_strength("move_down") - Input.get_action_strength("move_up"))
 	if dir.length() > 1.0:
 		dir = dir.normalized()
-	_vel = _vel.lerp(dir * move_speed * move_mult * CastleClass.speed(cls) * (slow_factor if slow_time > 0.0 else 1.0), 1.0 - exp(-7.0 * delta))
+	_vel = _vel.lerp(dir * move_speed * move_mult * Relics.mult(relics, "spd") * (Cards.PHANTOM_SPEED if phantom_time > 0.0 else 1.0) * (Cards.FORT_SLOW if fort_time > 0.0 else 1.0) * CastleClass.speed(cls) * (slow_factor if slow_time > 0.0 else 1.0), 1.0 - exp(-7.0 * delta))
 	if _vel.length() < 1.0 and dir == Vector2.ZERO:
 		_vel = Vector2.ZERO
 		return
 	position += _vel * delta      # the camera follows, so the castle stays centered and the world scrolls
 
-func _fire(angle: float, dmg: float, is_auto: bool, from: Vector2 = Vector2.INF) -> void:
+func _fire(angle: float, dmg: float, is_auto: bool, from: Vector2 = Vector2.INF, big: float = 1.0, pierce: int = 0) -> void:
+	if stun_time > 0.0:
+		return
 	var dir := Vector2.RIGHT.rotated(angle)
 	var wt: int = mini(weapon_tier, Weapons.AUTO_MAX_TIER) if is_auto else weapon_tier
 	var muzzle := position + _barrel_muzzle(wt, angle)
@@ -787,7 +1373,7 @@ func _fire(angle: float, dmg: float, is_auto: bool, from: Vector2 = Vector2.INF)
 	var sound: String = Weapons.SOUNDS[wt]
 	Sfx.play(sound, -6.0 if is_auto else 0.0)
 	if wt == 4:
-		_fire_beam(muzzle, dir, dmg)
+		_fire_beam(muzzle, dir, dmg, big)
 		return
 	if Field.shots().size() >= MAX_SHOTS:       # safety cap: never flood the scene with projectiles
 		return
@@ -820,14 +1406,123 @@ func _fire(angle: float, dmg: float, is_auto: bool, from: Vector2 = Vector2.INF)
 			p.kind = "shell"
 			p.velocity = dir * 850.0
 			p.life = 2.0
+	var am := Ammo.of(self)
+	if not am.is_empty():
+		p.ammo = am
+		dmg *= Ammo.dmg_mult(am)
+		pierce += int(am.get("ap_pierce", 0))
+	p.wt = wt
 	p.damage = dmg
-	p.pen = float(Weapons.PEN[wt])
+	p.pen = _pen_of(wt)
+	p.big = big
+	p.pierce = pierce
+	if big > 1.0:
+		p.splash *= 1.0 + 0.5 * (big - 1.0)
 	get_parent().add_child(p)
 
+# The stored shot: as much damage as the weapon would have dealt while you charged (a bit more), in one bigger shot
+# that passes through several mobs. Fire-rate (cards, relics) charges it faster.
+func _fire_charged(t: float) -> void:
+	var f := t / CHARGE_MAX
+	var sps := atk_total() / float(Weapons.INTERVAL[weapon_tier])
+	var mult := clampf(sps * (t / atk_total()) * 1.35, 2.0, 40.0)
+	var dmg := float(Weapons.DAMAGE[weapon_tier]) * dmg_factor() * mult
+	_fire_cd = 0.5
+	_muzzle = 0.12
+	_fire(aim_angle, dmg, false, Vector2.INF, 1.0 + 1.2 * f, 1 + int(f * 5.0))
+	_add_charge_fx()
+
+func _add_charge_fx() -> void:
+	push_fx = maxf(push_fx, 0.6)
+
+# Armor penetration of a weapon with Armor Breaker (true-damage weapons stay as they are).
+func _pen_of(wt: int) -> float:
+	var pen := float(Weapons.PEN[wt])
+	if Weapons.is_true(pen):
+		return pen
+	return pen + Cards.BREAK_PEN * float(stacks("armorbreaker"))
+
+func is_moving() -> bool:
+	return _vel.length() > 60.0
+
+# Slipstream: every quarter second, mobs near a moving castle are slowed.
+func _slip_tick(delta: float) -> void:
+	_slip_t -= delta
+	if _slip_t > 0.0 or not is_moving() or not is_inside_tree():
+		return
+	_slip_t = 0.25
+	var reach := Cards.SLIP_RADIUS + Cards.SLIP_STEP * float(stacks("slipstream") - 1) + hit_radius()
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as Enemy
+		if e != null and not e.dead and e.kind != "boss" and e.position.distance_to(position) <= reach + e.radius:
+			e._slow_time = maxf(e._slow_time, 0.4)
+
+# Phantom Storm: the storm around the castle pulses.
+func _phantom_tick(delta: float) -> void:
+	phantom_time = maxf(phantom_time - delta, 0.0)
+	_ph_acc += delta * Cards.PHANTOM_RATE
+	if _ph_acc < 1.0 or not is_inside_tree():
+		return
+	var sps := atk_total() / float(Weapons.INTERVAL[weapon_tier])
+	var dmg := float(Weapons.DAMAGE[weapon_tier]) * dmg_factor() * sps * Cards.PHANTOM_MULT
+	var par := get_parent()
+	while _ph_acc >= 1.0:
+		_ph_acc -= 1.0
+		for k in 2:
+			Fx.spawn(par, "spark", position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(60.0, Cards.PHANTOM_RADIUS), Color(0.6, 0.9, 1.0), "", 1.3, 0.3)
+		for e in Field.near(position, Cards.PHANTOM_RADIUS):
+			if e.dead or e.is_ally:
+				continue
+			if position.distance_to(e.position) - e.radius <= Cards.PHANTOM_RADIUS:
+				e.take_damage(dmg, _pen_of(weapon_tier))
+
+# A kill (called by the game): Kill Streak.
+func note_kill() -> void:
+	if stacks("killstreak") > 0:
+		streak_n = mini(streak_n + 1, Cards.STREAK_MAX)
+		streak_t = Cards.STREAK_TIME
+
+# Rain of Fire: one shell lands, mostly on a mob near the castle.
+func _rain_impact(targets: Array) -> void:
+	var pos := position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(120.0, 800.0)
+	if not targets.is_empty() and randf() < 0.7:
+		pos = (targets[randi() % targets.size()] as Node2D).position
+	var sps := atk_total() / float(Weapons.INTERVAL[weapon_tier])
+	var dmg := float(Weapons.DAMAGE[weapon_tier]) * dmg_factor() * sps * Cards.RAIN_MULT
+	var par := get_parent()
+	Fx.spawn(par, "explosion", pos, Color(1.0, 0.65, 0.25), "", 0.7, 0.4)
+	_rain_n += 1
+	if _rain_n % 3 == 0:
+		Sfx.play("rocket_boom", -9.0)
+	for e in Field.near(pos, Cards.RAIN_RADIUS):
+		if e.dead or e.is_ally:
+			continue
+		var gap := pos.distance_to(e.position) - e.radius
+		if gap <= Cards.RAIN_RADIUS:
+			e.take_damage(dmg * (1.0 - 0.5 * clampf(gap / Cards.RAIN_RADIUS, 0.0, 1.0)), _pen_of(weapon_tier))
+
+func _rain_tick(delta: float) -> void:
+	rain_time = maxf(rain_time - delta, 0.0)
+	_rain_acc += delta * Cards.RAIN_RATE
+	if _rain_acc < 1.0 or not is_inside_tree():
+		return
+	var targets: Array = []
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as Enemy
+		if e != null and not e.dead and e.position.distance_to(position) <= Cards.RAIN_RANGE:
+			targets.append(e)
+	while _rain_acc >= 1.0:
+		_rain_acc -= 1.0
+		_rain_impact(targets)
+
 # Laser Gun: an instant beam that pierces everything on its line.
-func _fire_beam(origin: Vector2, dir: Vector2, dmg: float) -> void:
+func _fire_beam(origin: Vector2, dir: Vector2, dmg: float, big: float = 1.0) -> void:
 	var length := 1700.0
+	var hits: Array = []
 	Enemy.hit_sound = "laser_hit"       # softer hit sound while the beam damages mobs
+	var bam := Ammo.of(self)
+	if not bam.is_empty():
+		dmg *= Ammo.dmg_mult(bam)
 	for e in Field.mobs():
 		if e.dead:
 			continue
@@ -835,8 +1530,17 @@ func _fire_beam(origin: Vector2, dir: Vector2, dmg: float) -> void:
 		var along := rel.dot(dir)
 		if along < -e.radius or along > length:
 			continue
-		if absf(rel.cross(dir)) <= e.radius + 4.0:
-			e.take_damage(dmg, float(Weapons.PEN[4]))
+		if absf(rel.cross(dir)) <= e.radius + 4.0 * big:
+			e.take_damage(dmg * Ammo.rmul(e, bam), _pen_of(4))
+			hits.append([along, e])
+			if not bam.is_empty():
+				Ammo.status(e, dmg, bam)
+	if not bam.is_empty() and not hits.is_empty():
+		hits.sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) < float(y[0]))
+		var mobs: Array = []
+		for h: Array in hits:
+			mobs.append(h[1])
+		Ammo.beam_extras(get_parent(), mobs, dmg, _pen_of(4), bam)
 	Enemy.hit_sound = "hit"
 	for b in Field.bolts():
 		if b.is_queued_for_deletion():
@@ -848,6 +1552,11 @@ func _fire_beam(origin: Vector2, dir: Vector2, dmg: float) -> void:
 	var fx := BeamFx.new()
 	fx.start = origin
 	fx.finish = origin + dir * length
+	if big > 1.0:                        # the charged beam: thicker and golden
+		fx.thick = 1.0 + 0.9 * (big - 1.0)
+		fx.golden = true
+		fx.life = 0.22
+		fx._max = 0.22
 	get_parent().add_child(fx)
 
 # Where the laser sight ends: at the first enemy or ally on the aim line.
@@ -891,22 +1600,53 @@ func _draw() -> void:
 		var pk := 1.0 - push_fx
 		PixelFx.ring(self, Vector2.ZERO, PUSH_RADIUS * pk + r, Color(0.7, 0.9, 1.0, 0.7 * push_fx), 8.0 * push_fx + 2.0)
 		PixelFx.ring(self, Vector2.ZERO, (PUSH_RADIUS * pk + r) * 0.8, Color(1, 1, 1, 0.5 * push_fx), 3.0)
+	if aegis_time > 0.0:
+		var ap := 1.0 + 0.06 * sin(_anim * 12.0)
+		PixelFx.ring(self, Vector2.ZERO, r * 1.9 * ap, Color(1.0, 0.85, 0.4, 0.85), 6.0)
+		PixelFx.ring(self, Vector2.ZERO, r * 1.6 * ap, Color(0.5, 0.9, 1.0, 0.55), 3.0)
 	if dash_time > 0.0:
 		for k in 4:
 			PixelFx.ring(self, -_dash_dir * float(k + 1) * 26.0, r * (1.0 - 0.12 * float(k)), Color(0.5, 0.9, 1.0, 0.35 - 0.07 * float(k)), 4.0)
-	if auto_cannons > 0:
+	if turret_count() > 0:
 		PixelFx.ring(self, Vector2.ZERO, auto_range, Color(1, 1, 1, 0.12), 2.0)
 	_draw_platforms()
+	_draw_refugees()
 	var dir := Vector2.RIGHT.rotated(aim_angle)
-	if laser:
+	if ctype == "fortress":
+		var fk := clampf(r / 120.0, 0.8, 1.5)
+		for pi in 3:
+			var pa := PI * (0.2 + 0.3 * float(pi)) + 0.0
+			CastleParts.plate(self, Vector2(cos(pa) * r * 0.98, sin(pa) * r * 0.98 * 0.72 + 6.0), fk, 1.0 if cos(pa) >= 0.0 else -1.0, 1.0 if fort_time > 0.0 else 0.0)
+	if ctype == "refugee":
+		var tk := clampf(r / 120.0, 0.8, 1.5)
+		var tcols := [Color(0.85, 0.6, 0.95), Color(0.6, 0.85, 0.95), Color(0.95, 0.75, 0.5)]
+		for ti in 3:
+			var ta := PI * (0.18 + 0.32 * float(ti))
+			CastleParts.tent(self, Vector2(cos(ta) * r * 0.92, sin(ta) * r * 0.92 * 0.72 + 4.0), tk, tcols[ti], _anim)
+	if ctype == "phantom" and _vel.length() > 60.0:
+		var vd := _vel.normalized()
+		for gi in 3:
+			PixelFx.ring(self, -vd * float(gi + 1) * 30.0, r * (1.0 - 0.1 * float(gi)), Color(0.5, 1.0, 0.6, 0.3 - 0.08 * float(gi)), 4.0)
+		for li in 4:
+			var lo := vd.orthogonal() * (float(li) - 1.5) * r * 0.45
+			PixelFx.line(self, lo - vd * r * 0.8, lo - vd * (r * 1.5 + 18.0 * float(li % 2)), Color(0.6, 1.0, 0.7, 0.5), 3.0)
+	if has_tower():
+		CastleParts.tower(self, Vector2(0.0, _tower_top().y + 60.0 * _weapon_k()), _weapon_k(), _anim, _tower_flash)
+	if drone_count() > 0:
+		_draw_drones()
+	for bo: Array in _bolts:
+		CastleParts.bolt(self, (bo[0] as Vector2) - position, (bo[1] as Vector2) - position, clampf(float(bo[2]) / 0.12, 0.0, 1.0), float(bo[2]) * 9.0 + (bo[1] as Vector2).x)
+	if Settings.laser_sight and has_gun():
 		var laser_start := dir * (r + 20.0)
 		var laser_end := dir * _laser_length()
 		PixelFx.line(self, laser_start, laser_end, Color(1.0, 0.1, 0.1, 0.18), 7.0)
 		PixelFx.line(self, laser_start, laser_end, Color(1.0, 0.25, 0.25, 0.8), 1.8)
 		PixelFx.disc(self, laser_end, 4.0, Color(1.0, 0.35, 0.35, 0.9))
-	_draw_barrel(dir, r)
+	if has_gun():
+		_draw_barrel(dir, r)
 	draw_set_transform(Vector2(0.0, bob), 0.0, Vector2.ONE)
 	_draw_energy_shield(r)
+	CastleStatus.draw_fx(self, self, r, _anim)
 	if barrier_time > 0.0:
 		var blink := 1.0
 		if barrier_time < 1.0:
@@ -940,6 +1680,7 @@ func _draw() -> void:
 			var bx := sin(float(i) * 2.1 + _anim) * r * 0.8
 			PixelFx.disc(self, Vector2(bx, r * 0.4 - ph * r * 1.5), 3.0 + 3.0 * (1.0 - ph), Color(0.55, 1.0, 0.3, 0.7 * (1.0 - ph)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	CastleStatus.draw_icons(self, self, r, _anim)
 
 # The manual weapon changes its look with the weapon tier.
 # ---------- Gunner platforms ----------
@@ -951,11 +1692,40 @@ func _plat_palette() -> Dictionary:
 		return {"body": Color(0.36, 0.42, 0.56), "dark": Color(0.16, 0.2, 0.3), "rim": Color(0.92, 0.74, 0.32), "glow": Color(0.5, 0.8, 1.0)}
 	return {"body": Color(0.26, 0.28, 0.37), "dark": Color(0.1, 0.11, 0.17), "rim": Color(0.4, 0.9, 1.0), "glow": Color(0.4, 0.95, 1.0)}
 
-func _draw_platforms() -> void:
-	if auto_cannons <= 0 or _plat_ang.is_empty():
+# The refugees living on the island: small figures walking around the tower (at most 24 are drawn).
+func _draw_refugees() -> void:
+	var n := mini(pop, 24)
+	if n <= 0:
+		return
+	var r := body_radius()
+	for i in n:
+		var a := float(i) * 2.399963 + _anim * (0.12 + 0.05 * float(i % 3)) * (1.0 if i % 2 == 0 else -1.0)
+		var rr := r * (0.45 + 0.4 * float((i * 7) % 5) / 4.0)
+		var p := Vector2(cos(a) * rr, sin(a) * rr * 0.5 + r * 0.22)
+		var hop := absf(sin(_anim * 6.0 + float(i))) * 2.0
+		var col := [Color(0.95, 0.85, 0.6), Color(0.6, 0.85, 0.6), Color(0.9, 0.6, 0.5), Color(0.7, 0.7, 0.95)][i % 4] as Color
+		draw_rect(Rect2(p.x - 2.0, p.y - 7.0 - hop, 4.0, 6.0), col)
+		draw_rect(Rect2(p.x - 1.5, p.y - 10.0 - hop, 3.0, 3.0), Color(0.95, 0.78, 0.6))
+
+func _draw_drones() -> void:
+	var n := drone_count()
+	if _dr_aim.size() < n:
 		return
 	var order: Array[int] = []
-	for i in mini(auto_cannons, PLATFORM_MODES.size()):
+	for i in n:
+		order.append(i)
+	order.sort_custom(func(a: int, b: int) -> bool: return _dr_pos(a).y < _dr_pos(b).y)
+	var k := clampf(hit_radius() / 120.0, 0.85, 1.4)
+	for i in order:
+		CastleParts.drone(self, _dr_pos(i), k, _anim + float(i), _dr_aim[i], _dr_flash[i])
+	if swarm_time > 0.0:
+		PixelFx.ring(self, Vector2.ZERO, hit_radius() * 1.7 + 6.0 * sin(_anim * 10.0), Color(0.6, 1.0, 0.7, 0.35), 3.0)
+
+func _draw_platforms() -> void:
+	if turret_count() <= 0 or _plat_ang.is_empty():
+		return
+	var order: Array[int] = []
+	for i in mini(turret_count(), PLATFORM_MODES.size()):
 		order.append(i)
 	var ys := {}
 	for i in order:
@@ -1036,11 +1806,20 @@ func _draw_barrel(dir: Vector2, r: float) -> void:
 	var bob := roundf(sin(_anim * 1.5) * (3.0 + body_radius() * 0.05) / PixelCastle.PIXEL) * PixelCastle.PIXEL if _pix != null else sin(_anim * 1.5) * (3.0 + body_radius() * 0.05)
 	var piv := Vector2(0.0, bob - r * 0.03)
 	var tip := WeaponArt.draw(self, w, aim_angle, piv, _muzzle > 0.0, _gat_spin, k)
+	CastleStatus.draw_heat(self, self, piv, tip, k, _anim)
 	if _muzzle > 0.0:
 		var col: Color = Weapons.COLORS[w]
 		var f := _muzzle / 0.07
 		PixelFx.disc(self, tip + dir * 5.0 * k, 12.0 * f * k, Color(col.r, col.g, col.b, 0.85))
 		PixelFx.disc(self, tip + dir * 5.0 * k, 6.0 * f * k, Color(1.0, 1.0, 0.9, 0.95))
+	if charge_t > 0.0:
+		var cf := charge_t / CHARGE_MAX
+		var cc: Color = Weapons.COLORS[w]
+		var pul := 0.5 + 0.5 * sin(_anim * (10.0 + 14.0 * cf))
+		PixelFx.disc(self, tip + dir * 6.0 * k, (6.0 + 22.0 * cf) * k, Color(cc.r, cc.g, cc.b, 0.3 + 0.35 * cf))
+		PixelFx.disc(self, tip + dir * 6.0 * k, (3.0 + 10.0 * cf) * k, Color(1.0, 1.0, 0.9, 0.8))
+		if cf >= 1.0:
+			PixelFx.ring(self, tip + dir * 6.0 * k, 32.0 * k + 4.0 * pul, Color(1.0, 0.95, 0.6, 0.8), 3.0)
 
 
 # ---------- Energy Shield: a glowing, slowly turning glass globe ----------
@@ -1092,7 +1871,7 @@ func _draw_energy_shield(r: float) -> void:
 	PixelFx.ring(self, Vector2.ZERO, R, Color(rim_col.r, rim_col.g, rim_col.b, (0.55 + 0.35 * sf + 0.2 * hit) * flick), 2.5 + 1.5 * sf)
 	PixelFx.ring(self, Vector2.ZERO, R * 0.93, Color(rim_col.r, rim_col.g, rim_col.b, 0.14 * flick), 1.5)
 	# recharging: a bright spot travels around the rim
-	if _shield_idle >= SHIELD_DELAY and sf < 0.999:
+	if _shield_idle >= shield_delay() and sf < 0.999:
 		var sa := _anim * 3.0
 		PixelFx.arc(self, Vector2.ZERO, R, sa, sa + 0.7, Color(1.0, 1.0, 1.0, 0.8), 4.0)
 	# specular highlights (top left)

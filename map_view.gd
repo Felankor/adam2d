@@ -5,12 +5,16 @@ extends Control
 # strong pack), the boss lair as a pulsing skull ring and your castle at the start. Locked maps are dimmed with a padlock.
 # "dungeon" draws rings instead (endless waves). Hover it to read the details.
 
-const BOX := Vector2(300.0, 168.0)
+const BOX := Vector2(300.0, 120.0)
 const PAL := {
 	"greenland": [Color(0.17, 0.33, 0.16), Color(0.22, 0.42, 0.2), Color(0.12, 0.26, 0.4)],
 	"mudland": [Color(0.27, 0.19, 0.12), Color(0.36, 0.25, 0.15), Color(0.2, 0.12, 0.1)],
 	"mountains": [Color(0.3, 0.34, 0.4), Color(0.45, 0.5, 0.58), Color(0.85, 0.9, 0.95)],
+	"ocean": [Color(0.06, 0.16, 0.3), Color(0.1, 0.26, 0.45), Color(0.6, 0.85, 1.0)],
 	"hell": [Color(0.2, 0.06, 0.05), Color(0.32, 0.09, 0.06), Color(1.0, 0.45, 0.1)],
+	"garden": [Color(0.12, 0.1, 0.18), Color(0.2, 0.17, 0.28), Color(0.5, 0.95, 0.4)],
+	"darkland": [Color(0.12, 0.17, 0.1), Color(0.2, 0.28, 0.14), Color(0.65, 0.5, 0.25)],
+	"realm": [Color(0.55, 0.58, 0.72), Color(0.75, 0.78, 0.9), Color(1.0, 0.95, 0.7)],
 	"dungeon": [Color(0.1, 0.07, 0.18), Color(0.2, 0.12, 0.34), Color(0.7, 0.45, 1.0)],
 }
 
@@ -22,6 +26,7 @@ var _blobs: Array = []
 
 func _init() -> void:
 	custom_minimum_size = BOX
+	clip_contents = true          # the soft blobs of the map must not spill over the frame
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 func setup(id: String, is_locked: bool, is_cleared: bool) -> void:

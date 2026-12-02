@@ -346,6 +346,8 @@ func _hover_tip(delta: float) -> void:
 		var p: HudPart = _parts.get(id)
 		if p == null or not p.visible or not HudLayout.flag(id, "vis"):
 			continue
+		if id == "bossbar" and not _boss_on_field():            # no boss, no bar: nothing to explain there
+			continue
 		var m := p.get_local_mouse_position()
 		var r := part_rect(id)
 		if id == "skills":
@@ -371,6 +373,13 @@ func _hover_tip(delta: float) -> void:
 	var t := _tip_for(key)
 	Tip.show_text(self, t[0], t[1], t[2], t[3])
 
+# True while a boss or a Rogue Castle is alive (the boss bars are only drawn then).
+func _boss_on_field() -> bool:
+	for m in Field.mobs():
+		if (m is Boss or m is MiniBoss) and not m.dead:
+			return true
+	return false
+
 func _tip_for(key: String) -> Array:
 	if key.begins_with("skills:"):
 		var i := int(key.get_slice(":", 1))
@@ -387,6 +396,16 @@ func _tip_for(key: String) -> Array:
 				return ["Barrier", "A shield around the castle for a few seconds.", "shield", "%s: %s" % [Loc.t("Key"), key_text]]
 			"dash":
 				return ["Dash", "A quick burst of speed in the direction you move. Nothing can hurt you while it lasts. Cooldown %d s." % int(Base.DASH_COOLDOWN), "speed", "%s: %s" % [Loc.t("Key"), key_text]]
+			"warden":
+				return ["Warden Swarm", Loc.t("Ultimate. For %d s your refugees charge the nearest mobs and hit them over and over. Cooldown %d s.") % [int(Cards.WARDEN_TIME), int(Cards.WARDEN_CD)], "ally", "%s: %s" % [Loc.t("Key"), key_text]]
+			"fortress":
+				return ["Fortress Mode", Loc.t("Ultimate. For %d s: +%d armor, 30%% less damage taken and Thorns reflect much more, but you fly at half speed. Cooldown %d s.") % [int(Cards.FORT_TIME), int(Cards.FORT_ARMOR), int(Cards.FORT_CD)], "walls", "%s: %s" % [Loc.t("Key"), key_text]]
+			"phantom":
+				return ["Phantom Storm", Loc.t("Ultimate. For %d s you are 60%% faster, take 60%% less damage and a storm around the castle hits every mob in it. Cooldown %d s.") % [int(Cards.PHANTOM_TIME), int(Cards.PHANTOM_CD)], "speed", "%s: %s" % [Loc.t("Key"), key_text]]
+			"rainfire":
+				return ["Rain of Fire", Loc.t("Ultimate. For %d s shells rain on the mobs around you, each one as strong as your damage per second. Cooldown %d s.") % [int(Cards.RAIN_TIME), int(Cards.RAIN_CD)], "gunner", "%s: %s" % [Loc.t("Key"), key_text]]
+			"aegis":
+				return ["Aegis Overload", Loc.t("Ultimate. For %d s nothing can hurt the castle. Then the shield refills and blasts the mobs around it. Cooldown %d s.") % [int(Cards.AEGIS_TIME), int(Cards.AEGIS_CD)], "walls", "%s: %s" % [Loc.t("Key"), key_text]]
 			"push":
 				return ["Mob Push", "A shockwave that throws the mobs around your castle back. Heavy mobs move less, bosses do not move. Cooldown %d s." % int(Base.PUSH_COOLDOWN), "shield", "%s: %s" % [Loc.t("Key"), key_text]]
 		return ["Empty skill slot", "Nothing is assigned to this slot yet.", "", "%s: %s" % [Loc.t("Key"), key_text]]
@@ -399,6 +418,8 @@ func _tip_for(key: String) -> Array:
 			return ["Castle stage", "How big your castle is. Grow it at the Shipyard in the hub.", "walls", ""]
 		"weapon":
 			var wt := base.weapon_tier if base != null else 0
+			if base != null and base.has_tower():
+				return ["Energy Tower", "No gun. The tower arcs lightning into the nearest mobs. Tesla Coil adds bolt targets, Conduit adds damage and armor penetration.", "star", ""]
 			return [Weapons.name_of(wt), Weapons.note_of(wt) + "\n" + Loc.t("Upgrade it for gold in the Castle window. Gunner turrets use it too, up to the Gatling Gun."), Weapons.id_of(wt), ""]
 		"minimap":
 			return ["Radar", "Shows the area around your castle. When no enemy is in range, an arrow points to the nearest one.", "sight", ""]
@@ -675,12 +696,15 @@ var _boss_ghost: Dictionary = {}     # boss instance id -> slow damage trail (0.
 func _draw_boss_bars(s: Vector2) -> void:
 	var y := 64.0
 	var live: Array = []
+	var rivals: Array = []
 	for m in Field.mobs():
 		if m is Boss and not m.dead:
 			live.append(m)
+		elif m is MiniBoss and not m.dead:
+			rivals.append(m)
 	for id in _boss_ghost.keys():
 		var found := false
-		for m in live:
+		for m in live + rivals:
 			if (m as Node).get_instance_id() == id:
 				found = true
 		if not found:
@@ -701,8 +725,25 @@ func _draw_boss_bars(s: Vector2) -> void:
 			title = Loc.t("%s  -  Phase %d/3") % [b.boss_name, b.phase]
 		_boss_bar(Vector2(s.x * 0.5, y), 560.0, 27.0, frac, gh, title, "%d / %d" % [ceili(b.hp), ceili(b.max_hp)])
 		y += 64.0
+	# Rogue Castles: the same bar in the colour of their build, smaller. At most the three nearest, the rest as a count.
+	if not rivals.is_empty():
+		var from := base.position if base != null else Vector2.ZERO
+		rivals.sort_custom(func(a: Node2D, b2: Node2D) -> bool: return a.position.distance_squared_to(from) < b2.position.distance_squared_to(from))
+		for k in mini(rivals.size(), 3):
+			var r: MiniBoss = rivals[k]
+			var rf := clampf(r.hp / maxf(r.max_hp, 1.0), 0.0, 1.0)
+			var rid := r.get_instance_id()
+			var rg: float = _boss_ghost.get(rid, rf)
+			rg = rf if rf > rg else lerpf(rg, rf, 1.0 - exp(-1.6 * dt))
+			_boss_ghost[rid] = rg
+			var tint: Color = Cards.TAG_COL.get(str(MiniBoss.BUILD_TAG.get(r.build, "Armor")), Color(0.95, 0.5, 0.3))
+			var sh := ("   +%d" % ceili(r.shield)) if r.shield > 0.0 else ""
+			_boss_bar(Vector2(s.x * 0.5, y), 460.0, 21.0, rf, rg, r.boss_name, "%d / %d%s" % [ceili(r.hp), ceili(r.max_hp), sh], tint)
+			y += 76.0
+		if rivals.size() > 3:
+			_tx(Vector2(s.x * 0.5 - 230.0, y - 28.0), "+%d %s" % [rivals.size() - 3, Loc.t("more Rogue Castles")], 18, Color(0.9, 0.85, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 460.0, 4)
 
-func _boss_bar(c: Vector2, w: float, h: float, frac: float, ghost: float, title: String, hp_text: String) -> void:
+func _boss_bar(c: Vector2, w: float, h: float, frac: float, ghost: float, title: String, hp_text: String, tint: Color = Color(0, 0, 0, 0)) -> void:
 	var u := 3.0
 	var x := roundf(c.x - w * 0.5)
 	var y := roundf(c.y)
@@ -733,6 +774,8 @@ func _boss_bar(c: Vector2, w: float, h: float, frac: float, ghost: float, title:
 	if fw > 0.0:
 		# glass tube shading: dark rim, bright top, body, soft bottom reflection
 		var rows: Array = [Color(0.2, 0.05, 0.3), Color(0.9, 0.7, 1.0), Color(0.78, 0.45, 1.0), Color(0.66, 0.3, 0.96), Color(0.58, 0.22, 0.9), Color(0.55, 0.2, 0.86), Color(0.5, 0.17, 0.8), Color(0.42, 0.12, 0.68), Color(0.3, 0.07, 0.5)]
+		if tint.a > 0.0:
+			rows = [tint.darkened(0.75), tint.lightened(0.7), tint.lightened(0.4), tint, tint.darkened(0.08), tint.darkened(0.15), tint.darkened(0.25), tint.darkened(0.4), tint.darkened(0.6)]
 		var rh := h / float(rows.size())
 		for i in rows.size():
 			ci.draw_rect(Rect2(x, y + floorf(float(i) * rh / u) * u, fw, ceilf(rh / u) * u), rows[i])
@@ -744,7 +787,7 @@ func _boss_bar(c: Vector2, w: float, h: float, frac: float, ghost: float, title:
 		ci.draw_rect(Rect2(x + fw - u, y + u, u, h - u * 2.0), Color(1, 1, 1, 0.75))
 	# glass streak across the top, even over the empty part
 	ci.draw_rect(Rect2(x + u * 2.0, y + u * 2.0, w - u * 4.0, 2.0), Color(1, 1, 1, 0.12))
-	_tx(Vector2(x, y - 16.0), title, 20, Color(0.95, 0.82, 1.0), HORIZONTAL_ALIGNMENT_CENTER, w, 4)
+	_tx(Vector2(x, y - 16.0), title, 20, Color(0.95, 0.82, 1.0) if tint.a <= 0.0 else tint.lerp(Color.WHITE, 0.6), HORIZONTAL_ALIGNMENT_CENTER, w, 4)
 	_tx(Vector2(x, y + h * 0.5 + 9.0), hp_text, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, w, 4)
 
 # Bright rim on the moving end of a liquid; `grows_right` is true when the liquid extends to the left of x.
@@ -821,7 +864,8 @@ func _draw_minimap(s: Vector2) -> void:
 		if e.dead:
 			continue
 		var rel := (e.global_position - base.global_position) * k
-		var big := e.kind == "boss" or e.kind == "minicastle"
+		var is_nest := e.kind == "nest"
+		var big := e.kind == "boss" or e.kind == "minicastle" or is_nest
 		if boss_only and not big:
 			continue
 		var dist := rel.length()
@@ -831,13 +875,42 @@ func _draw_minimap(s: Vector2) -> void:
 			rel = rel / dist * (MAP_RADIUS - 6.0)         # bosses stay on the rim so you know where they are
 		if big:
 			var pulse := 0.5 + 0.5 * sin(_t * 6.0)
-			ci.draw_rect(_snap(c + rel, 3.0, 15.0 if pulse > 0.5 else 12.0), Color(0.7, 0.3, 1.0, 0.35))
-			ci.draw_rect(_snap(c + rel, 3.0, 9.0), Color(0.75, 0.35, 1.0))
+			var bc := Color(1.0, 0.55, 0.15) if is_nest else Color(0.75, 0.35, 1.0)
+			ci.draw_rect(_snap(c + rel, 3.0, 15.0 if pulse > 0.5 else 12.0), Color(bc.r, bc.g, bc.b, 0.35))
+			ci.draw_rect(_snap(c + rel, 3.0, 9.0), bc)
 		else:
 			ci.draw_rect(_snap(c + rel, 3.0, 6.0), Color(1.0, 0.2, 0.2))
 	ci.draw_rect(_snap(c, 3.0, 12.0), Color(0, 0, 0, 0.6))
 	ci.draw_rect(_snap(c, 3.0, 9.0), Color(1.0, 0.6, 0.1))
 	_draw_radar_hint(c, HudLayout.num("minimap", "range"))
+
+# Nests that are off screen get an orange arrow on the screen edge with their distance, so the last one is never a hunt.
+func _draw() -> void:
+	if base == null or not is_inside_tree():
+		return
+	var xf := get_viewport().get_canvas_transform()
+	var s := _vs()
+	var k := Settings.hud_scale
+	var cen := s * 0.5
+	var pulse := 0.5 + 0.5 * sin(_t * 5.0)
+	for e in Field.enemies():
+		if e.dead or e.kind != "nest":
+			continue
+		var sp: Vector2 = (xf * e.global_position) / k
+		if Rect2(Vector2(60, 60), s - Vector2(120, 120)).has_point(sp):
+			continue
+		var dir := (sp - cen).normalized()
+		var ex := absf(dir.x) / (s.x * 0.5 - 70.0)
+		var ey := absf(dir.y) / (s.y * 0.5 - 70.0)
+		var ap := cen + dir / maxf(maxf(ex, ey), 0.0001)
+		var side := dir.orthogonal()
+		var col := Color(1.0, 0.55, 0.15)
+		draw_colored_polygon(PackedVector2Array([ap + dir * 22.0, ap - dir * 10.0 + side * 17.0, ap - dir * 10.0 - side * 17.0]), Color(0, 0, 0, 0.75))
+		draw_colored_polygon(PackedVector2Array([ap + dir * 16.0, ap - dir * 6.0 + side * 11.0, ap - dir * 6.0 - side * 11.0]), Color(col.r, col.g, col.b, 0.75 + 0.25 * pulse))
+		var d := int(e.global_position.distance_to(base.global_position) / 10.0)
+		var tp := ap - dir * 34.0
+		_cur = "info"
+		_tx(Vector2(tp.x - 60.0, tp.y + 6.0), "%s %d m" % [Loc.t("Nest"), d], 16, col, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 4, Color.BLACK)
 
 # When you drift so far that the nearest enemy leaves the radar, the radar points at it: the rim glows,
 # an arrow sits on the rim, a sonar ring pings from it and a label gives the distance.
@@ -985,6 +1058,21 @@ func _draw_skills(s: Vector2) -> void:
 		if id == "overcharge":
 			active_time = base.boost_time
 			active_col = Color(1.0, 0.65, 0.2)
+		elif id == "aegis":
+			active_time = base.aegis_time
+			active_col = Color(1.0, 0.85, 0.4)
+		elif id == "warden":
+			active_time = base.warden_time
+			active_col = Color(0.7, 1.0, 0.75)
+		elif id == "fortress":
+			active_time = base.fort_time
+			active_col = Color(0.95, 0.75, 0.35)
+		elif id == "phantom":
+			active_time = base.phantom_time
+			active_col = Color(0.55, 0.9, 1.0)
+		elif id == "rainfire":
+			active_time = base.rain_time
+			active_col = Color(1.0, 0.55, 0.25)
 		var active := active_time > 0.0
 		ci.draw_rect(r, Color(0.07, 0.05, 0.04, 0.92))
 		if id != "":
@@ -1024,6 +1112,26 @@ func _draw_skill_icon(id: String, r: Rect2) -> void:
 			Icons.draw(ci, "speed", r.position, h / 64.0, false)
 		"push":
 			Icons.draw(ci, "shield", r.position, h / 64.0, false)
+		"warden":
+			Icons.draw(ci, "ally", r.position, h / 64.0, false)
+			if base.warden_time > 0.0:
+				ci.draw_rect(r, Color(0.6, 1.0, 0.7, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
+		"fortress":
+			Icons.draw(ci, "walls", r.position, h / 64.0, false)
+			if base.fort_time > 0.0:
+				ci.draw_rect(r, Color(0.95, 0.75, 0.3, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
+		"phantom":
+			Icons.draw(ci, "speed", r.position, h / 64.0, false)
+			if base.phantom_time > 0.0:
+				ci.draw_rect(r, Color(0.5, 0.9, 1.0, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
+		"rainfire":
+			Icons.draw(ci, "gunner", r.position, h / 64.0, false)
+			if base.rain_time > 0.0:
+				ci.draw_rect(r, Color(1.0, 0.5, 0.2, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
+		"aegis":
+			Icons.draw(ci, "walls", r.position, h / 64.0, false)
+			if base.aegis_time > 0.0:
+				ci.draw_rect(r, Color(1.0, 0.85, 0.3, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
 		"barrier":
 			var pts := PackedVector2Array([
 				c + Vector2(-0.30, -0.28) * h, c + Vector2(0.30, -0.28) * h,
@@ -1041,7 +1149,7 @@ func _draw_skill_icon(id: String, r: Rect2) -> void:
 
 # Current weapon icon next to the energy and health bars.
 func _draw_weapon(pos: Vector2) -> void:
-	Icons.draw(ci, Weapons.id_of(base.weapon_tier), pos, 62.0 / 64.0, true)
+	Icons.draw(ci, "star" if base.has_tower() else Weapons.id_of(base.weapon_tier), pos, 62.0 / 64.0, true)
 	if HudLayout.flag("weapon", "frame"):
 		var col: Color = Weapons.COLORS[base.weapon_tier]
 		ci.draw_style_box(PixelUI.plate(Color(0, 0, 0, 0), col, 2), Rect2(pos, Vector2(62, 62)))

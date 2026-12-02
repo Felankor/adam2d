@@ -8,6 +8,8 @@ signal quit_requested
 signal edit_hud_requested
 
 var _main_box: VBoxContainer
+var base_ref: Base = null          # set by the game: the castle whose cards are shown below the buttons
+var _hist: Control = null
 var _status: Label
 var _quit_btn: Button
 var _settings: SettingsPanel
@@ -33,7 +35,7 @@ func _ready() -> void:
 
 	var panel := PanelContainer.new()
 	var sb := PixelUI.box(PixelUI.WIN_BG, PixelUI.BRONZE)
-	sb.set_content_margin_all(46)
+	sb.set_content_margin_all(34)
 	panel.add_theme_stylebox_override("panel", sb)
 	center.add_child(panel)
 	PixelUI.fit(panel)
@@ -42,10 +44,11 @@ func _ready() -> void:
 	panel.add_child(holder)
 
 	_main_box = VBoxContainer.new()
-	_main_box.add_theme_constant_override("separation", 14)
+	_main_box.add_theme_constant_override("separation", 12)
+	_main_box.custom_minimum_size = Vector2(640, 0)          # the window is as wide as this, not as wide as its longest text
 	holder.add_child(_main_box)
 
-	_main_box.add_child(PixelTitle.make("PAUSED", 50))
+	_main_box.add_child(PixelTitle.make("PAUSED", 42))
 
 	_main_box.add_child(_button("Resume", _on_resume))
 	_main_box.add_child(_button("Save", _on_save))
@@ -56,9 +59,9 @@ func _ready() -> void:
 
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status.add_theme_font_size_override("font_size", PixelUI.mfs(20))
+	_status.add_theme_font_size_override("font_size", PixelUI.mfs(22))
 	_status.add_theme_color_override("font_color", PixelUI.GOOD)
-	_status.custom_minimum_size = Vector2(480, 56)
+	_status.custom_minimum_size = Vector2(560, 40)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_main_box.add_child(_status)
 
@@ -88,12 +91,19 @@ func _button(text: String, handler: Callable) -> Button:
 	if BUTTON_TIPS.has(text):
 		Tip.attach(b, text, str(BUTTON_TIPS[text]))
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(480, 68)
-	b.add_theme_font_size_override("font_size", PixelUI.mfs(30))
+	b.custom_minimum_size = Vector2(600, 60)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER       # a button is as wide as its label needs, centred (not edge to edge)
+	b.add_theme_font_size_override("font_size", PixelUI.mfs(28))
 	b.pressed.connect(handler)
 	return b
 
 func open() -> void:
+	if _hist != null and is_instance_valid(_hist):
+		_hist.queue_free()
+	_hist = null
+	if base_ref != null and not base_ref.card_log.is_empty():
+		_hist = CardHistory.make(base_ref, 600.0, 168.0)
+		_main_box.add_child(_hist)
 	visible = true
 	_status.text = ""
 	_show_main()

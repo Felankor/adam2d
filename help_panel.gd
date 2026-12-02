@@ -144,19 +144,21 @@ func _ready() -> void:
 	add_child(back)
 
 func refresh() -> void:
+	_queue.clear()
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
 
 	# ---------------- goal and quick start ----------------
 	_heading("Goal")
-	_text(Loc.t("Defend your castle. Enemies walk in one by one - shoot them to earn gold and XP. Clear every wave to grow from a Village into an Eye of End. Every 10th wave is a boss wave."))
+	_text(Loc.t("Defend your castle. Enemies come in waves - shoot them to earn gold and XP. Every wave has an objective (survive, destroy nests, guard a convoy or a stronghold), and every 10th wave is a boss wave that ends the chapter."))
 
 	_heading("Quick start")
 	_step_row("sight", Loc.t("1. Aim with the mouse, hold the left button to fire."))
 	_step_row("coin", Loc.t("2. Kills give gold and XP. Don't shoot refugees - they become your helpers."))
 	_step_row("star", Loc.t("3. Each new XP level lets you choose one of three buffs."))
-	_step_row("laser", Loc.t("4. Spend gold on better weapons (Castle window) and use your skills at the right moment."))
+	_step_row("laser", Loc.t("4. Your weapon evolves as you collect cards of your build. Use your skills at the right moment."))
+	_step_row("walls", Loc.t("5. Choose a castle type when you start a new game: each one plays differently (see Castle types)."))
 
 	# ---------------- the screen ----------------
 	_heading("The screen")
@@ -192,20 +194,19 @@ func refresh() -> void:
 
 	# ---------------- weapons ----------------
 	_heading("Weapons")
-	_text(Loc.t("Upgrade your weapon in the Castle window - auto-weapons use it too, up to the Gatling Gun. Each upgrade has a price in gold:"))
+	_text(Loc.t("Your weapon evolves: collect enough cards of your build's tag and an evolution card appears in the level-up offers. The tree forks: Automatic Rifle > Machinegun > Gatling Gun > Laser Gun, or Automatic Rifle > Rocket Launcher > Void Gun (which also needs a relic). Gunner turrets use your weapon up to the Gatling Gun."))
 	var ids := ["mg", "mgun", "gatling", "rocket", "laser", "void"]
 	var notes := [
 		Loc.t("Very fast, cheap, but weak: useless against armor."),
 		Loc.t("Hard-hitting bursts with some armor penetration."),
 		Loc.t("The fastest gun and the fastest bullets, with good armor penetration. The best weapon your Gunners can use."),
 		Loc.t("Explodes: damages everything around the target."),
-		Loc.t("Instant beam that pierces every mob on its line."),
+		Loc.t("Instant beam that pierces every mob on its line. Splinter Rounds fork it into arcs, Blast Rounds burst along it, the charged shot is a thick golden beam."),
 		Loc.t("Dark orb with a huge blast. TRUE DAMAGE: ignores armor and shields."),
 	]
 	for i in ids.size():
-		var price_text := Loc.t("Start") if i == 0 else "%d" % int(Weapons.UPGRADE_PRICE[i - 1])
-		_weapon_row(str(ids[i]), Loc.t(Weapons.name_of(i)), price_text, str(notes[i]))
-	_text(Loc.t("When you switch to a new weapon, the points you spent on Weapon damage are given back so you can spend them again."))
+		var price_text := Loc.t("Start") if i == 0 else "%d %s" % [int(Weapons.EVO_NEED[i]), Loc.t("build cards")]
+		_weapon_row(str(ids[i]), Loc.t(Weapons.name_of(i)), price_text, str(notes[i]), false)
 
 	_heading("Armor")
 	_text(Loc.t("Armor takes a part of every hit. Armor penetration cancels armor. Tanks, golems and bosses are heavily armored, so pick weapons that penetrate. Damage dealt to a Tank (armor 40):"))
@@ -221,10 +222,41 @@ func refresh() -> void:
 
 	# ---------------- leveling ----------------
 	_heading("Leveling")
-	_text(Loc.t("Every kill gives XP (bosses and Rogue Castles give a lot). Each new level lets you choose one of three buffs (the offers depend on your castle class). Buffs add a percentage to the CURRENT value of a stat, so they build on each other. Change the castle class in the hub, in the Castle window."))
-	var stat_ids := [["damage", "Weapon damage"], ["atkspeed", "Attack speed"], ["regen", "Mana regen"], ["energy", "Max mana"], ["walls", "Max health"], ["speed", "Move speed"], ["autorate", "Auto fire rate"], ["shield", "Armor"]]
+	_text(Loc.t("Every kill gives XP (bosses and Rogue Castles give a lot). Each new level lets you choose one of three cards. Stat cards add a percentage to the CURRENT value of a stat, so they build on each other; rule cards change how your castle fights. You can pay gold to reroll the offer."))
+	var stat_ids := [["damage", "Weapon damage"], ["atkspeed", "Attack speed"], ["regen", "Mana regen"], ["energy", "Max mana"], ["walls", "Max health"], ["speed", "Move speed"], ["autorate", "Auto fire rate (Drone Castle)"], ["shield", "Armor"]]
 	for s in stat_ids:
 		_icon_row(str(s[0]), Loc.t(str(s[1])), 36)
+
+	_heading("Castle types")
+	_text(Loc.t("You pick a castle type at the start of a new game. It fixes your starting weapon and which cards can ever be offered. Only the Attack Castle is open at first; every finished game opens the next one."))
+	_icon_row("damage", Loc.t("Attack Castle: a heavy gun on the roof. Cards: fire rate, heat, armor breaking, ammo."), 40)
+	_icon_row("shield", Loc.t("Shield Castle: no gun. An Energy Tower arcs lightning into the nearest mobs inside a big Energy Shield. Tesla Coil adds bolt targets, Conduit adds damage."), 40)
+	_icon_row("speed", Loc.t("Drone Castle: two turrets and flying drones. Cards add drones and combine their weapons; Auto fire rate speeds them up."), 40)
+	_icon_row("walls", Loc.t("Fortress Castle: slow and plated. Armor turns into damage and thorns."), 40)
+	_icon_row("speed", Loc.t("Phantom Castle: fast and hard to hit. Dodge and shoot on the move."), 40)
+	_icon_row("ally", Loc.t("Refugee Castle: refugees move in, man turrets, heal the walls and fight for you."), 40)
+
+	_heading("Cards and builds")
+	_text(Loc.t("Cards come in rarities (Common, Rare, Epic, Legendary) and carry a tag. The tags you pick make your BUILD, and the offers follow it. Your cards are stacked in the Castle window and in the pause menu."))
+	_text(Loc.t("Between chapters you can visit the Dockyard: buy a stronger castle frame and three cards for your build, or sell cards you no longer want (it asks first)."))
+
+	_heading("Ammo and elements")
+	_text(Loc.t("Ammo cards change every shot your castle fires. They work with every gun, and the Laser Gun uses them in its own way."))
+	_icon_row("pierce", Loc.t("Piercing Rounds: shots pass through mobs."), 36)
+	_icon_row("split", Loc.t("Splinter Rounds: a hit breaks into splinters that ricochet to nearby mobs (the Laser forks into arcs). Blast Rounds add a small explosion."), 36)
+	_icon_row("flame", Loc.t("Fire: shots set mobs on fire. Scorched Earth makes burning mobs leave a fire field that ignites others."), 36)
+	_icon_row("frost", Loc.t("Ice: hits chill mobs, five chills freeze them and frozen mobs take extra damage. Glass Shards makes frozen mobs burst into ice shards."), 36)
+	_text(Loc.t("Fire and Ice cannot be mixed. Each chapter has an element: bosses resist their own element and are weak to the opposite one (a Hell boss barely feels Fire, Ice hurts it)."))
+
+	_heading("Status effects")
+	_text(Loc.t("Short effects on your castle show as small icons above it and blink just before they end."))
+	_icon_row("st_poison", Loc.t("Poison and Burning: health loss every second that ignores armor and the Energy Shield."), 36)
+	_icon_row("st_slow", Loc.t("Slow and Frozen: the castle moves slower or not at all. High Mountains hits can freeze you."), 36)
+	_icon_row("st_stun", Loc.t("Stun: you cannot move or shoot for a moment. Heavy Dark Continent blows can stun you."), 36)
+	_icon_row("st_shock", Loc.t("Shocked: you take 25% more damage. The Forgotten Realm and Space can shock you. The Barrier and Aegis Overload protect you from these effects."), 36)
+
+	_heading("Wave objectives")
+	_text(Loc.t("From Chapter II on, waves bring objectives: survive a timer, destroy enemy nests (an orange arrow points to them), escort a convoy of refugees, or guard the Stronghold. Winning gives gold, refugees and sometimes a relic of your build. Scenery (trees, barrels, buildings, rocks) can be shot: barrels explode and trees crush mobs."))
 
 	# ---------------- skills ----------------
 	_heading("Skills")
@@ -248,7 +280,8 @@ func refresh() -> void:
 	_enemy_row(["apoctank"], Loc.t("Apocalypse Tank (from wave 14): darker and bigger still, with 50% more health than a Heavy Tank and a launcher that fires guided anti-air missiles. Shoot the missiles down!"))
 	_enemy_row(["mech"], Loc.t("Mechanized vehicle: very fast, dodges shots, and explodes into 3 soldiers."))
 	_enemy_row(["medic"], Loc.t("Medic (from wave 6): heals the enemies around it. Kill it first!"))
-	_enemy_row(["aegis"], Loc.t("Aegis (from wave 9): an energy shield soaks damage first and recharges if you stop hitting it. Burst it down."))
+	_enemy_row(["chopper"], Loc.t("Chopper (from wave 9): an attack helicopter. It keeps its distance, rakes you with a machine gun and fires pairs of small rockets. Shoot the rockets down!"))
+	_enemy_row(["aegis"], Loc.t("Space - Aegis: a big, armoured starship. An energy shield soaks damage first and recharges if you stop hitting it. Burst it down."), true)
 
 	_heading("Chapter enemies")
 	_enemy_row(["worm"], Loc.t("Mudland - Bloodworm: tiny and very fast, with double the health it used to have. They come in swarms."))
@@ -276,6 +309,9 @@ func refresh() -> void:
 	_enemy_row(["crpg"], Loc.t("Cursed Garden - Cursed RPG Soldier: fires rockets from a distance. Shoot the rockets down!"))
 	_enemy_row(["cmini"], Loc.t("Cursed Garden - Cursed Minigunner: a steady stream of weak bullets from far away."))
 	_enemy_row(["cgren"], Loc.t("Cursed Garden - Cursed Grenadier: lobs grenades that burst where they land."))
+	_enemy_row(["spider"], Loc.t("Cursed Garden - Spider: a quick hunter. It leaps at your castle from a distance."))
+	_enemy_row(["giantspider"], Loc.t("Cursed Garden - Giant Spider (armor 8): calls 7 spiders and shoots webs from afar that slow your castle down. Kill it to stop the brood."))
+	_enemy_row(["arachne"], Loc.t("Cursed Garden - Arachne (armor 14): the biggest spider. Calls 3 Giant Spiders and fires poison web-arrows. Every attack of hers poisons."))
 	_enemy_row(["aatruck"], Loc.t("Cursed Garden - AA Halftrack (armor 20): an armoured vehicle with an anti-air turret that fires flak at your flying castle."))
 	_enemy_row(["soul"], Loc.t("Forgotten Realm - Lesser Soul: a pale, unarmed spirit, a grey-white cousin of the Sinner. Fast and fragile, they come in crowds."))
 	_enemy_row(["wisp"], Loc.t("Forgotten Realm - Soul Wisp: a flying spark of light that bursts against your castle."))
@@ -372,6 +408,27 @@ func _enemy_preview(kind: String, space: bool) -> SubViewportContainer:
 	vp.disable_3d = true
 	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	svc.add_child(vp)
+	_queue.append([vp, kind, space])             # the mob is painted a little later (see _process): painting ~55 sprites at once froze the game
+	set_process(true)
+	return svc
+
+# Previews wait in a queue; each frame paints as many as fit in a small time budget, so the page opens at once
+# and the drawings pop in one after another.
+var _queue: Array = []
+
+func _process(_delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	while not _queue.is_empty():
+		var item: Array = _queue.pop_front()
+		var vp := item[0] as SubViewport
+		if vp != null and is_instance_valid(vp) and vp.is_inside_tree():
+			_fill_preview(vp, str(item[1]), bool(item[2]))
+		if Time.get_ticks_usec() - t0 > 6000:
+			break
+	if _queue.is_empty():
+		set_process(false)
+
+func _fill_preview(vp: SubViewport, kind: String, space: bool) -> void:
 	var e: Enemy = Enemy.make_ally() if kind == "ally" else Enemy.make(kind, 1)
 	e.preview = true
 	e.space = space
@@ -379,7 +436,6 @@ func _enemy_preview(kind: String, space: bool) -> SubViewportContainer:
 	var k := minf(1.0, 36.0 / maxf(e.radius, 1.0))
 	e.scale = Vector2(k, k)
 	vp.add_child(e)
-	return svc
 
 func _ally_row(icon: String, text: String) -> void:
 	var row := _row()
@@ -398,7 +454,7 @@ func _skill_row(icon: String, title_text: String, text: String) -> void:
 	col.add_child(n)
 	col.add_child(_wrap_label(text, 18, 690))
 
-func _weapon_row(icon: String, title_text: String, price: String, note: String) -> void:
+func _weapon_row(icon: String, title_text: String, price: String, note: String, coin_icon: bool = true) -> void:
 	var row := _row()
 	_icon(row, icon, 52.0)
 	var col := VBoxContainer.new()
@@ -416,6 +472,7 @@ func _weapon_row(icon: String, title_text: String, price: String, note: String) 
 	coin.with_bg = false
 	coin.kind = "coin"
 	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coin.visible = coin_icon
 	head.add_child(coin)
 	var p := Label.new()
 	p.text = price

@@ -7,6 +7,7 @@ const SPACE_BIOME := 8            # the last biome: no refugees, 3x hostiles, sp
 const LEVELS_PER_BIOME := 10      # a new biome every 10 levels; level 10, 20, 30... are boss levels
 const SPAWN_RATE_BASE := 3.0       # every biome spawns at least 3x as fast as before
 const SPAWN_RATE_PER_LEVEL := 0.20 # ...and +0.20 more (of the base rate) with every level
+const OCEAN_COUNT_MULT := 0.5      # Deep Ocean: half the ships and jets per wave
 const MAX_ALIVE := 180            # safety cap so huge summons never overload the game
 
 # Chapter order (wave 10, 20, ... 90): Greenland, Mudland, High Mountains, Deep Ocean, Cursed Garden, Dark Continent, Hell, Forgotten Realm, Space.
@@ -42,6 +43,26 @@ var base: Base
 var backdrop: BackdropGrid
 var weather: Weather
 var _mini_pending: bool = false
+# Wave objectives: some waves ask for more than "kill everything".
+#  survive: stay alive until the timer ends (mobs keep coming, faster).   nests: destroy every nest before time runs out.
+var _obj: String = ""
+var _stronghold: Structure = null
+var _obj_t: float = 0.0
+var _obj_total: float = 1.0
+var _obj_fail: bool = false
+var _nests_left: int = 0
+var _nest_t: float = 0.0          # seconds into a Destroy-the-nests wave (drives the hatching pressure)
+var _convoy_total: int = 0
+var _convoy_saved: int = 0
+var _convoy_lost: int = 0
+var _convoy_check: float = 0.0
+const CONVOY_SIZE := 6
+const CONVOY_NEED := 3                    # refugees that must arrive for the objective to count
+var obj_label: Label
+var _duel_level: bool = false             # a Duel wave: only Rogue Castles come, no other mobs
+var _duel_builds: Array = []
+const DUEL_FIRST_DELAY := 3.0
+const DUEL_INTERVAL := 2.0
 # Rogue Castle spawning. Never on boss waves. The first one waits MINI_FIRST_DELAY so the wave gets going.
 const MINI_CAPS := [1, 2, 3, 3, 4, 4, 4, 5, 5]        # most Rogue Castles alive at once, per biome
 const MINI_FIRST_LEVEL := 5               # Beginner: from level 5 (a chance per level, never two levels in a row)
@@ -55,6 +76,7 @@ const MINI_INTERVAL_FAST := 14.0          # ... down to 14 s at level 30+
 var _mini_budget: int = 0                 # castles still to come on this level
 var _mini_last_level: int = -10           # last level that had one (Beginner gets a breather after it)
 const XP_MULT := 1.5              # every mob gives this much more XP than its gold reward
+const OBJECTIVE_FIRST_BIOME := 1      # wave events begin in chapter II, a few at a time: survive + nests, then the stronghold (III), then the convoy (IV)
 const COIN_MULT := 10              # every gold reward is multiplied by this
 var _mini_timer: float = 0.0
 var _power_timer: float = 0.0
@@ -69,6 +91,10 @@ var banner: Label
 var pause_panel: PanelContainer
 var castle_menu: CastleMenu
 var levelup_menu: LevelUpMenu
+var dockyard: Dockyard
+var relic_pick: RelicPick
+var _dock_income: int = 0
+var _dock_idx: int = 0
 var pause_menu: PauseMenu
 var hud_editor: HudEditor
 var notifier: Notifier
@@ -138,6 +164,8 @@ func _ready() -> void:
 		boss_dead = Profile.int_dict(data.get("boss_dead", {}))
 	if not data.is_empty():
 		_apply_save(data)
+	elif not (GameState.hub_mode or GameState.map_mode or GameState.dungeon_mode):
+		base.start_as(CastleType.selected)                 # a brand-new game: the castle type picked in the menu
 	if GameState.dungeon_mode:
 		level = 1
 		biome = 0
@@ -151,6 +179,7 @@ func _ready() -> void:
 	base.damaged.connect(_on_base_damaged)
 	base.blocked.connect(_on_base_blocked)
 	base.shield_broken.connect(_on_base_shield_broken)
+	base.card_proc.connect(_on_card_proc)
 	base.poisoned.connect(_on_base_poisoned)
 	base.burning.connect(_on_base_burning)
 	base.status.connect(func(t: String, _k: String) -> void: _notify(t, "hit", Color(0.85, 0.65, 0.3), "status"))
@@ -194,6 +223,17 @@ func _ready() -> void:
 	boss_label.visible = false
 	layer.add_child(boss_label)
 
+	obj_label = Label.new()
+	obj_label.position = Vector2(0, 120)             # the boss warning never shows together with an objective, so it shares that spot
+	obj_label.custom_minimum_size = Vector2(Settings.WORLD_SIZE.x, 40)
+	obj_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	obj_label.add_theme_font_size_override("font_size", PixelUI.fs(28))
+	obj_label.add_theme_constant_override("outline_size", 8)
+	obj_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	obj_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+	obj_label.visible = false
+	layer.add_child(obj_label)
+
 	banner = Label.new()
 	banner.position = Vector2(0, 150)
 	banner.custom_minimum_size = Vector2(Settings.WORLD_SIZE.x, 70)
@@ -205,7 +245,7 @@ func _ready() -> void:
 	layer.add_child(banner)
 
 	hud.attach("notifier", [notifier])
-	hud.attach("bosswarn", [boss_label])
+	hud.attach("bosswarn", [boss_label, obj_label])
 	hud.attach("banner", [banner])
 
 	pause_panel = PanelContainer.new()
@@ -261,10 +301,19 @@ func _ready() -> void:
 	if GameState.map_mode:
 		chapter_scene.continue_pressed.connect(_return_to_hub)      # leaving the finished map goes back to the hub
 	else:
-		chapter_scene.continue_pressed.connect(chapter_scene.start_transition)
+		chapter_scene.continue_pressed.connect(_open_dockyard)
 	chapter_scene.covered.connect(_on_chapter_covered)
 	chapter_scene.clouds_cleared.connect(_update_pause)
 	layer.add_child(chapter_scene)
+
+	dockyard = Dockyard.new()
+	dockyard.buy_requested.connect(_on_dock_buy)
+	dockyard.sell_requested.connect(_on_dock_sell)
+	dockyard.closed.connect(_on_dock_closed)
+	layer.add_child(dockyard)
+	relic_pick = RelicPick.new()
+	relic_pick.picked.connect(_on_relic_picked)
+	layer.add_child(relic_pick)
 
 	hub_panel = HubPanel.new()
 	hub_panel.fly_out.connect(_on_fly_out)
@@ -352,6 +401,7 @@ func _open_hud_editor() -> void:
 
 func _on_hud_editor_closed() -> void:
 	_store_hud_in_save()
+	pause_menu.base_ref = base
 	pause_menu.open()
 	_update_pause()
 
@@ -402,10 +452,8 @@ func _biome_for(lv: int) -> int:
 	return mini(int((lv - 1) / float(LEVELS_PER_BIOME)), BIOME_NAMES.size() - 1)
 
 func _start_level() -> void:
-	var new_tier := mini(int((level - 1) / float(LEVELS_PER_TIER)), Base.TIER_NAMES.size() - 1)
-	if new_tier != base.tier and not GameState.dungeon_mode:       # the Dungeon keeps the castle you bought in the Shipyard
-		base.set_tier(new_tier)
-		_notify(Loc.t("Your settlement grew into a %s!") % Loc.t(Base.TIER_NAMES[new_tier]), "star", Color(1.0, 0.85, 0.3))
+	base.new_wave()
+	# The castle frame is bought in the Dockyard after each chapter (the Shipyard in the hub); it no longer grows by itself.
 	var new_biome := _biome_for(level)
 	if new_biome != biome:
 		_change_biome(new_biome)
@@ -418,12 +466,54 @@ func _start_level() -> void:
 	var count := int((3 + level * 2) * GameState.count_mult() * 3.0)
 	if biome == SPACE_BIOME:
 		count *= 3                      # the space biome throws 3x as many hostiles at you
+	if CONTENT[biome] == 6:
+		count = int(count * OCEAN_COUNT_MULT)       # the open sea had far too many ships
 	boss_pending = _boss_level
 	if boss_pending:
 		count = int(count * 0.6)
 		boss_timer = 2.5
 		title = Loc.t("Wave %d  -  %s Boss Wave") % [level, Loc.t(BIOME_NAMES[biome])]
 		boss_label.text = Loc.t("!!  %s BOSS WAVE  !!") % Loc.t(BIOME_NAMES[biome]).to_upper()
+	_duel_level = _is_duel(level)
+	if _duel_level:
+		count = 0
+		title = Loc.t("Wave %d  -  Duel: Rogue Castles!") % level
+		_duel_builds = MiniBoss.BUILDS.duplicate()
+		_duel_builds.shuffle()
+	_obj = ""
+	_obj_fail = false
+	if _stronghold != null and is_instance_valid(_stronghold):
+		_stronghold.queue_free()
+	_stronghold = null
+	Scenery.clear_all()
+	_nests_left = 0
+	_nest_t = 0.0
+	_convoy_total = 0
+	_convoy_saved = 0
+	_convoy_lost = 0
+	obj_label.visible = false
+	if not _boss_level and not _duel_level:
+		_obj = _objective_for(level)
+	match _obj:
+		"survive":
+			_obj_total = 75.0 if GameState.difficulty == 1 else 60.0
+			_obj_t = _obj_total
+			count = 0
+			title = Loc.t("Wave %d  -  Survive %d s!") % [level, int(_obj_total)]
+		"convoy":
+			_obj_total = 1.0
+			count = int(count * 0.7)
+			title = Loc.t("Wave %d  -  Protect the convoy!") % level
+		"stronghold":
+			_obj_total = 240.0                                  # four minutes
+			_obj_t = _obj_total
+			count = 0
+			title = Loc.t("Wave %d  -  Guard the Stronghold!") % level
+		"nests":
+			_obj_total = 1.0                                    # no timer: the nests hatch faster the longer they live
+			_obj_t = 1.0
+			count = 0                                           # every mob of the wave comes out of the nests
+			title = Loc.t("Wave %d  -  Destroy the nests!") % level
 	boss_label.visible = _boss_level
 	_banner_t = 3.0
 	Music.play(CONTENT[biome], _boss_level)
@@ -433,9 +523,17 @@ func _start_level() -> void:
 	_mini_pending = _mini_budget > 0
 	if _mini_budget > 0:
 		_mini_last_level = level
-	_mini_timer = MINI_FIRST_DELAY
-	to_spawn = count
+	_mini_timer = DUEL_FIRST_DELAY if _duel_level else MINI_FIRST_DELAY
+	to_spawn = 9999 if (_obj == "survive" or _obj == "stronghold") else count
 	spawn_timer = 1.5
+	if _obj == "stronghold":
+		_spawn_stronghold()
+	elif _obj == "nests":
+		_spawn_nests()
+	elif _obj == "convoy":
+		_spawn_convoy()
+	if not GameState.dungeon_mode:
+		_spawn_scenery()
 	_clear_timer = -1.0
 	if not _chapter_flow:
 		_show_banner(title, _boss_level)
@@ -461,6 +559,9 @@ func _start_hub() -> void:
 	to_spawn = 0
 	_boss_level = false
 	_mini_pending = false
+	_duel_level = false
+	_obj = ""
+	obj_label.visible = false
 	_mini_budget = 0
 	Music.play(0, false)
 	base.can_fire = false
@@ -670,6 +771,7 @@ func _start_map() -> void:
 		map_run.boss["done"] = true          # the boss is still down: its arena stays quiet until it respawns
 	add_child(map_run)
 	move_child(map_run, backdrop.get_index() + 1)       # drawn on the ground, under the castle and the mobs
+	_spawn_map_scenery()
 	_show_banner(Loc.t(map_run.map_name), false)
 	_notify(Loc.t("Follow the arrow. Clear the zones, then defeat the boss."), "skull", Color(1.0, 0.85, 0.3))
 	_level_snapshot = _make_save_data()
@@ -834,8 +936,17 @@ func _process(delta: float) -> void:
 	if hub_field != null:
 		base.position = hub_field.clamp_pos(base.position)
 	var bpos := base.position
+	var sh_pos := Vector2.INF
+	if _stronghold != null and is_instance_valid(_stronghold) and not _stronghold.dead:
+		sh_pos = _stronghold.position
 	for m in Field.mobs():
-		m.target = bpos
+		if m.raider and sh_pos != Vector2.INF:
+			m.target = sh_pos
+		else:
+			if m.raider:
+				m.raider = false
+				m.reach = base.hit_radius()
+			m.target = bpos
 	if _msg_time > 0.0:
 		_msg_time -= delta
 		if _msg_time <= 0.0:
@@ -848,16 +959,18 @@ func _process(delta: float) -> void:
 		if boss_timer <= 0.0:
 			boss_pending = false
 			_spawn_boss()
+	if _obj != "":
+		_obj_tick(delta)
 	if _mini_pending:
 		_mini_timer -= delta
 		if _mini_timer <= 0.0:
-			if _normal_mobs_left():
+			if _duel_level or _normal_mobs_left():
 				if _minis_alive() < _mini_cap():
 					_spawn_mini_boss()
 					_mini_budget -= 1
 					if _mini_budget <= 0:
 						_mini_pending = false
-				_mini_timer = lerpf(MINI_INTERVAL_SLOW, MINI_INTERVAL_FAST, Power.level_t(level))
+				_mini_timer = DUEL_INTERVAL if _duel_level else lerpf(MINI_INTERVAL_SLOW, MINI_INTERVAL_FAST, Power.level_t(level))
 			else:
 				_mini_pending = false      # no normal mobs standing: no more Rogue Castles this level
 	_power_timer -= delta
@@ -877,8 +990,8 @@ func _process(delta: float) -> void:
 		if spawn_timer <= 0.0 and alive < MAX_ALIVE:
 			_spawn_mob()
 			to_spawn -= 1
-			spawn_timer = maxf(0.08, maxf(0.35, 2.0 - level * 0.1) / _spawn_rate()) * GameState.interval_mult()
-	elif map_run == null and hub_field == null and not boss_pending and _count_hostiles() == 0:
+			spawn_timer = maxf(0.08, maxf(0.35, 2.0 - level * 0.1) / _spawn_rate()) * GameState.interval_mult() / (1.7 if _obj == "survive" else (1.2 if _obj == "stronghold" else 1.0)) / (OCEAN_COUNT_MULT if CONTENT[biome] == 6 and to_spawn > 5000 else 1.0)
+	elif map_run == null and hub_field == null and not boss_pending and not _mini_pending and _obj != "convoy" and _count_hostiles() == 0:
 		if _clear_timer < 0.0:
 			_clear_timer = 0.8
 		_clear_timer -= delta
@@ -899,7 +1012,7 @@ func _count_hostiles() -> int:
 	return n
 
 func _update_pause() -> void:
-	get_tree().paused = _manual_paused or levelup_menu.visible or castle_menu.visible or pause_menu.visible or hud_editor.visible or hub_panel.visible or chapter_scene.blocking()
+	get_tree().paused = _manual_paused or levelup_menu.visible or castle_menu.visible or pause_menu.visible or hud_editor.visible or hub_panel.visible or dockyard.visible or relic_pick.visible or chapter_scene.blocking()
 	if not _manual_paused:
 		pause_panel.visible = false
 
@@ -955,6 +1068,39 @@ func _on_base_blocked() -> void:
 	Sfx.play("block")
 	_notify(Loc.t("Absorbed by the Energy Shield!"), "eshield", Color(0.4, 0.85, 1.0), "block")
 
+func _on_card_proc(id: String) -> void:
+	match id:
+		"aegis_start":
+			_notify(Loc.t("Aegis Overload!  Nothing can hurt you"), "walls", Color(1.0, 0.85, 0.4), "eshield")
+		"aegis_end":
+			Sfx.play("explode", -3.0)
+			_add_shake(16.0)
+			_notify(Loc.t("Aegis blast!  The shield is back"), "walls", Color(1.0, 0.75, 0.3), "eshield")
+		"swarm_start":
+			_add_shake(6.0)
+			_notify(Loc.t("Swarm Strike!  The drones go wild"), "gunner", Color(0.6, 1.0, 0.7), "eshield")
+		"warden_start":
+			_add_shake(6.0)
+			_notify(Loc.t("Warden Swarm!  The refugees charge"), "ally", Color(0.7, 1.0, 0.75), "eshield")
+		"pop_lost":
+			_notify(Loc.t("A refugee was lost!"), "ally", Color(1.0, 0.45, 0.4), "poplost")
+		"fort_start":
+			_add_shake(10.0)
+			_notify(Loc.t("Fortress Mode!  Hold the line"), "walls", Color(0.95, 0.75, 0.35), "eshield")
+		"phantom_start":
+			_add_shake(6.0)
+			_notify(Loc.t("Phantom Storm!"), "speed", Color(0.6, 0.9, 1.0), "eshield")
+		"dodge":
+			Sfx.play("block", -12.0)
+			_notify(Loc.t("Dodged!"), "speed", Color(0.6, 1.0, 0.7), "dodge")
+		"rain_start":
+			_add_shake(8.0)
+			_notify(Loc.t("Rain of Fire!"), "gunner", Color(1.0, 0.6, 0.25), "eshield")
+		"shatter":
+			Sfx.play("explode", -4.0)
+			_add_shake(14.0)
+			_notify(Loc.t("Shatter!  The shield exploded"), "star", Color(1.0, 0.6, 0.3), "eshield")
+
 func _on_base_shield_broken() -> void:
 	Sfx.play("boss_phase", -6.0)
 	_add_shake(10.0)
@@ -984,6 +1130,12 @@ func _chapter_info(idx: int) -> Dictionary:
 	return {"roman": ChapterScene.ROMAN[idx], "name": CHAPTER_TITLES[idx], "tag": CHAPTER_TAGS[idx]}
 
 func _begin_chapter_end(idx: int) -> void:
+	if idx >= BIOME_NAMES.size() - 1 and not (GameState.hub_mode or GameState.map_mode or GameState.dungeon_mode):
+		var opened := CastleType.mark_finished()              # the game is finished: the next castle type opens
+		if opened != "":
+			_notify(Loc.t("New castle unlocked: %s") % CastleType.cname(opened), "star", Color(1.0, 0.85, 0.3))
+	_dock_income = ch_gold
+	_dock_idx = idx
 	var info := _chapter_info(idx)
 	info["rows"] = [
 		{"label": "Damage dealt", "num": ch_dealt},
@@ -1007,6 +1159,59 @@ func _begin_chapter_end(idx: int) -> void:
 		GameState.write_save(snap)
 	chapter_scene.show_summary(info)
 	_update_pause()
+
+# After the summary: the Dockyard (gold buys the next castle frame and cards for the build), then the clouds.
+func _open_dockyard() -> void:
+	if dockyard.visible:
+		return
+	if GameState.dungeon_mode:
+		chapter_scene.start_transition()
+		return
+	var info := _chapter_info(_dock_idx)
+	dockyard.open(base, coins, _dock_income, _dock_idx + 1, "%s %s: %s" % [Loc.t("Chapter"), str(info["roman"]), Loc.t(str(info["name"]))])
+	_update_pause()
+
+func _on_dock_closed() -> void:
+	_update_pause()
+	chapter_scene.start_transition()
+
+func _on_dock_buy(kind: String, i: int) -> void:
+	var cost := dockyard.price_of(kind, i)
+	if coins < cost:
+		return
+	if kind == "tier":
+		if not dockyard.can_buy_tier():
+			return
+		coins -= cost
+		base.set_tier(base.tier + 1)
+		Sfx.play("weapon_up")
+		_add_shake(6.0)
+		_notify(Loc.t("Your settlement grew into a %s!") % Loc.t(Base.TIER_NAMES[base.tier]), "star", Color(1.0, 0.85, 0.3))
+	else:
+		var o: Dictionary = dockyard.offers[i]
+		if bool(o["sold"]):
+			return
+		coins -= cost
+		base.grant_card(str(o["id"]), int(o["pts"]), int(o["rar"]))
+		Sfx.play("powerup", -4.0)
+		_notify("%s  %s" % [Loc.t(Cards.name_of(str(o["id"]))), Cards.value_text(o)], Cards.icon_of(str(o["id"])), Color(0.5, 1.0, 0.6), "buff")
+	dockyard.coins = coins
+	dockyard.mark_sold(kind, i)
+	_update_label()
+	_refresh_castle()
+
+# A card sold in the Dockyard: it leaves the castle and pays half of what a new one costs.
+func _on_dock_sell(id: String, rar: int) -> void:
+	var price := dockyard.sell_price(rar)
+	if not base.revoke_card(id, rar):
+		return
+	coins += price
+	dockyard.coins = coins
+	Sfx.play("coin")
+	_notify("%s  +%d" % [Loc.t(Cards.name_of(id)), price], "coin", Color(1.0, 0.85, 0.3))
+	dockyard.refresh()
+	_update_label()
+	_refresh_castle()
 
 # The clouds cover the screen: build the next chapter now.
 func _on_chapter_covered() -> void:
@@ -1062,7 +1267,7 @@ func _spawn_rate() -> float:
 
 # Biome-unique rosters (from the Deep Ocean on): [kind, weight, minimum chapter-local level] - they replace the traditional mobs.
 const ROSTERS := {
-	5: [["cursed", 36.0, 0], ["thornling", 18.0, 0], ["cgren", 16.0, 1], ["crpg", 18.0, 1], ["cmini", 14.0, 2], ["aatruck", 12.0, 2]],
+	5: [["cursed", 30.0, 0], ["spider", 28.0, 0], ["thornling", 18.0, 0], ["cgren", 16.0, 1], ["crpg", 18.0, 1], ["cmini", 14.0, 2], ["aatruck", 12.0, 2], ["giantspider", 9.0, 3], ["arachne", 3.0, 6]],
 	3: [["ant", 44.0, 0], ["antwarden", 20.0, 0], ["antspitter", 18.0, 1], ["antflyer", 16.0, 1], ["stalker", 12.0, 0], ["antking", 5.0, 3], ["antqueen", 5.0, 3],
 		["troll", 26.0, 2], ["trollwarrior", 16.0, 3], ["trollcaptain", 12.0, 4], ["trollking", 4.0, 6], ["titan", 5.0, 7]],
 	4: [["soul", 40.0, 0], ["herald", 22.0, 0], ["wisp", 20.0, 1], ["fallen", 8.0, 2]],
@@ -1082,6 +1287,10 @@ func _roster_ok(it: Array, local: int, counts: Dictionary) -> bool:
 	if (it[0] == "antking" or it[0] == "antqueen" or it[0] == "trollking") and int(counts.get(it[0], 0)) >= 1:
 		return false
 	if it[0] == "titan" and int(counts.get("titan", 0)) >= 2:
+		return false
+	if it[0] == "giantspider" and int(counts.get("giantspider", 0)) >= 3:
+		return false
+	if it[0] == "arachne" and int(counts.get("arachne", 0)) >= 1:
 		return false
 	return true
 
@@ -1172,7 +1381,7 @@ func _pick_kind() -> String:
 		return "medic"
 	r -= w_medic
 	if r < w_aegis:
-		return "aegis"
+		return "aegis" if CONTENT[biome] == 8 else "chopper"       # Space: the shielded starship; everywhere else: the attack helicopter
 	return "soldier"
 
 func _register_mob(e: Enemy, deferred: bool = false) -> void:
@@ -1183,6 +1392,10 @@ func _register_mob(e: Enemy, deferred: bool = false) -> void:
 	e.shake.connect(_add_shake)
 	if e.shoots:
 		e.shoot.connect(_on_tank_shoot)
+	if _obj == "stronghold" and _stronghold != null and is_instance_valid(_stronghold) and not _stronghold.dead:
+		if not e.shoots and not e.is_ally and e.kind != "boss" and e.kind != "minicastle" and not (e is Nest) and randf() < 0.55:
+			e.raider = true                                 # about half of the melee mobs go for the Stronghold
+			e.reach = _stronghold.radius * 0.8
 	if deferred:
 		add_child.call_deferred(e)
 	else:
@@ -1431,7 +1644,7 @@ func _on_boss_announce(text: String, icon: String) -> void:
 	_notify(text, icon, Color(0.85, 0.5, 1.0))
 
 # A straight, unguided shot: it flies toward where the target WAS when fired.
-const BOLT_PEN := {"rock": 15.0, "boulder": 25.0, "fireball": 20.0, "missile": 22.0, "voidorb": 35.0, "holy": 18.0, "thorn": 14.0, "bubble": 12.0, "tracer": 2.0, "cannon": 25.0, "laser": 30.0, "lightblade": Weapons.TRUE_PEN, "hellarrow": 25.0, "bullet": 0.0, "shell": 10.0, "rocket": 12.0, "grenade": 8.0, "acid": 6.0, "flak": 6.0, "orb": 20.0, "void": Weapons.TRUE_PEN}   # armor penetration of enemy shots by style
+const BOLT_PEN := {"rock": 15.0, "boulder": 25.0, "fireball": 20.0, "missile": 22.0, "voidorb": 35.0, "holy": 18.0, "thorn": 14.0, "bubble": 12.0, "tracer": 2.0, "cannon": 25.0, "laser": 30.0, "lightblade": Weapons.TRUE_PEN, "hellarrow": 25.0, "bullet": 0.0, "shell": 10.0, "rocket": 12.0, "grenade": 8.0, "acid": 6.0, "flak": 6.0, "web": 0.0, "webarrow": 10.0, "orb": 20.0, "void": Weapons.TRUE_PEN}   # armor penetration of enemy shots by style
 
 func _spawn_bolt(origin: Vector2, aim: Vector2, dmg: float, style: String, spd: float, opts: Dictionary = {}) -> void:
 	var pen := float(BOLT_PEN.get(style, 0.0))
@@ -1453,9 +1666,36 @@ func _spawn_bolt(origin: Vector2, aim: Vector2, dmg: float, style: String, spd: 
 		b.hit_base.connect(func(d: float) -> void:
 			base.take_damage(d, pen)
 			base.apply_burn(maxf(1.0, d * 0.35), 5.0))
+	elif style == "web":
+		b.hit_base.connect(func(d: float) -> void:
+			base.take_damage(d, pen)
+			base.apply_slow(0.45, 3.5))                    # the web cripples the castle's movement
+	elif style == "webarrow":
+		b.hit_base.connect(func(d: float) -> void:
+			base.take_damage(d, pen)
+			base.apply_poison(maxf(1.0, d * 0.5), 6.0))    # every arrow poisons
 	else:
-		b.hit_base.connect(func(d: float) -> void: base.take_damage(d, pen))
+		b.hit_base.connect(func(d: float) -> void:
+			base.take_damage(d, pen)
+			_elem_hit(d))
 	add_child(b)
+
+# The elemental chapters hit back with their element: Mountains freeze the castle, the Dark Continent trolls stun it with
+# heavy blows, the Forgotten Realm and Space shock it (+25% damage taken). Heavy hits proc far more often.
+func _elem_hit(d: float) -> void:
+	if base == null or base.hp <= 0.0:
+		return
+	var heavy := d >= base.max_hp * 0.07
+	match Enemy.terrain_biome:
+		2:
+			if randf() < (0.22 if heavy else 0.05):
+				base.apply_freeze(1.2)
+		3:
+			if heavy and randf() < 0.18:
+				base.apply_stun(0.7)
+		4, 8:
+			if randf() < (0.22 if heavy else 0.06):
+				base.apply_shock(3.0)
 
 # Beam weapons hit everything on the line from origin toward the locked aim point.
 func _beam_hit_check(origin: Vector2, aim: Vector2, dmg: float, width: float, pen: float = 30.0) -> void:
@@ -1531,6 +1771,10 @@ func _on_enemy_launch(kind: String, origin: Vector2, aim: Vector2, dmg: float) -
 			_spawn_bolt(origin, aim, dmg, "acid", 430.0)
 		"acidglob":
 			_spawn_bolt(origin, aim, dmg, "acid", 340.0, {"dest": true, "blast": 85.0})
+		"web":
+			_spawn_bolt(origin, aim, dmg, "web", 430.0)
+		"webarrow":
+			_spawn_bolt(origin, aim, dmg, "webarrow", 640.0, {"dest": true, "blast": 50.0})
 
 # Earthworms burst out under the castle; Sinners crowd around their Demon.
 func _on_enemy_request(what: String, src: Enemy, count: int) -> void:
@@ -1578,6 +1822,21 @@ func _on_enemy_request(what: String, src: Enemy, count: int) -> void:
 				e.reward = 0
 				pos = src.position + Vector2.RIGHT.rotated(randf() * TAU) * (src.radius + 14.0)
 				Fx.spawn(self, "spark", pos, Color(0.9, 0.8, 0.5), "", 0.8, 0.3)
+			"spiders", "giantspiders":
+				if src == null or not is_instance_valid(src) or alive >= MAX_ALIVE:
+					if src != null and is_instance_valid(src):
+						src._sinners_alive = maxi(src._sinners_alive - (count - i), 0)      # only the ones that really came count
+					return
+				var giant := what == "giantspiders"
+				e = Enemy.make("giantspider" if giant else "spider", level)
+				e.master = src
+				e.reward = 0
+				e.hp *= 0.6 if not giant else 0.7
+				e.max_hp = e.hp
+				if giant:
+					e._sinner_cd = 99999.0                  # the Arachne's giants do not call spiders of their own
+				pos = src.position + Vector2.RIGHT.rotated(TAU * float(i) / float(maxi(count, 1)) + randf() * 0.4) * (src.radius + (30.0 if giant else 18.0))
+				Fx.spawn(self, "spark", pos, Color(0.85, 0.9, 0.95), "", 1.2 if giant else 0.8, 0.4)
 			"kingtrolls":
 				if src == null or not is_instance_valid(src) or alive >= MAX_ALIVE:
 					return
@@ -1634,20 +1893,26 @@ func _on_tank_shoot(origin: Vector2, dmg: float) -> void:
 #  I Hate Myself: from level 5, two castles, plus one more every 2 levels (at most MINI_MAX_PER_LEVEL).
 #  Boss waves have none: the boss is the fight.
 func _mini_count(lv: int) -> int:
-	if _boss_level:
+	if not _duel_level:
 		return 0
+	var chapter := _biome_for(lv)
 	if GameState.difficulty == 0:
-		if lv < MINI_FIRST_LEVEL or lv - _mini_last_level <= 1:
-			return 0
-		var chance := clampf(0.25 + 0.05 * float(lv - MINI_FIRST_LEVEL), 0.0, 0.6)
-		return 1 if randf() < chance else 0
-	if lv < MINI_SEASONED_LEVEL:
-		return 0
-	return mini(2 + floori(float(lv - MINI_SEASONED_LEVEL) / 2.0), MINI_MAX_PER_LEVEL)
+		return 2 + int(chapter / 3.0)                      # 2 to 4 castles
+	return 3 + int(chapter / 2.0)                          # 3 to 7 castles
+
+# Duel waves: a wave of Rogue Castles and nothing else (never a boss wave).
+#  Beginner: wave 5 of every chapter.  I Hate Myself: waves 3 and 6.
+func _is_duel(lv: int) -> bool:
+	if _boss_level or lv < 3:
+		return false
+	var r := lv % LEVELS_PER_BIOME
+	if GameState.difficulty == 0:
+		return r == 5
+	return r == 3 or r == 6
 
 func _mini_cap() -> int:
 	var caps: Array = MINI_CAPS if GameState.difficulty == 0 else MINI_CAPS_SEASONED
-	return int(caps[clampi(biome, 0, caps.size() - 1)])
+	return int(caps[clampi(biome, 0, caps.size() - 1)]) + (1 if _duel_level else 0)
 
 # Gold multiplier for every kill reward (I Hate Myself pays double).
 func _coin_mult() -> int:
@@ -1671,10 +1936,327 @@ func _normal_mobs_left() -> bool:
 			return true
 	return false
 
+# ---------- Wave objectives ----------
+
+# Which objective this wave has, if any. Never on boss or duel waves.
+#  Beginner: wave 3 survive, wave 7 nests.  I Hate Myself: wave 4 survive, wave 8 nests.  Both: wave 9 convoy.
+func _objective_for(lv: int) -> String:
+	if biome < OBJECTIVE_FIRST_BIOME:
+		return ""                                                  # chapter I is plain waves: the events start in chapter II
+	var r := lv % LEVELS_PER_BIOME
+	var hard := GameState.difficulty == 1
+	if r == (4 if hard else 3):
+		return "survive"
+	if r == (6 if hard else 5) and biome >= 2:
+		return "survive" if CONTENT[biome] == 6 else "stronghold"      # no fort on the open sea
+	if r == (8 if hard else 7):
+		return "survive" if CONTENT[biome] == 6 else "nests"      # no nests on the open sea
+	if r == 9 and biome >= 3:
+		return "survive" if (CONTENT[biome] == 6 or biome == SPACE_BIOME) else "convoy"      # no refugees on the sea or in space
+	return ""
+
+# Destructible scenery for the wave: trees, barrels, buildings, rocks and plants of this chapter, scattered around the castle.
+func _spawn_scenery() -> void:
+	var th: int = CONTENT[biome]
+	var kinds := Scenery.kinds_for(th)
+	var placed: Array = []
+	for i in 10:
+		for attempt in 24:
+			var p := base.position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(300.0, 1000.0)
+			if th != 6 and Backdrop.liquid_at(th, p):
+				continue
+			var ok := true
+			for q in placed:
+				if p.distance_to(q) < 190.0:
+					ok = false
+					break
+			if ok and _stronghold != null and is_instance_valid(_stronghold) and p.distance_to(_stronghold.position) < 300.0:
+				ok = false
+			if not ok:
+				continue
+			var sc := Scenery.make(kinds[randi() % kinds.size()], th, level)
+			sc.position = p
+			sc.broke.connect(_on_scenery_broke)
+			add_child(sc)
+			placed.append(p)
+			break
+
+# Scenery scattered over a whole expedition map (the zone centres, the start and the boss lair stay clear).
+func _spawn_map_scenery() -> void:
+	var th: int = CONTENT[biome]
+	var kinds := Scenery.kinds_for(th)
+	var lv := biome * 6 + 3
+	var placed: Array = []
+	var area := map_run.bounds.grow(-220.0)
+	for i in 70:
+		for attempt in 20:
+			var p := Vector2(randf_range(area.position.x, area.end.x), randf_range(area.position.y, area.end.y))
+			if p.distance_to(base.position) < 380.0 or p.distance_to(map_run.boss["pos"] as Vector2) < 520.0:
+				continue
+			if th != 6 and Backdrop.liquid_at(th, p):
+				continue
+			var ok := true
+			for z: Dictionary in map_run.zones:
+				if p.distance_to(z["pos"] as Vector2) < 260.0:
+					ok = false
+					break
+			if ok:
+				for q in placed:
+					if p.distance_to(q) < 230.0:
+						ok = false
+						break
+			if not ok:
+				continue
+			var sc := Scenery.make(kinds[randi() % kinds.size()], th, lv)
+			sc.position = p
+			sc.broke.connect(_on_scenery_broke)
+			add_child(sc)
+			placed.append(p)
+			break
+
+# Hurts every hostile mob within r of p (refugees are spared); the damage halves towards the edge.
+func _crush_mobs(p: Vector2, r: float, dmg: float) -> void:
+	for e in Field.near(p, r):
+		if e.dead or e.is_ally:
+			continue
+		var gap := p.distance_to(e.position) - e.radius
+		if gap <= r:
+			e.take_damage(dmg * (1.0 - 0.5 * clampf(gap / r, 0.0, 1.0)), 0.0)
+
+func _on_scenery_broke(sc: Scenery) -> void:
+	var p := sc.position
+	match sc.kind:
+		"barrel":
+			var dmg := 40.0 + 10.0 * float(sc.lvl)
+			_add_shake(7.0)
+			Sfx.play("barrel_boom")
+			Fx.spawn(self, "explosion", p, Color(1.0, 0.6, 0.2), "", 2.0, 0.6)
+			_crush_mobs(p, 190.0, dmg)
+			Scenery.blast(p, 190.0, dmg * 2.0)            # barrels next to it go off too
+		"tree":
+			_add_shake(3.0)
+			Sfx.play("tree_fall")
+			Fx.spawn(self, "spark", p + Vector2(sc.fall_dir * sc.radius, 0.0), Color(0.8, 0.7, 0.4), "", 1.2, 0.35)
+			_crush_mobs(p + Vector2(sc.fall_dir * sc.radius * 1.2, 0.0), 100.0, 30.0 + 6.0 * float(sc.lvl))
+		"rock":
+			_add_shake(4.0)
+			Sfx.play("rock_crumble")
+			Fx.spawn(self, "explosion", p, Color(0.8, 0.8, 0.85), "", 0.9, 0.4)
+			_crush_mobs(p, 80.0, 20.0 + 4.0 * float(sc.lvl))
+		"building":
+			_add_shake(5.0)
+			Sfx.play("building_crash")
+			Fx.spawn(self, "explosion", p, Color(0.9, 0.7, 0.4), "", 1.2, 0.5)
+			Sfx.play("coin", -4.0)
+			var gold := int(round(4.0 + float(sc.lvl) * 0.8)) * _coin_mult()
+			coins += gold
+			stat_gold += gold
+			ch_gold += gold
+			Fx.spawn(self, "coin", p, Color(1.0, 0.85, 0.3), "", clampf(1.0 + float(gold) / 8.0, 1.0, 6.0), 1.1)
+		"plant":
+			Sfx.play("plant_burst")
+			Fx.spawn(self, "spark", p, Color(0.5, 1.0, 0.3), "", 1.4, 0.4)
+			var pp := PoisonPuddle.new()                       # the poison it held spills out and hurts the castle
+			pp.position = p
+			pp.radius = 130.0
+			pp.dps = 4.0 + 0.5 * float(sc.lvl)
+			pp.base_ref = base
+			add_child(pp)
+
+func _spawn_stronghold() -> void:
+	var st := Structure.make_stronghold(level)
+	var p := base.position + Vector2.RIGHT.rotated(randf() * TAU) * 620.0
+	for i in 12:
+		if not Backdrop.liquid_at(CONTENT[biome], p):
+			break
+		p = base.position + Vector2.RIGHT.rotated(randf() * TAU) * 620.0
+	st.position = p
+	st.theme = CONTENT[biome]
+	st.destroyed.connect(_on_stronghold_destroyed)
+	add_child(st)
+	_stronghold = st
+	_notify(Loc.t("Guard the Stronghold for 4 minutes!  The refugees inside are counting on you."), "ally", Color(0.6, 0.85, 1.0))
+
+func _on_stronghold_destroyed() -> void:
+	if _obj != "stronghold":
+		return
+	_add_shake(16.0)
+	Sfx.play("explode", -3.0)
+	_notify(Loc.t("The Stronghold has fallen!"), "skull", Color(1.0, 0.4, 0.3))
+	to_spawn = 0
+	_objective_reward(0.0, "")
+
+# The relic tag that fits the castle type chosen for this run ("" = none: the roll follows the cards held).
+func _run_relic_tag() -> String:
+	var t := base.ctype
+	if t == "" or not CastleType.valid(t):
+		return ""
+	match t:
+		"attack":
+			return "Fire-rate"
+		"shield":
+			return "Shield"
+		"fortress":
+			return "Armor"
+		"phantom":
+			return "Speed"
+		"refugee":
+			return "Refugee"
+	return ""
+
+func _stronghold_win() -> void:
+	var f := _stronghold.frac() if _stronghold != null and is_instance_valid(_stronghold) else 0.0
+	to_spawn = 0
+	var saved := 3 + int(round(5.0 * f))                        # 3 to 8 refugees come with you
+	base.add_refugees(saved)
+	_notify(Loc.t("The Stronghold held!  %d refugees join your castle") % saved, "ally", Color(0.6, 1.0, 0.7))
+	_offer_relics(_run_relic_tag(), Loc.t("The Stronghold is saved. Pick one relic as thanks."))      # always a relic too: three to choose from, leaning towards this run's castle type
+	_objective_reward(1.0 + f, Loc.t("Stronghold saved!"))
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var m := node as Enemy
+		if m != null:
+			m.raider = false
+
+func _spawn_nests() -> void:
+	_nests_left = 3
+	var a0 := randf() * TAU
+	for i in 3:
+		var n := Nest.make_nest(level)
+		n.position = base.position + Vector2.RIGHT.rotated(a0 + TAU * float(i) / 3.0) * randf_range(950.0, 1250.0)
+		n.target = base.position
+		n.died.connect(_on_enemy_died)
+		n.hatch.connect(_on_nest_hatch)
+		alive += 1
+		add_child(n)
+	_notify(Loc.t("All the mobs hatch from the nests!  Destroy them before the hatching speeds up."), "skull", Color(1.0, 0.7, 0.35))
+
+# Six refugees walk in from one side. Any mob that touches one kills it (and so does your own fire), so clear their way.
+func _spawn_convoy() -> void:
+	var dir := Vector2.RIGHT.rotated(randf() * TAU)
+	var side := dir.orthogonal()
+	_convoy_total = CONVOY_SIZE
+	for i in CONVOY_SIZE:
+		var r := Enemy.make_ally()
+		r.is_convoy = true
+		r.speed = 62.0
+		r.position = base.position + dir * 1500.0 + side * (float(i) - 2.5) * 60.0
+		r.target = base.position
+		r.reach = base.hit_radius()
+		_register_mob(r)
+	_notify(Loc.t("A refugee convoy is coming!  Keep the mobs away from them."), "ally", Color(0.5, 1.0, 0.6))
+
+func _on_nest_hatch(pos: Vector2) -> void:
+	if alive >= MAX_ALIVE or game_over:
+		return
+	var k := _pick_kind()
+	if k == "hunter" or k == "carrier":
+		k = "soldier"
+	var e := Enemy.make(k, level)
+	e.position = pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(40.0, 90.0)
+	e.target = base.position
+	e.reach = base.hit_radius()
+	alive += 1
+	_register_mob(e, true)
+
+func _obj_tick(delta: float) -> void:
+	_obj_t = maxf(_obj_t - delta, 0.0)
+	var secs := ceili(_obj_t)
+	match _obj:
+		"survive":
+			obj_label.text = "%s: %d s" % [Loc.t("Survive"), secs]
+			obj_label.visible = true
+			if _obj_t <= 0.0:
+				to_spawn = 0
+				_objective_reward(1.0, Loc.t("You held out!"))
+		"convoy":
+			obj_label.visible = true
+			obj_label.text = "%s: %d / %d   (%s %d)" % [Loc.t("Convoy saved"), _convoy_saved, _convoy_total, Loc.t("lost"), _convoy_lost]
+			_convoy_check -= delta
+			if _convoy_check <= 0.0:
+				_convoy_check = 0.12
+				for node in get_tree().get_nodes_in_group("allies"):
+					var a := node as Enemy
+					if a == null or not a.is_convoy or a.dead:
+						continue
+					for en in get_tree().get_nodes_in_group("enemies"):
+						var m := en as Enemy
+						if m != null and not m.dead and not (m is Nest) and m.position.distance_to(a.position) < m.radius + 26.0:
+							a.take_damage(1.0)
+							break
+			if _convoy_saved + _convoy_lost >= _convoy_total and _convoy_total > 0:
+				_objective_reward(float(_convoy_saved) / float(_convoy_total) * 1.5 if _convoy_saved >= CONVOY_NEED else 0.0, Loc.t("Convoy arrived!"))
+				if _obj == "" and _convoy_saved < CONVOY_NEED:
+					_notify(Loc.t("The convoy was lost."), "skull", Color(1.0, 0.4, 0.3))
+		"stronghold":
+			obj_label.visible = true
+			var hpp := int(round((_stronghold.frac() if _stronghold != null and is_instance_valid(_stronghold) else 0.0) * 100.0))
+			obj_label.text = "%s: %d:%02d   -   %s %d%%" % [Loc.t("Guard the Stronghold"), secs / 60, secs % 60, Loc.t("Health"), hpp]
+			if _obj_t <= 0.0:
+				_stronghold_win()
+		"nests":
+			obj_label.visible = true
+			_nest_t += delta
+			var ramp := 110.0 if GameState.difficulty == 1 else 150.0
+			var pr := clampf(_nest_t / ramp, 0.0, 1.0)
+			for node in get_tree().get_nodes_in_group("enemies"):
+				if node is Nest:
+					(node as Nest).pressure = pr
+			obj_label.text = "%s: %d   -   %s %d%%" % [Loc.t("Nests left"), _nests_left, Loc.t("Hatching"), int(round(pr * 100.0))]
+
+# Pays the objective bonus (gold) and ends the objective; mult 0 means it failed.
+func _objective_reward(mult: float, text: String) -> void:
+	var o := _obj
+	_obj = ""
+	obj_label.visible = false
+	if mult <= 0.0:
+		return
+	var gold := int(float(80 + level * 12) * mult) * _coin_mult()
+	coins += gold
+	stat_gold += gold
+	ch_gold += gold
+	Sfx.play("weapon_up", -3.0)
+	_notify("%s  +%d" % [text, gold], "coin", Color(1.0, 0.85, 0.3))
+	_update_label()
+	_refresh_castle()
+
+# A Rogue Castle always leaves a relic; it leans towards its own build and the one you follow.
+func _drop_relic(m: MiniBoss) -> void:
+	_give_relic(str(MiniBoss.BUILD_TAG.get(m.build, "")))
+
+func _give_relic(tag: String) -> void:
+	_take_relic(Relics.roll(base.relics, tag, base.tag_counts()))
+
+# The player chooses one of three relics.
+func _offer_relics(tag: String, why: String) -> void:
+	if relic_pick.open(base.relics, tag, base.tag_counts(), why):
+		_update_pause()
+
+func _on_relic_picked(id: String) -> void:
+	_take_relic(id)
+	_update_pause()
+
+func _take_relic(id: String) -> void:
+	if id == "" or base.relics.has(id):
+		return
+	base.relics.append(id)
+	var old_max := base.max_hp
+	base.max_hp = base.hp_total()
+	base.hp = minf(base.hp + maxf(base.max_hp - old_max, 0.0), base.max_hp)
+	Sfx.play("weapon_up", -3.0)
+	_notify("%s: %s  -  %s" % [Loc.t("Relic"), Loc.t(Relics.name_of(id)), Loc.t(Relics.desc_of(id))], Relics.icon_of(id), Relics.color_of(id), "relic")
+	_update_label()
+	_refresh_castle()
+
 func _spawn_mini_boss() -> void:
-	var m := MiniBoss.make_from(base, level, GameState.difficulty == 1)
-	m.boss_name = str(MINI_NAMES.pick_random())
-	m.reward = 25 + level * 5
+	var fb := ""
+	if _duel_level:
+		if _duel_builds.is_empty():
+			_duel_builds = MiniBoss.BUILDS.duplicate()
+			_duel_builds.shuffle()
+		fb = str(_duel_builds.pop_back())                   # every castle of a duel follows a different build until they run out
+	var m := MiniBoss.make_from(base, level, GameState.difficulty == 1, fb)
+	m.boss_name = "%s (%s)" % [str(MINI_NAMES.pick_random()), Loc.t(str(MiniBoss.BUILD_LABEL[m.build]))]
+	m.reward = (60 + level * 10) if _duel_level else (25 + level * 5)
 	m.position = _edge_spawn_pos()
 	m.target = base.position
 	m.died.connect(_on_enemy_died)
@@ -1710,11 +2292,14 @@ func _on_mini_beam(origin: Vector2, aim: Vector2, dmg: float) -> void:
 
 func _on_enemy_died(e: Enemy) -> void:
 	if e.is_ally:
+		if e.is_convoy:
+			_convoy_lost += 1
 		_notify(Loc.t("Refugee Hit!"), "ally", Color(1.0, 0.2, 0.2), "allyhit")
 		return
 	Fx.spawn(self, "coin", e.position, Color(1.0, 0.85, 0.3), "", clampf(1.0 + float(e.reward * _coin_mult()) / 8.0, 1.0, 6.0), 1.1)
 	coins += e.reward * _coin_mult()
 	stat_gold += e.reward * _coin_mult()
+	base.note_kill()
 	stat_kills += 1
 	ch_gold += e.reward * _coin_mult()
 	ch_kills += 1
@@ -1740,9 +2325,17 @@ func _on_enemy_died(e: Enemy) -> void:
 			sg.reach = base.hit_radius()
 			alive += 1
 			_register_mob(sg, true)
+	elif e.kind == "nest":
+		_add_shake(10.0)
+		_nests_left = maxi(_nests_left - 1, 0)
+		_notify(Loc.t("Nest destroyed!  %d left") % _nests_left if _nests_left > 0 else Loc.t("Last nest destroyed!"), "skull", Color(1.0, 0.7, 0.35))
+		if _nests_left <= 0 and _obj == "nests":
+			var quick := clampf(1.0 - _nest_t / (110.0 if GameState.difficulty == 1 else 150.0), 0.0, 1.0)     # a quick clear pays more
+			_objective_reward(1.0 + 0.5 * quick, Loc.t("Nests destroyed!"))
 	elif e.kind == "minicastle":
 		_add_shake(14.0)
 		_notify(Loc.t("%s defeated!  +%d") % [Loc.t((e as MiniBoss).boss_name), e.reward * _coin_mult()], "coin", Color(1.0, 0.85, 0.3))
+		_drop_relic(e as MiniBoss)
 	elif e.kind == "boss":
 		_add_shake(22.0)
 		_notify(Loc.t("%s defeated!  +%d") % [Loc.t(BOSS_NAMES[biome]), e.reward * _coin_mult()], "coin", Color(1.0, 0.85, 0.3))
@@ -1761,12 +2354,27 @@ func _on_enemy_died(e: Enemy) -> void:
 
 func _on_mob_arrived(e: Enemy) -> void:
 	if e.is_ally:
-		_recruit()
+		if e.is_convoy:
+			_convoy_saved += 1
+			base.add_refugees(1)                  # the saved refugees move into the castle
+			Sfx.play("powerup", -6.0)
+			if Base.HELPERS_ON:
+				_recruit()
+		else:
+			_recruit()
+	elif e.raider and _stronghold != null and is_instance_valid(_stronghold) and not _stronghold.dead:
+		alive -= 1                                          # the mob throws itself at the Stronghold
+		_stronghold.hit(maxf(e.damage * 4.0, 2.0))
+		Fx.spawn(self, "spark", _stronghold.position + Vector2.RIGHT.rotated(randf() * TAU) * _stronghold.radius * 0.7, Color(1.0, 0.7, 0.3), "", 1.0, 0.3)
+		_update_label()
 	else:
 		alive -= 1
 		base.take_damage(e.damage, e.armor_pen)
+		_elem_hit(e.damage)
 		if e.kind == "bee":
 			base.apply_poison(2.0, 4.0)        # the sting poisons (blocked by the Barrier)
+		elif e.kind == "arachne":
+			base.apply_poison(maxf(1.0, e.damage * 0.5), 6.0)
 		_update_label()
 
 # An ally that reaches the base becomes a helper. The toast shows only the
@@ -1937,7 +2545,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("open_shop"):
 		get_viewport().set_input_as_handled()
-		if game_over or _manual_paused or pause_menu.visible or hud_editor.visible or hub_panel.visible:
+		if game_over or _manual_paused or pause_menu.visible or hud_editor.visible or hub_panel.visible or dockyard.visible or relic_pick.visible:
 			return
 		_toggle_castle()
 		return
@@ -1955,6 +2563,8 @@ func _input(event: InputEvent) -> void:
 				elif base.use_skill(i):
 					if used == "dash":
 						Sfx.play("powerup", -4.0)
+					elif used == "aegis" or used == "rainfire" or used == "phantom" or used == "fortress" or used == "warden":
+						Sfx.play("weapon_up")
 					elif used == "overcharge":
 						Sfx.play("weapon_up")
 						_notify(Loc.t("Overcharge!  Damage +30%% for %d s") % int(Base.BOOST_DURATION), "damage", Color(1.0, 0.6, 0.2), "boost")
@@ -1999,6 +2609,7 @@ func _on_escape() -> void:
 		_quit_to_menu()
 		return
 	_manual_paused = false
+	pause_menu.base_ref = base
 	pause_menu.open()
 	_update_pause()
 
@@ -2039,13 +2650,18 @@ func _on_reroll() -> void:
 	levelup_menu.reroll()
 	_update_label()
 
-func _on_buff_picked(stat: String, pts: int) -> void:
+func _on_buff_picked(id: String, pts: int, rar: int) -> void:
 	if base.picks <= 0:
 		return
-	base.grant_buff(stat, pts)
+	base.grant_card(id, pts, rar)
 	base.picks -= 1
-	Sfx.play("powerup", -4.0)
-	_notify("%s  %s" % [Loc.t(Buffs.name_of(stat)), Buffs.amount_text({"stat": stat, "pts": pts})], Buffs.icon_of(stat), Color(0.5, 1.0, 0.6), "buff")
+	if Cards.is_evo(id):
+		base.evolve_to(int(Cards.info(id)["tier"]))             # the card is the upgrade
+		Sfx.play("weapon_up")
+		_notify(Loc.t("Weapon evolved: %s") % Loc.t(Weapons.name_of(base.weapon_tier)), Weapons.id_of(base.weapon_tier), Color(1.0, 0.8, 0.3), "buff")
+	else:
+		Sfx.play("powerup", -4.0)
+		_notify("%s  %s" % [Loc.t(Cards.name_of(id)), Cards.value_text({"id": id, "pts": pts})], Cards.icon_of(id), Color(0.5, 1.0, 0.6), "buff")
 	if base.picks > 0:
 		levelup_menu.coins = coins
 		levelup_menu.open(base)
@@ -2109,8 +2725,8 @@ func _on_castle_reset() -> void:
 	_refresh_castle()
 
 func _on_castle_weapon() -> void:
-	if game_over or base.weapon_tier >= Weapons.MAX_TIER:
-		return
+	if game_over or base.weapon_tier >= Weapons.MAX_TIER or CastleType.valid(base.ctype):
+		return                                                   # castles with a type evolve their weapon through cards, not gold
 	var price := int(Weapons.UPGRADE_PRICE[base.weapon_tier])
 	if coins < price or not base.upgrade_weapon():
 		return
@@ -2168,6 +2784,7 @@ func _on_base_destroyed() -> void:
 		info = Loc.t("Your %s fell on the %s") % [Loc.t(Base.TIER_NAMES[base.tier]), Loc.t(map_run.map_name)]
 		info += "\n" + Loc.t("You lost 10%% of your XP (-%d). Items and gold are kept.") % xp_lost
 	info += "\n" + Loc.t("Kills: %d   Gold earned: %d   Play time: %s") % [stat_kills, stat_gold, _fmt_time(stat_time)]
+	gameover_menu.base_ref = base
 	get_tree().create_timer(4.0).timeout.connect(gameover_menu.open.bind(info, Loc.t("Return to the Hub") if (map_run != null or in_dungeon) else Loc.t("Retry Wave %d") % level))
 
 # Game-over text stays on the info label; everything else is a pop-up notification.

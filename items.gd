@@ -57,7 +57,7 @@ static func roll_drops(kind: String, is_small: bool, first_clear: bool = false) 
 		out.append(["shard", randi_range(2, 4)])
 	elif is_small:
 		return out
-	elif kind in ["tank", "heavytank", "mech", "aegis", "golem", "demon"]:
+	elif kind in ["tank", "heavytank", "mech", "aegis", "chopper", "golem", "demon"]:
 		if randf() < 0.30:
 			out.append(["resin", 1])
 		if randf() < 0.45:

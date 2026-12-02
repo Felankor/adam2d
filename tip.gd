@@ -46,19 +46,24 @@ func _ready() -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_row.add_child(col)
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", PixelUI.mfs(24))
+	_title.add_theme_font_size_override("font_size", PixelUI.mfs(28))
 	PixelUI.style_title(_title)
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_title)
 	_body = Label.new()
-	_body.add_theme_font_size_override("font_size", PixelUI.mfs(18))
-	_body.add_theme_color_override("font_color", Color(0.9, 0.87, 0.78))
+	_body.add_theme_font_size_override("font_size", PixelUI.mfs(22))
+	_body.add_theme_color_override("font_color", Color(0.96, 0.93, 0.84))
+	_body.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.02))
+	_body.add_theme_constant_override("outline_size", PixelUI.ol(3))
+	_body.add_theme_constant_override("line_spacing", 4)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_body)
 	_foot = Label.new()
-	_foot.add_theme_font_size_override("font_size", PixelUI.mfs(18))
+	_foot.add_theme_font_size_override("font_size", PixelUI.mfs(22))
 	_foot.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
+	_foot.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.02))
+	_foot.add_theme_constant_override("outline_size", PixelUI.ol(3))
 	_foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_foot)
@@ -91,11 +96,11 @@ func _show(owner: Object, title: String, body: String, icon: String, foot: Strin
 	_body.text = body
 	_body.visible = body != ""
 	# wrap width follows the text: short texts stay on one line, long ones wrap at 460 (never one word per line)
-	_body.custom_minimum_size = Vector2(clampf(float(body.length()) * 11.0, 200.0, 460.0), 0.0)
+	_body.custom_minimum_size = Vector2(clampf(float(body.length()) * 13.0, 220.0, 520.0), 0.0)
 	_foot.text = foot
 	_foot.visible = foot != ""
-	_foot.custom_minimum_size = Vector2(clampf(float(foot.length()) * 11.0, 0.0, 460.0), 0.0)
-	_title.custom_minimum_size = Vector2(float(title.length()) * 17.0, 0.0)
+	_foot.custom_minimum_size = Vector2(clampf(float(foot.length()) * 13.0, 0.0, 520.0), 0.0)
+	_title.custom_minimum_size = Vector2(float(title.length()) * 20.0, 0.0)
 	_icon.visible = icon != ""
 	if icon != "":
 		_icon.set_kind(icon)

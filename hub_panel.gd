@@ -124,8 +124,9 @@ func _map_card(id: String) -> VBoxContainer:
 	var view := MapView.new()
 	view.setup(id, not open, (not is_dungeon) and cleared.has(id))
 	col.add_child(view)
-	var name_txt := Loc.t("The Dungeon") if is_dungeon else Loc.t(str(MapRun.NAMES[id]))
+	var name_txt := Loc.t("The Dungeon") if is_dungeon else Loc.t(str(MapRun.NAMES[id])).replace(" Expedition", "").replace(" Seferi", "")
 	var nm := _label(name_txt, 22, Color(1, 1, 1) if open else Color(0.55, 0.5, 0.45), 300.0)
+	nm.custom_minimum_size.y = 30.0
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(nm)
 	var info: Label
@@ -149,6 +150,7 @@ func _map_card(id: String) -> VBoxContainer:
 		Tip.attach(view, str(MapRun.NAMES[id]), "Defeat the boss of the previous region to open this expedition.", "skull")
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size.y = 52.0          # every card has the same height, so the buttons line up
 	col.add_child(info)
 	var btn: Button
 	if is_dungeon:
@@ -160,6 +162,7 @@ func _map_card(id: String) -> VBoxContainer:
 		btn = _button("Fly out" if open else "Locked", func() -> void: fly_out.emit(id), 300.0, 22)
 		btn.disabled = not open
 		Tip.attach(btn, "Fly out" if open else "Locked", "Leaves the hub for this map. If your castle falls you lose 10% of your XP, but keep your gold and items." if open else "Defeat the boss of the previous region first.", "star")
+	btn.custom_minimum_size.y = 50.0
 	col.add_child(btn)
 	return col
 
@@ -170,11 +173,17 @@ func _build_map() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 22)
-	grid.add_theme_constant_override("v_separation", 14)
-	_holder.add_child(grid)
+	grid.add_theme_constant_override("v_separation", 10)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_holder.add_child(scroll)
+	scroll.add_child(grid)
 	for id: String in MapRun.IDS:
 		grid.add_child(_map_card(id))
 	grid.add_child(_map_card("dungeon"))
+	# if the cards are taller than the screen leaves room for, the list scrolls instead of pushing the Close button off screen
+	var room := get_viewport_rect().size.y - 330.0
+	scroll.custom_minimum_size = Vector2(0, minf(grid.get_combined_minimum_size().y, room))
 	_holder.add_child(HSeparator.new())
 	var rb := _button("Click again to erase everything" if _reset_armed else "Reset all hub progress", _on_reset_click, 520.0, 20)
 	Tip.attach(rb, "Reset all hub progress", "Erases your castle, gold, items, stash and cleared regions and starts over. Click twice to confirm.", "skull")

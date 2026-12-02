@@ -136,6 +136,22 @@ static func draw_raw(ci: CanvasItem, kind: String, origin: Vector2, k: float, wi
 			_skull(ci)
 		"star":
 			_star(ci)
+		"flame":
+			_flame(ci)
+		"st_poison":
+			_st_poison(ci)
+		"st_slow":
+			_st_slow(ci)
+		"st_stun":
+			_st_stun(ci)
+		"st_shock":
+			_st_shock(ci)
+		"frost":
+			_frost(ci)
+		"pierce":
+			_pierce(ci)
+		"split":
+			_split(ci)
 		# loot
 		"shard":
 			_shard(ci)
@@ -146,6 +162,69 @@ static func draw_raw(ci: CanvasItem, kind: String, origin: Vector2, k: float, wi
 		"sigil":
 			_sigil(ci)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func _st_poison(ci: CanvasItem) -> void:
+	var drop := PackedVector2Array([Vector2(32, 6), Vector2(48, 32), Vector2(50, 42), Vector2(42, 54), Vector2(32, 58), Vector2(22, 54), Vector2(14, 42), Vector2(16, 32)])
+	ci.draw_colored_polygon(drop, Color(0.35, 0.8, 0.2))
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(32, 16), Vector2(42, 34), Vector2(36, 50), Vector2(24, 48), Vector2(22, 36)]), Color(0.6, 1.0, 0.35))
+	ci.draw_circle(Vector2(27, 38), 4.0, Color(0.1, 0.25, 0.05))
+	ci.draw_circle(Vector2(37, 38), 4.0, Color(0.1, 0.25, 0.05))
+	ci.draw_rect(Rect2(28, 46, 8, 3), Color(0.1, 0.25, 0.05))
+
+static func _st_slow(ci: CanvasItem) -> void:
+	for i in 3:
+		var y := 12.0 + 16.0 * float(i)
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(12, y), Vector2(32, y + 12), Vector2(52, y)]), Color(0.45, 0.7, 1.0, 1.0 - 0.25 * float(i)))
+		ci.draw_polyline(PackedVector2Array([Vector2(12, y), Vector2(32, y + 12), Vector2(52, y)]), Color(0.85, 0.95, 1.0), 2.0)
+
+static func _st_stun(ci: CanvasItem) -> void:
+	for i in 3:
+		var c := Vector2(32, 34) + Vector2.RIGHT.rotated(TAU * float(i) / 3.0 - PI / 2.0) * 16.0
+		var pts := PackedVector2Array()
+		for j in 8:
+			pts.append(c + Vector2.RIGHT.rotated(TAU * float(j) / 8.0 - PI / 2.0) * (11.0 if j % 2 == 0 else 4.5))
+		ci.draw_colored_polygon(pts, Color(1.0, 0.9, 0.25))
+		pts.append(pts[0])
+		ci.draw_polyline(pts, Color(0.6, 0.4, 0.0), 1.5)
+
+static func _st_shock(ci: CanvasItem) -> void:
+	var pts := PackedVector2Array([Vector2(36, 4), Vector2(14, 36), Vector2(28, 36), Vector2(22, 60), Vector2(50, 24), Vector2(35, 24), Vector2(46, 4)])
+	ci.draw_colored_polygon(pts, Color(0.55, 0.9, 1.0))
+	pts.append(pts[0])
+	ci.draw_polyline(pts, Color(0.15, 0.45, 0.9), 2.5)
+
+static func _flame(ci: CanvasItem) -> void:
+	var outer := PackedVector2Array([Vector2(32, 6), Vector2(44, 22), Vector2(52, 36), Vector2(46, 52), Vector2(32, 58), Vector2(18, 52), Vector2(12, 36), Vector2(20, 24), Vector2(26, 30)])
+	ci.draw_colored_polygon(outer, Color(1.0, 0.4, 0.08))
+	var mid := PackedVector2Array([Vector2(32, 22), Vector2(42, 38), Vector2(38, 52), Vector2(32, 55), Vector2(24, 51), Vector2(22, 38)])
+	ci.draw_colored_polygon(mid, Color(1.0, 0.72, 0.15))
+	var core := PackedVector2Array([Vector2(32, 38), Vector2(37, 48), Vector2(32, 54), Vector2(27, 48)])
+	ci.draw_colored_polygon(core, Color(1.0, 0.97, 0.7))
+
+static func _frost(ci: CanvasItem) -> void:
+	var c := Vector2(32, 32)
+	for i in 3:
+		var d := Vector2.RIGHT.rotated(PI / 3.0 * float(i)) * 24.0
+		ci.draw_line(c - d, c + d, Color(0.75, 0.95, 1.0), 4.0)
+		for s: float in [-1.0, 1.0]:
+			var tip := c + d * s
+			var back := tip - d.normalized() * 9.0 * s
+			ci.draw_line(tip, back + d.orthogonal().normalized() * 6.0, Color(0.55, 0.85, 1.0), 3.0)
+			ci.draw_line(tip, back - d.orthogonal().normalized() * 6.0, Color(0.55, 0.85, 1.0), 3.0)
+	ci.draw_circle(c, 5.0, Color(1, 1, 1))
+
+static func _pierce(ci: CanvasItem) -> void:
+	ci.draw_rect(Rect2(8, 22, 14, 20), Color(0.55, 0.6, 0.7), false, 3.0)
+	ci.draw_rect(Rect2(42, 22, 14, 20), Color(0.55, 0.6, 0.7), false, 3.0)
+	ci.draw_line(Vector2(2, 32), Vector2(50, 32), Color(1.0, 0.9, 0.4), 5.0)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(48, 24), Vector2(63, 32), Vector2(48, 40)]), Color(1.0, 0.95, 0.6))
+
+static func _split(ci: CanvasItem) -> void:
+	ci.draw_line(Vector2(4, 32), Vector2(24, 32), Color(1.0, 0.9, 0.4), 5.0)
+	for a in [-0.7, 0.0, 0.7]:
+		var d := Vector2.RIGHT.rotated(a)
+		ci.draw_line(Vector2(24, 32), Vector2(24, 32) + d * 34.0, Color(1.0, 0.85, 0.35), 4.0)
+		ci.draw_circle(Vector2(24, 32) + d * 36.0, 4.0, Color(1.0, 0.97, 0.7))
 
 static func _speed(ci: CanvasItem) -> void:
 	for y in [18.0, 32.0, 46.0]:

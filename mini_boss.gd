@@ -14,6 +14,8 @@ const SPEED_RATIO := 0.9            # move speed: 10% slower than the player
 const ATTACK_RATIO := 1.0           # attack speed: as fast as the player
 const DAMAGE_RATIO := 1.0           # damage: the same as the player (still limited by the threat budget)
 const HP_MULT := 30.0                # Rogue Castles are 30x tougher than the plain 70% copy (was 100x: too much)
+const TTK_EASY := 18.0              # Beginner: how many seconds the player's own damage needs to break one (HP is capped by this)
+const TTK_HARD := 35.0              # Seasoned
 const DMG_BOOST := 1.8               # ...but they hit harder: their budgeted damage is multiplied by this
 const ATTACK_MAX := 2.5            # attack speed ceiling (stat points can push the player far higher)
 const SCALE_MIN := 0.3             # damage multiplier floor
@@ -47,6 +49,13 @@ var _beam_aim: Vector2 = Vector2.ZERO
 var boss_name: String = "Rogue Castle"
 var _brain: Brain = null           # shared tactical AI (see brain.gd): positioning, dodging, predictive aim
 var _pix: PixelCastle = null
+# Every Rogue Castle follows a random build, like the player's: it changes what it does and how it looks (a coloured ring).
+const BUILDS := ["shield", "armor", "gunnery", "skirmisher"]
+const BUILD_LABEL := {"shield": "Shield build", "armor": "Armor build", "gunnery": "Gunnery build", "skirmisher": "Skirmisher build"}
+const BUILD_TAG := {"shield": "Shield", "armor": "Armor", "gunnery": "Fire-rate", "skirmisher": "Speed"}
+var build: String = "armor"
+var _shield_hit: float = 0.0
+var smart: bool = false            # the enhanced AI (strong dodging and aim): Seasoned difficulty only
 
 # The size of its turret: its muzzle sits just outside the castle, like the player's.
 func _gun_k() -> float:
@@ -65,7 +74,7 @@ func _ready() -> void:
 # damage is damped (square root of the player's multiplier) and then limited so that, after the
 # player's armor, one hit never exceeds a small share of the player's health and the sustained
 # damage per second never kills the player faster than Power.dps_cap allows.
-static func make_from(b: Base, level: int = 1, randomized: bool = false) -> MiniBoss:
+static func make_from(b: Base, level: int = 1, randomized: bool = false, force_build: String = "") -> MiniBoss:
 	var m := MiniBoss.new()
 	m.kind = "minicastle"
 	m.tier = b.tier
@@ -73,11 +82,22 @@ static func make_from(b: Base, level: int = 1, randomized: bool = false) -> Mini
 	m.armor = b.armor_points()
 	m.armor_pen = float(Weapons.PEN[b.weapon_tier])
 	m.max_hp = b.max_hp * HP_RATIO * HP_MULT
-	m.hp = m.max_hp
+	m.smart = randomized
+	m.build = force_build if force_build != "" else str(BUILDS.pick_random())
+	if not randomized:
+		m.armor *= 0.5                               # Beginner: a softer shell
+	if m.build == "armor":
+		m.armor = m.armor * 1.5 + 3.0                # the Armor build: a thick shell (its health already follows how much you can hurt it)
 	var wt := b.weapon_tier
+	# Durability follows the player's own damage, not just max health: it dies in about TTK seconds of steady fire,
+	# however big the build is (it never gets MORE health than the old formula gave).
+	var pdps := float(Weapons.DAMAGE[wt]) * b.dmg_factor() * b.atk_total() / float(Weapons.INTERVAL[wt]) * Weapons.armor_mult(m.armor, float(Weapons.PEN[wt]))
+	var by_dps := maxf(pdps, 1.0) * (TTK_HARD if randomized else TTK_EASY)
+	m.max_hp = minf(m.max_hp, maxf(by_dps, b.max_hp * 3.0))
+	m.hp = m.max_hp
 	var cost: float = Weapons.ENERGY_COST[wt]
 	var interval: float = Weapons.INTERVAL[wt]
-	m.attack_speed = minf(b.attack_speed * ATTACK_RATIO, ATTACK_MAX)
+	m.attack_speed = minf(b.atk_total() * ATTACK_RATIO, ATTACK_MAX)
 	# only as much energy as it needs to keep firing at its own rate
 	var need := cost * m.attack_speed / interval
 	m.energy_regen = minf(b.energy_regen, need * 1.1)
@@ -94,6 +114,21 @@ static func make_from(b: Base, level: int = 1, randomized: bool = false) -> Mini
 	m.speed = b.move_speed * b.move_mult * SPEED_RATIO
 	m.radius = b.body_radius()
 	m.damage = 3.0 * DAMAGE_RATIO
+	match m.build:
+		"shield":                                    # a third of its health is an energy shield that recharges when left alone
+			m.shield_max = m.max_hp * 0.33
+			m.shield = m.shield_max
+			m.max_hp *= 0.75
+			m.hp = m.max_hp
+		"armor":
+			m.speed *= 0.85
+		"gunnery":                                   # fast fire, lighter shots: the same damage per second, a denser stream
+			m.attack_speed = minf(m.attack_speed * 1.45, ATTACK_MAX * 1.5)
+			m.weapon_scale *= 0.69
+		"skirmisher":                                # quick and fragile
+			m.speed *= 1.25
+			m.max_hp *= 0.8
+			m.hp = m.max_hp
 	if randomized:
 		# Every rival is a little different, and never stronger than the budget above allows:
 		# each factor only lowers its stat.
@@ -116,6 +151,11 @@ func power() -> float:
 func _process(delta: float) -> void:
 	_tick_common(delta)
 	_anim += delta
+	_shield_hit = maxf(_shield_hit - delta, 0.0)
+	if shield_max > 0.0:
+		_shield_idle += delta
+		if _shield_idle > 3.0 and shield < shield_max:
+			shield = minf(shield + shield_max * 0.15 * delta, shield_max)
 	energy = minf(energy + energy_regen * delta, max_energy)
 	_barrier_cd = maxf(_barrier_cd - delta, 0.0)
 	_boost_cd = maxf(_boost_cd - delta, 0.0)
@@ -135,7 +175,10 @@ func _process(delta: float) -> void:
 func _brain_get() -> Brain:
 	if _brain == null:
 		var aggr := randf_range(0.2, 0.8)
-		_brain = Brain.new(randf_range(0.55, 0.85), aggr, lerpf(540.0, 380.0, aggr), lerpf(780.0, 560.0, aggr))
+		var skl := randf_range(0.55, 0.85) if smart else randf_range(0.1, 0.3)
+		if build == "skirmisher":
+			skl = minf(skl + 0.1, 1.0)      # Beginner rivals dodge and aim poorly
+		_brain = Brain.new(skl, aggr, lerpf(540.0, 380.0, aggr), lerpf(780.0, 560.0, aggr))
 	return _brain
 
 # Holds a distance from the player, circles, sidesteps incoming shots and backs off when hurt (see brain.gd).
@@ -195,6 +238,18 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 		return
 	var dealt := amount * Weapons.armor_mult(armor, pen) * dmg_taken_mult
 	Enemy.dealt_total += dealt
+	if shield > 0.0 and not Weapons.is_true(pen):
+		var soaked := minf(shield, dealt)
+		shield -= soaked
+		_shield_idle = 0.0
+		_shield_hit = 0.15
+		dealt -= soaked
+		Sfx.play("shield_hit", -6.0)
+		Fx.spawn(par, "spark", position + Vector2(randf_range(-radius, radius), randf_range(-radius, radius)), Color(0.4, 0.8, 1.0), "", 1.1, 0.3)
+		if dealt <= 0.0:
+			_flash = 0.06
+			_bar_time = 4.0
+			return
 	var hp_before := hp
 	hp -= dealt
 	_brain_get().note_damage(dealt / maxf(max_hp, 1.0))
@@ -242,6 +297,10 @@ func _draw() -> void:
 		var k := 1.0 - _beam_charge / BEAM_CHARGE
 		var to_aim := (_beam_aim - position).normalized() * 1700.0
 		PixelFx.line(self, Vector2.ZERO, to_aim, Color(1.0, 0.2, 0.2, 0.15 + 0.5 * k), 1.5 + 4.0 * k)
+	var bcol: Color = Cards.TAG_COL.get(str(BUILD_TAG.get(build, "Armor")), Color.WHITE)
+	PixelFx.ring(self, Vector2.ZERO, r * 1.5, Color(bcol.r, bcol.g, bcol.b, 0.28), 3.0)
+	if shield > 0.0:
+		PixelFx.ring(self, Vector2.ZERO, r * 1.35, Color(0.4, 0.8, 1.0, 0.25 + 0.5 * clampf(_shield_hit / 0.15, 0.0, 1.0)), 4.0)
 	_draw_bar()
 
 func _draw_bar() -> void:

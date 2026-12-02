@@ -9,6 +9,13 @@ var life: float = 2.0
 var splash: float = 0.0
 var pen: float = 0.0              # armor penetration
 var gen: int = 0                  # Void Gun: 0 = main shot, 1 = one of the 5 pieces of shrapnel it splits into
+var big: float = 1.0               # charged shot: size multiplier
+var wt: int = 0                    # weapon tier that fired it (the Gatling Gun draws bigger bullets)
+var pierce: int = 0                # charged shot: how many extra mobs it passes through
+var _hits: Array = []
+var _sc_hit: Array = []            # scenery this shot has already damaged
+var ammo: Dictionary = {}              # special ammo cards (see Ammo)
+var frag: bool = false             # a splinter: it carries the elements but never splits again
 var skip: Enemy = null            # a fragment ignores the mob its parent just hit
 var _t: float = 0.0
 # Shrapnel (gen 1) flies to its own random spot and explodes after FUSE seconds, hit or no hit.
@@ -38,14 +45,18 @@ func _process(delta: float) -> void:
 	if life <= 0.0:
 		queue_free()
 		return
-	var hit_radius := 3.0 if kind == "bullet" else 5.0
+	var hit_radius := (3.0 if kind == "bullet" else 5.0) * big
 	# "mobs" holds both enemies and allies: our shots hit everything. Only mobs near this
 	# frame's path are looked at (see Field); the nearest one along the path is the one hit.
+	var scn := Scenery.along(prev, position, hit_radius, _sc_hit)      # shots fly through scenery but damage it
+	if scn != null:
+		_sc_hit.append(scn)
+		scn.hit(damage * (0.5 if kind == "rocket" or kind == "void" else 0.4))
 	var best: Enemy = null
 	var best_d := INF
 	var best_pt := position
 	for e in Field.near((prev + position) * 0.5, hit_radius + prev.distance_to(position) * 0.5):
-		if e.dead or e == skip:
+		if e.dead or e == skip or _hits.has(e):
 			continue
 		# swept check along this frame's path, so fast shots cannot skip over small mobs
 		var closest := Geometry2D.get_closest_point_to_segment(e.position, prev, position)
@@ -60,7 +71,17 @@ func _process(delta: float) -> void:
 		if kind == "rocket" or kind == "void":
 			_explode(best)
 		else:
-			best.take_damage(damage, pen)
+			best.take_damage(damage * Ammo.rmul(best, ammo), pen)
+			if not ammo.is_empty():
+				Ammo.status(best, damage, ammo)
+				if not frag:
+					Ammo.extras(get_parent(), best, best_pt, damage, pen, ammo, kind)
+			if pierce > 0:                          # a charged shot goes on through
+				pierce -= 1
+				_hits.append(best)
+				if big > 1.0:
+					Fx.spawn(get_parent(), "spark", best_pt, Color(1.0, 0.9, 0.5), "", 1.2 * big * 0.5, 0.3)
+				return
 		queue_free()
 		return
 	# Enemy shells and boss orbs can be shot down.
@@ -87,13 +108,18 @@ func _explode(hit: Enemy = null) -> void:
 	else:
 		Fx.spawn(par, "explosion", position, Color(1.0, 0.7, 0.3), "", 0.6, 0.45)
 		Sfx.play("rocket_boom")
+	Scenery.blast(position, maxf(splash, 40.0), damage * 0.6)
 	for e in Field.near(position, splash):
 		if e.dead:
 			continue
 		var gap := position.distance_to(e.position) - e.radius
 		if gap <= splash:
 			var falloff := 1.0 - 0.5 * clampf(gap / splash, 0.0, 1.0)
-			e.take_damage(damage * falloff, pen)
+			e.take_damage(damage * falloff * Ammo.rmul(e, ammo), pen)
+			if not ammo.is_empty():
+				Ammo.status(e, damage, ammo)
+	if not ammo.is_empty() and hit != null and not frag and gen == 0:
+		Ammo.extras(par, hit, position, damage, pen, ammo, kind)
 	if kind == "void" and gen == 0:
 		_split(par, hit)
 
@@ -119,8 +145,31 @@ func _split(par: Node, _hit: Enemy) -> void:
 
 func _draw() -> void:
 	var dir := velocity.normalized()
+	var sc := 1.0
+	if big > 1.0 and (kind == "bullet" or kind == "shell"):
+		sc = big
+	if kind == "bullet" and wt == 2:
+		sc *= 1.55
+	if sc != 1.0:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc))
 	if kind == "void" and gen > 0:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(0.55, 0.55))
+	var fire := int(ammo.get("ap_fire", 0)) > 0
+	var ice := int(ammo.get("ap_frost", 0)) > 0
+	if fire or ice:                      # an elemental shot glows in its own colour
+		var gc := Color(1.0, 0.5, 0.12) if fire else Color(0.5, 0.85, 1.0)
+		var fl := 0.75 + 0.25 * sin(_t * 45.0)
+		PixelFx.line(self, Vector2.ZERO, -dir * 30.0 * fl, Color(gc.r, gc.g, gc.b, 0.4), 9.0)
+		PixelFx.disc(self, Vector2.ZERO, 14.0, Color(gc.r, gc.g, gc.b, 0.22))
+		PixelFx.disc(self, Vector2.ZERO, 10.0, Color(gc.r, gc.g, gc.b, 0.45))
+		var ang := _t * 14.0
+		for i in 3:
+			var a := ang + float(i) * TAU / 3.0
+			var off := Vector2(cos(a), sin(a)) * (11.0 + 2.0 * sin(_t * 30.0 + float(i)))
+			if fire:
+				PixelFx.square(self, off - dir * 4.0, 4.0, Color(1.0, 0.85, 0.3, 0.9))
+			else:
+				PixelFx.square(self, off, 3.0, Color(0.9, 1.0, 1.0, 0.9))
 	match kind:
 		"bullet":
 			PixelFx.line(self, Vector2.ZERO, -dir * 15.0, Color(1.0, 0.9, 0.4, 0.55), 3.0)

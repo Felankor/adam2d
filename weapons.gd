@@ -7,6 +7,12 @@ extends RefCounted
 const IDS := ["mg", "mgun", "gatling", "rocket", "laser", "void"]
 const NAMES := ["Automatic Rifle", "Machinegun", "Gatling Gun", "Rocket Launcher", "Laser Gun", "Void Gun"]
 const MAX_TIER := 5
+# The evolution tree of the typed castles (weapon index -> the weapons it can evolve into). Old saves without a castle
+# type keep the plain gold ladder (tier + 1).
+#   Automatic Rifle -> Machinegun -> Gatling Gun -> Laser Gun      (the rapid-fire line)
+#   Automatic Rifle -> Rocket Launcher -> Void Gun                 (the heavy line)
+const NEXT := {0: [1, 3], 1: [2], 2: [4], 3: [5], 4: [], 5: []}
+const EVO_NEED := {1: 4, 3: 4, 2: 8, 4: 14, 5: 14}        # build-line cards needed to evolve INTO each weapon (the Void Gun also needs a relic)
 const AUTO_MAX_TIER := 2             # Gunners can use up to the Gatling Gun
 
 # Manual fire
@@ -20,7 +26,7 @@ const INTERVAL := [0.1, 0.085, 0.07, 0.6, 0.2, 0.5]
 # Auto-weapon damage per shot for Rifle / Machinegun / Gatling (they fire every auto_interval seconds)
 const AUTO_DAMAGE := [3.0, 6.0, 9.0]
 # Gold price of the upgrade that leads TO tier index+1
-const UPGRADE_PRICE := [1000, 3000, 6000, 12000, 25000]
+const UPGRADE_PRICE := [6000, 20000, 60000, 150000, 350000]
 # Projectile style per tier ("beam" = instant piercing laser)
 const STYLE := ["bullet", "bullet", "bullet", "rocket", "beam", "void"]
 const SOUNDS := ["rifle", "carbine", "gatling", "rocket", "laser", "void"]

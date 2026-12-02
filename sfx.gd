@@ -17,6 +17,7 @@ const LIMITS := {
 	"laser": [35, 5], "void": [40, 5], "rocket": [60, 4],
 	"hit": [22, 5], "hit_heavy": [28, 5], "shield_hit": [30, 3], "laser_hit": [22, 4], "block": [30, 3], "crit": [40, 3], "kill": [45, 5], "boss_hit": [60, 3],
 	"explode": [70, 4], "rocket_boom": [70, 4], "void_boom": [80, 3], "base_hit": [90, 2],
+	"scn_wood": [70, 3], "scn_stone": [70, 3], "fuse": [200, 2], "barrel_boom": [60, 4], "tree_fall": [120, 3], "rock_crumble": [90, 3], "building_crash": [120, 3], "plant_burst": [120, 3],
 }
 const POOL := 32
 static var _last_ms: Dictionary = {}
@@ -77,7 +78,8 @@ static func play(sound: String, volume_db: float = 0.0) -> void:
 # recorded-style variants (name_1, name_2, ...) and one is picked at random, so rapid fire does not sound like a loop.
 # If a file is missing, the sound is generated in code below instead, so the game always has sound.
 const JITTER := {"rifle": 0.05, "carbine": 0.04, "gatling": 0.06, "mg": 0.06, "shoot": 0.05, "auto": 0.06, "laser": 0.05, "void": 0.05, "rocket": 0.04,
-	"hit": 0.07, "hit_heavy": 0.05, "shield_hit": 0.05, "kill": 0.06, "block": 0.05, "crit": 0.03, "laser_hit": 0.08, "boss_hit": 0.04, "explode": 0.05, "rocket_boom": 0.05, "tank_fire": 0.04, "base_hit": 0.04}
+	"hit": 0.07, "hit_heavy": 0.05, "shield_hit": 0.05, "kill": 0.06, "block": 0.05, "crit": 0.03, "laser_hit": 0.08, "boss_hit": 0.04, "explode": 0.05, "rocket_boom": 0.05, "tank_fire": 0.04, "base_hit": 0.04,
+	"scn_wood": 0.1, "scn_stone": 0.1, "barrel_boom": 0.05, "tree_fall": 0.06, "rock_crumble": 0.07, "building_crash": 0.05, "plant_burst": 0.08}
 const VARIANTS := {"rifle": 3, "carbine": 3, "gatling": 3, "mg": 2, "hit": 4, "hit_heavy": 3, "shield_hit": 2, "kill": 3, "laser": 4, "laser_hit": 3, "void": 3, "block": 3, "explode": 2, "rocket_boom": 2}
 
 static func _stream_for(sound: String) -> AudioStreamWAV:
@@ -243,6 +245,38 @@ static func _build(sound: String) -> AudioStreamWAV:
 			d = _tone(500.0, 1100.0, 0.08, 0.18, 0)
 		"toast":
 			d = _tone(900.0, 900.0, 0.04, 0.12, 0)
+		"scn_wood":
+			d = _mix(_tone(260.0, 120.0, 0.07, 0.35, 0), _noise(0.05, 0.25, 0.5))          # a dull knock on wood
+		"scn_stone":
+			d = _mix(_tone(700.0, 420.0, 0.05, 0.25, 1), _noise(0.04, 0.3, 0.2))           # a sharp chip off stone
+		"fuse":
+			d = _noise(0.5, 0.22, 0.05)                                                   # a hissing fuse
+		"barrel_boom":
+			d = _mix(_mix(_noise(0.75, 0.75, 0.8), _tone(95.0, 24.0, 0.75, 0.7, 0)), _mix(_noise(0.12, 0.6, 0.1), _tone(1200.0, 300.0, 0.08, 0.2, 1)))
+		"tree_fall":
+			var creak := _mix(_tone(340.0, 170.0, 0.4, 0.28, 1), _tone(520.0, 240.0, 0.4, 0.1, 0))
+			var thud := _mix(_noise(0.3, 0.55, 0.85), _tone(90.0, 38.0, 0.3, 0.55, 0))
+			d = _cat([creak, thud])
+		"rock_crumble":
+			d = _mix(_noise(0.4, 0.6, 0.55), _tone(150.0, 55.0, 0.4, 0.45, 0))
+		"building_crash":
+			d = _mix(_mix(_noise(0.8, 0.65, 0.65), _tone(110.0, 34.0, 0.8, 0.55, 0)), _mix(_noise(0.25, 0.4, 0.2), _tone(300.0, 90.0, 0.25, 0.3, 1)))
+		"plant_burst":
+			d = _mix(_tone(180.0, 520.0, 0.18, 0.35, 0), _mix(_noise(0.3, 0.45, 0.9), _tone(420.0, 120.0, 0.25, 0.25, 1)))
+		"card_pick_0":
+			d = _mix(_tone(660.0, 990.0, 0.12, 0.3, 0), _noise(0.03, 0.2, 0.3))
+		"card_pick_1":
+			d = _mix(_notes([523.0, 659.0, 784.0], 0.07, 0.32, 0), _tone(1568.0, 1568.0, 0.2, 0.08, 0))
+		"card_pick_2":
+			d = _mix(_notes([523.0, 659.0, 784.0, 1047.0], 0.07, 0.34, 1), _cat([_tone(2093.0, 2093.0, 0.15, 0.0, 0), _tone(2093.0, 2400.0, 0.3, 0.1, 0)]))
+		"card_pick_3":
+			var run3 := _notes([523.0, 659.0, 784.0, 1047.0, 1319.0], 0.07, 0.36, 1)
+			var chord3 := _mix(_mix(_tone(1047.0, 1047.0, 0.5, 0.28, 0), _tone(1319.0, 1319.0, 0.5, 0.22, 0)), _tone(1568.0, 1568.0, 0.5, 0.18, 0))
+			d = _mix(_cat([run3, chord3]), _noise(0.5, 0.12, 0.9))
+		"card_pick_4":
+			var run4 := _notes([392.0, 523.0, 659.0, 784.0, 1047.0, 1319.0], 0.07, 0.36, 1)
+			var chord4 := _mix(_mix(_tone(1047.0, 1047.0, 0.7, 0.3, 0), _tone(1319.0, 1319.0, 0.7, 0.24, 0)), _mix(_tone(1568.0, 1568.0, 0.7, 0.2, 0), _tone(110.0, 55.0, 0.7, 0.5, 0)))
+			d = _mix(_cat([run4, chord4]), _noise(0.7, 0.14, 0.9))
 		"powerup":
 			d = _notes([523.0, 659.0, 784.0], 0.09, 0.3, 0)
 		_:
