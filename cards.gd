@@ -159,7 +159,7 @@ const DATA := {
 	"rally": {"kind": "rule", "rar": 2, "tags": ["Refugee", "Fire-rate"], "max": 3, "req": {"Refugee": 2}, "w": 1.5, "icon": "damage", "name": "Rally Cry", "val": "+0.5% per refugee", "text": "Weapon damage +0.5% for every refugee (at most +20% per copy)."},
 	"warden": {"kind": "rule", "rar": 3, "tags": ["Refugee"], "max": 1, "ult": true, "req": {"Refugee": 4}, "w": 1.2, "icon": "ally", "name": "Warden Swarm", "val": "Ultimate: key 4", "text": "ACTIVE, skill key 4: for 10 s your refugees pour out and charge the nearest mobs. Cooldown 45 s. Only one ultimate per castle."},
 	# ---- Shield Castle (Energy Tower) ----
-	"coil": {"kind": "rule", "rar": 1, "tags": ["Shield"], "only": "shield", "max": 3, "req": {"Shield": 1}, "w": 2.4, "icon": "star", "name": "Tesla Coil", "val": "+1 bolt", "text": "The Energy Tower strikes one more mob with every bolt."},
+	"coil": {"kind": "rule", "rar": 1, "tags": ["Shield"], "only": "shield", "max": 3, "req": {"Shield": 1}, "w": 2.4, "icon": "star", "core": true, "name": "Tesla Coil", "val": "+1 bolt", "text": "The Energy Tower strikes one more mob with every bolt."},
 	"conduit": {"kind": "rule", "rar": 2, "tags": ["Shield"], "only": "shield", "max": 3, "req": {"Shield": 2}, "w": 1.8, "icon": "damage", "name": "Conduit", "val": "Bolts +20%", "text": "Tower bolts deal 20% more damage and cancel 6 points of armor."},
 	# ---- Drone Castle ----
 	"dronebay": {"kind": "rule", "rar": 1, "tags": ["Drone"], "only": "drone", "max": 5, "req": {}, "w": 2.6, "icon": "gunner", "name": "Drone Bay", "val": "+1 drone", "text": "One more drone joins the flock."},
@@ -327,6 +327,28 @@ static func ult_cd(id: String) -> float:
 			return SWARM_CD
 	return AEGIS_CD
 
+# The Core card (the one card a castle's build stands on, see CastleType.core_of) is never left to luck: the first
+# level-up always offers it, while the castle still has none its weight triples, and from the 4th pick on it is
+# offered every single time. Counted from the picks made so far (the starter card is free), so it needs no save data.
+const CORE_SURE_PICKS := 3
+
+static func is_core(id: String) -> bool:
+	return bool(info(id).get("core", false))
+
+static func _picks_made(b: Base) -> int:
+	var n := 0
+	for k in b.cards.keys():
+		n += int(b.cards[k])
+	return maxi(n - 1, 0)
+
+# The Core card to force into this offer, "" when none.
+static func forced_core(b: Base) -> String:
+	var id := CastleType.core_of(b.ctype)
+	if id == "" or int(b.cards.get(id, 0)) > 0:
+		return ""
+	var made := _picks_made(b)
+	return id if (made == 0 or made >= CORE_SURE_PICKS) else ""
+
 # Cards the castle can be offered right now, with their weights: [[id, weight]].
 static func pool(b: Base) -> Array:
 	var counts := tag_counts(b.cards)
@@ -364,6 +386,8 @@ static func pool(b: Base) -> Array:
 			w *= minf(1.0 + 0.15 * float(held), 2.5)
 		else:
 			w = float(d["w"]) * minf(1.0 + 0.3 * float(held), 3.0)
+			if sid == CastleType.core_of(b.ctype) and int(b.cards.get(sid, 0)) == 0:
+				w *= 3.0                                   # the Core card is never left to luck (see forced_core)
 		if w > 0.0:
 			out.append([sid, w])
 	return out
@@ -377,6 +401,7 @@ static func offer(b: Base, n: int = 3) -> Array:
 	var out: Array = []
 	var evos := evo_ready(b)
 	var want := maxi(n - evos.size(), 1)
+	var forced := forced_core(b)
 	while out.size() < want and not cand.is_empty():
 		var r := randf() * wsum
 		var pick := cand.size() - 1
@@ -385,6 +410,11 @@ static func offer(b: Base, n: int = 3) -> Array:
 			if r <= 0.0:
 				pick = i
 				break
+		if forced != "":
+			for i in cand.size():
+				if str((cand[i] as Array)[0]) == forced:
+					pick = i                               # the Core card takes one of the slots
+			forced = ""
 		var chosen: Array = cand[pick]
 		wsum -= float(chosen[1])
 		cand.remove_at(pick)
@@ -403,6 +433,7 @@ static func offer(b: Base, n: int = 3) -> Array:
 		else:
 			rar = int(d["rar"])
 		out.append({"id": id, "stat": str(d.get("stat", id)), "pts": pts, "rar": rar})
+	out.shuffle()                                          # the forced Core card must not always sit in the same slot
 	for evo in evos:                                       # evolutions are always on offer (a fork shows both)
 		out.insert(randi() % (out.size() + 1), {"id": str(evo), "stat": str(evo), "pts": 0, "rar": 3})
 	while out.size() > n:

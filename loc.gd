@@ -692,6 +692,7 @@ const TR := {
 	"Choose": "Seç",
 	"Choose a buff": "Güçlendirme seç",
 	"Common": "Yaygın",
+	"Core": "Çekirdek",
 	"Rare": "Nadir",
 	"Epic": "Destansı",
 	"Legendary": "Efsanevi",

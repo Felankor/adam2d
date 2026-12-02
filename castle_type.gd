@@ -12,7 +12,7 @@ const PATH := "user://castle_unlocks.json"
 const DATA := {
 	"attack": {"name": "Attack Castle", "gun": true, "tower": false, "turrets": 0, "starter": "attack", "tags": ["Fire-rate"], "extra": ["health"], "col": Color(1.0, 0.6, 0.3),
 		"blurb": "A heavy gun on the roof. Aim and fire with the mouse. Cards: fire rate, heat, armor breaking, Rain of Fire."},
-	"shield": {"name": "Shield Castle", "gun": false, "tower": true, "turrets": 0, "starter": "eshield", "tags": ["Shield"], "extra": ["attack", "health"], "col": Color(0.4, 0.8, 1.0),
+	"shield": {"name": "Shield Castle", "gun": false, "tower": true, "turrets": 0, "starter": "eshield", "core": "coil", "tags": ["Shield"], "extra": ["attack", "health"], "col": Color(0.4, 0.8, 1.0),
 		"blurb": "No gun. An Energy Tower arcs lightning into the mobs, inside a big Energy Shield. Cards: shield, coils, Shatter, Aegis."},
 	"drone": {"name": "Drone Castle", "gun": false, "tower": false, "turrets": 2, "starter": "dronebay", "tags": ["Drone"], "extra": ["attack", "autorate", "health"], "col": Color(0.6, 1.0, 0.7),
 		"blurb": "Two turrets and a flying drone. Cards: more drones, lances, missiles, arcs, Swarm Strike."},
@@ -32,6 +32,10 @@ static func info(id: String) -> Dictionary:
 
 static func valid(id: String) -> bool:
 	return DATA.has(id)
+
+# The Core card of a castle type: the one card its build stands on ("" when the type has none yet). See Cards.forced_core.
+static func core_of(id: String) -> String:
+	return str(info(id).get("core", "")) if id != "" else ""
 
 static func cname(id: String) -> String:
 	return str(info(id)["name"])

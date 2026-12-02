@@ -249,8 +249,11 @@ func _show(b: Base) -> void:
 			continue
 		var o: Dictionary = _offers[i]
 		var col: Color = Buffs.RARITY_COL[int(o["rar"])]
+		var is_core := Cards.is_core(str(o["id"]))
+		if is_core:
+			col = Color(1.0, 0.82, 0.3)                           # Core cards get their own gold frame and label
 		_frames[i].set_style(col, int(o["rar"]))
-		_rars[i].text = Loc.t(str(Buffs.RARITY[int(o["rar"])]))
+		_rars[i].text = Loc.t("Core") if is_core else Loc.t(str(Buffs.RARITY[int(o["rar"])]))
 		_rars[i].add_theme_color_override("font_color", col)
 		var cid := str(o["id"])
 		_icons[i].set_kind(Cards.icon_of(cid))
