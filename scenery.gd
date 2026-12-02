@@ -10,6 +10,7 @@ extends Node2D
 signal broke(piece: Scenery)
 
 const SQ := 0.82
+const U := 3.0                                    # one pixel of the sprites; everything is drawn on this grid
 const RUBBLE_LIFE := 26.0
 const FALL_TIME := 0.5
 
@@ -186,11 +187,11 @@ func _draw() -> void:
 	var fl := clampf(_flash / 0.12, 0.0, 1.0)
 	var hurt := 1.0 - frac()
 	# shadow on the ground
-	var sa := 0.28
+	var sa := 0.24
 	if dead:
-		sa = 0.28 * clampf(1.0 - _dead_t / RUBBLE_LIFE, 0.0, 1.0)
-	draw_set_transform(Vector2(radius * 0.3, radius * 0.25), 0.0, Vector2(1.0, SQ))
-	PixelFx.disc(self, Vector2.ZERO, radius * 1.05, Color(0, 0, 0, sa))
+		sa = 0.24 * clampf(1.0 - _dead_t / RUBBLE_LIFE, 0.0, 1.0)
+	draw_set_transform(Vector2(radius * 0.28, radius * 0.1), 0.0, Vector2(1.0, SQ))
+	PixelFx.disc(self, Vector2.ZERO, radius * (0.75 if kind == "tree" else 0.95), Color(0, 0, 0, sa))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if dead:
 		_draw_rubble(out)
@@ -230,9 +231,9 @@ func _draw_tree(out: Color, fl: float, hurt: float) -> void:
 	var th := radius * 1.5
 	var sway := sin(_t * 1.3 + _seed) * 1.5
 	# trunk
-	draw_rect(Rect2(Vector2(-6.0, -th), Vector2(12.0, th)), out)
-	draw_rect(Rect2(Vector2(-4.0, -th), Vector2(8.0, th)), _tint(trunk, fl))
-	draw_rect(Rect2(Vector2(-4.0, -th), Vector2(3.0, th)), _tint(trunk.lightened(0.15), fl))
+	_rc(-U * 2.0 - U, -th, U * 6.0, th, out)
+	_rc(-U * 2.0, -th, U * 4.0, th, _tint(trunk, fl))
+	_rc(-U * 2.0, -th, U, th, _tint(trunk.lightened(0.15), fl))
 	var shrink := 1.0 - hurt * 0.35
 	if theme == 2:
 		# pine: three stacked cones (snow on the top of each)
@@ -250,8 +251,8 @@ func _draw_tree(out: Color, fl: float, hurt: float) -> void:
 			var bx := -1.0 if i % 2 == 0 else 1.0
 			var by := -th * (0.45 + 0.14 * float(i))
 			var tip := Vector2(bx * radius * (0.7 - 0.08 * float(i)) + sway, by - radius * 0.5)
-			draw_line(Vector2(0.0, by), tip, out, 6.0)
-			draw_line(Vector2(0.0, by), tip, _tint(trunk.lightened(0.1), fl), 3.0)
+			PixelFx.line(self,Vector2(0.0, by), tip, out, 6.0)
+			PixelFx.line(self,Vector2(0.0, by), tip, _tint(trunk.lightened(0.1), fl), 3.0)
 			if theme == 7:
 				PixelFx.disc(self, tip, 4.0 + sin(_t * 6.0 + float(i)) * 1.5, Color(1.0, 0.5, 0.15, 0.85))
 			elif variant != 0 and i < 2:
@@ -283,25 +284,40 @@ func _draw_barrel(out: Color, fl: float, hurt: float) -> void:
 		band = Color(1.0, 0.5, 0.15)
 	elif theme == 6:
 		band = Color(0.95, 0.95, 0.95)                    # a buoy: red and white
-	var h := radius * 1.7
-	var w := radius * 0.9
+	var h := radius * 1.2
+	var w := radius * 0.98
 	var bob := 0.0
 	if theme == 6:
 		bob = sin(_t * 1.6 + _seed) * 3.0
 	draw_set_transform(Vector2(0.0, bob), 0.0, Vector2.ONE)
-	draw_rect(Rect2(Vector2(-w - 2.0, -h - 2.0), Vector2(2.0 * w + 4.0, h + 2.0)), out)
-	draw_rect(Rect2(Vector2(-w, -h), Vector2(w * 1.2, h)), _tint(body.lightened(0.12), fl))
-	draw_rect(Rect2(Vector2(-w + w * 1.2, -h), Vector2(w * 0.8, h)), _tint(body.darkened(0.25), fl))
-	for by in [0.28, 0.72]:
-		draw_rect(Rect2(Vector2(-w, -h * float(by) - 3.0), Vector2(2.0 * w, 6.0)), _tint(band, fl))
-	# warning mark
-	draw_rect(Rect2(Vector2(-5.0, -h * 0.5 - 8.0), Vector2(10.0, 16.0)), out)
-	draw_rect(Rect2(Vector2(-3.0, -h * 0.5 - 6.0), Vector2(6.0, 8.0)), Color(1.0, 0.9, 0.3))
-	draw_rect(Rect2(Vector2(-3.0, -h * 0.5 + 4.0), Vector2(6.0, 3.0)), Color(1.0, 0.9, 0.3))
+	# a cylinder in the tilted camera: round foot, straight staves, an elliptical lid on top
+	var lit := _tint(body.lightened(0.22), fl)
+	var mid := _tint(body, fl)
+	var dk := _tint(body.darkened(0.32), fl)
+	draw_set_transform(Vector2(0.0, bob), 0.0, Vector2(1.0, SQ))
+	PixelFx.disc(self, Vector2(0.0, 0.0), w + U, out)
+	PixelFx.disc(self, Vector2(0.0, 0.0), w, dk)
+	PixelFx.disc(self, Vector2(0.0, -h / SQ), w + U, out)
+	draw_set_transform(Vector2(0.0, bob), 0.0, Vector2.ONE)
+	_rc(-w - U, -h, 2.0 * w + 2.0 * U, h, out)
+	_rc(-w, -h, w * 0.7, h, lit)
+	_rc(-w + w * 0.7, -h, w * 0.7, h, mid)
+	_rc(-w + w * 1.4, -h, w * 0.6, h, dk)
+	for by in [0.22, 0.7]:
+		var yy := -h * float(by)
+		_rc(-w, yy - U, 2.0 * w, U * 2.0, _tint(band, fl))
+		_rc(-w + w * 1.4, yy - U, w * 0.6, U * 2.0, _tint(band.darkened(0.3), fl))
+	draw_set_transform(Vector2(0.0, bob - h), 0.0, Vector2(1.0, SQ))
+	PixelFx.disc(self, Vector2.ZERO, w, _tint(body.lightened(0.3), fl))
+	PixelFx.disc(self, Vector2(w * 0.1, w * 0.06), w * 0.72, _tint(body.lightened(0.1), fl))
+	PixelFx.disc(self, Vector2(-w * 0.18, -w * 0.08), w * 0.2, _tint(body.darkened(0.45), fl))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# the warning mark on the front
+	_rc(-U, -h * 0.5 - U * 2.0, U * 2.0, U * 3.0, Color(1.0, 0.92, 0.3))
+	_rc(-U, -h * 0.5 + U * 2.0, U * 2.0, U, Color(1.0, 0.92, 0.3))
 	if hurt > 0.4:
 		# a lit fuse: it is about to go
-		var fp := Vector2(0.0, -h - 4.0)
+		var fp := Vector2(0.0, -h - 6.0)
 		var k := 0.5 + 0.5 * sin(_t * (8.0 + hurt * 10.0))
 		PixelFx.disc(self, fp, 5.0 + 3.0 * k, Color(1.0, 0.7, 0.2, 0.9))
 		PixelFx.disc(self, fp, 2.5, Color(1.0, 1.0, 0.8))
@@ -312,62 +328,140 @@ func _draw_building(out: Color, fl: float, hurt: float) -> void:
 	var wd: Color = pal[1]
 	var rl: Color = pal[2]
 	var rd: Color = pal[3]
-	var w := radius * 0.95
-	var h := radius * 0.9
+	var hw := radius * 0.82
 	if theme == 8:
-		# a space outpost module: a steel drum with a dish
-		draw_rect(Rect2(Vector2(-w - 2.0, -h - 2.0), Vector2(2.0 * w + 4.0, h + 2.0)), out)
-		draw_rect(Rect2(Vector2(-w, -h), Vector2(w * 1.1, h)), _tint(wl, fl))
-		draw_rect(Rect2(Vector2(-w + w * 1.1, -h), Vector2(w * 0.9, h)), _tint(wd, fl))
-		draw_rect(Rect2(Vector2(-w * 0.5, -h * 0.7), Vector2(w, h * 0.3)), Color(0.1, 0.18, 0.25))
-		draw_rect(Rect2(Vector2(-w * 0.45, -h * 0.66), Vector2(w * 0.9, h * 0.22)), Color(rl.r, rl.g, rl.b, 0.7 + 0.2 * sin(_t * 3.0)))
-		draw_line(Vector2(w * 0.4, -h), Vector2(w * 0.4, -h - 22.0), out, 4.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(w * 0.4 - 16.0, -h - 14.0), Vector2(w * 0.4 + 16.0, -h - 14.0), Vector2(w * 0.4, -h - 30.0)]), _tint(rl, fl))
+		# a space outpost module: a steel drum with a glowing viewport and a dish
+		var dh := radius * 0.95
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, SQ))
+		PixelFx.disc(self, Vector2.ZERO, hw + U, out)
+		PixelFx.disc(self, Vector2.ZERO, hw, _tint(wd, fl))
+		PixelFx.disc(self, Vector2(0.0, -dh / SQ), hw + U, out)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_rc(-hw - U, -dh, 2.0 * hw + 2.0 * U, dh, out)
+		_rc(-hw, -dh, hw * 1.1, dh, _tint(wl, fl))
+		_rc(-hw + hw * 1.1, -dh, hw * 0.9, dh, _tint(wd, fl))
+		_rc(-hw * 0.5, -dh * 0.72, hw, dh * 0.3, Color(0.1, 0.18, 0.25))
+		_rc(-hw * 0.45, -dh * 0.68, hw * 0.9, dh * 0.22, Color(rl.r, rl.g, rl.b, 0.7 + 0.2 * sin(_t * 3.0)))
+		draw_set_transform(Vector2(0.0, -dh), 0.0, Vector2(1.0, SQ))
+		PixelFx.disc(self, Vector2.ZERO, hw, _tint(wl.lightened(0.1), fl))
+		PixelFx.disc(self, Vector2(hw * 0.35, 0.0), hw * 0.4, _tint(rl, fl))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_rc(hw * 0.35 - U, -dh - 24.0, U * 2.0, 24.0, out)
+		_rc(hw * 0.35 - U * 4.0, -dh - 30.0, U * 8.0, U * 2.0, _tint(rl, fl))
 	else:
-		# walls, a door, a window and a pitched roof
-		draw_rect(Rect2(Vector2(-w - 2.0, -h - 2.0), Vector2(2.0 * w + 4.0, h + 2.0)), out)
-		draw_rect(Rect2(Vector2(-w, -h), Vector2(w * 1.1, h)), _tint(wl, fl))
-		draw_rect(Rect2(Vector2(-w + w * 1.1, -h), Vector2(w * 0.9, h)), _tint(wd, fl))
-		draw_rect(Rect2(Vector2(-7.0, -h * 0.55), Vector2(14.0, h * 0.55)), Color(0.14, 0.1, 0.1))
-		draw_rect(Rect2(Vector2(w * 0.35, -h * 0.7), Vector2(11.0, 11.0)), Color(0.1, 0.07, 0.12))
-		draw_rect(Rect2(Vector2(w * 0.35 + 2.0, -h * 0.7 + 2.0), Vector2(7.0, 7.0)), Color(1.0, 0.85, 0.4, 0.55 + 0.2 * sin(_t * 2.5 + _seed)))
-		var rh := radius * 0.8
-		draw_colored_polygon(PackedVector2Array([Vector2(-w - 8.0, -h + 3.0), Vector2(w + 8.0, -h + 3.0), Vector2(0.0, -h - rh)]), out)
-		draw_colored_polygon(PackedVector2Array([Vector2(-w - 4.0, -h + 1.0), Vector2(0.0, -h + 1.0), Vector2(0.0, -h - rh + 4.0)]), _tint(rl, fl))
-		draw_colored_polygon(PackedVector2Array([Vector2(0.0, -h + 1.0), Vector2(w + 4.0, -h + 1.0), Vector2(0.0, -h - rh + 4.0)]), _tint(rd, fl))
-		if variant == 1:
-			draw_rect(Rect2(Vector2(w * 0.4, -h - rh * 0.8), Vector2(8.0, 18.0)), wd)
+		# a house in the tilted camera: the front wall, the south roof slope facing us and a thin dark strip of the far slope
+		var wh := radius * 0.66
+		var rh := radius * 0.5
+		var far := radius * 0.16
+		var over := U * 2.0
+		# outline
+		_rc(-hw - U, -wh - U, 2.0 * hw + 2.0 * U, wh + U, out)
+		_rc(-hw - over - U, -wh - rh - far - U, 2.0 * (hw + over) + 2.0 * U, rh + far + U * 2.0 + over, out)
+		# front wall: lit, a darker base row and the shadow the eave throws
+		_rc(-hw, -wh, 2.0 * hw, wh, _tint(wl, fl))
+		_rc(-hw, -U, 2.0 * hw, U, _tint(wd, fl))
+		_rc(-hw, -wh, 2.0 * hw, U * 2.0, _tint(wd, fl))
+		_rc(hw - U * 3.0, -wh, U * 3.0, wh, _tint(wl.darkened(0.12), fl))
+		# door and window
+		_rc(-hw * 0.5 - U * 2.0, -wh * 0.7, U * 5.0, wh * 0.7, Color(0.14, 0.1, 0.1))
+		_rc(-hw * 0.5 - U, -wh * 0.7 + U, U * 3.0, wh * 0.7 - U, Color(0.3, 0.2, 0.14))
+		_rc(hw * 0.25, -wh * 0.78, U * 4.0, U * 4.0, Color(0.1, 0.07, 0.12))
+		_rc(hw * 0.25 + U * 0.0, -wh * 0.78 + U, U * 3.0, U * 3.0, Color(1.0, 0.85, 0.4, 0.55 + 0.2 * sin(_t * 2.5 + _seed)))
+		# roof: the far slope (dark) behind, the near slope (lit) in front, a bright ridge line, a row of shingles
+		_rc(-hw - over, -wh - rh - far, 2.0 * (hw + over), far + U, _tint(rd.darkened(0.12), fl))
+		_rc(-hw - over, -wh - rh, 2.0 * (hw + over), rh + over, _tint(rl, fl))
+		_rc(-hw - over, -wh - rh, 2.0 * (hw + over), U, _tint(rl.lightened(0.3), fl))
+		_rc(hw * 0.3, -wh - rh, hw * 0.7 + over, rh + over, _tint(rl.darkened(0.1), fl))
+		for k in 3:
+			_rc(-hw - over, -wh - rh + U * 2.0 + float(k) * U * 3.0, 2.0 * (hw + over), U, _tint(rl.darkened(0.14), fl))
+		_rc(-hw - over, -wh + over - U, 2.0 * (hw + over), U, _tint(rd, fl))
+		if variant != 2:
+			var cx := -hw * 0.55
+			_rc(cx - U * 2.0 - U, -wh - rh - far - U * 3.0 - U, U * 4.0 + U * 2.0, U * 5.0 + U, out)
+			_rc(cx - U * 2.0, -wh - rh - far - U * 3.0, U * 4.0, U * 5.0, _tint(wd.lightened(0.1), fl))
+			_rc(cx - U * 2.0, -wh - rh - far - U * 3.0, U * 4.0, U, _tint(wd.darkened(0.3), fl))
 	if hurt > 0.3:
 		for i in 3:
-			var cp := Vector2(-w * 0.6 + float(i) * w * 0.55, -h * 0.5 + float(i % 2) * 8.0)
-			draw_line(cp, cp + Vector2(5.0, 12.0), out, 3.0)
+			var cp := Vector2(-hw * 0.6 + float(i) * hw * 0.55, -radius * 0.3 + float(i % 2) * 8.0)
+			PixelFx.line(self, cp, cp + Vector2(5.0, 12.0), out, 3.0)
 	if hurt > 0.45:
-		_draw_smoke(Vector2(w * 0.2, -h), hurt)
+		_draw_smoke(Vector2(hw * 0.2, -radius * 1.1), hurt)
 
 func _draw_rock(out: Color, fl: float, hurt: float) -> void:
 	var pal := _rock_pal()
 	var lit: Color = pal[0]
 	var dk: Color = pal[1]
 	var r := radius
-	var h := r * (0.9 + 0.25 * float(variant))
-	var pts := PackedVector2Array([
-		Vector2(-r, 0.0), Vector2(-r * 0.85, -h * 0.55), Vector2(-r * 0.35, -h), Vector2(r * 0.2, -h * 0.9),
-		Vector2(r * 0.8, -h * 0.5), Vector2(r, 0.0)])
-	var outl := PackedVector2Array()
-	for p in pts:
-		outl.append(p + Vector2(0.0, 0.0) + (p * 0.06))
-	draw_colored_polygon(outl, out)
-	draw_colored_polygon(pts, _tint(dk, fl))
-	var face := PackedVector2Array([Vector2(-r * 0.92, -2.0), Vector2(-r * 0.8, -h * 0.5), Vector2(-r * 0.35, -h * 0.93), Vector2(r * 0.1, -h * 0.84), Vector2(-r * 0.05, -h * 0.35), Vector2(-r * 0.3, -2.0)])
-	draw_colored_polygon(face, _tint(lit, fl))
+	var h := r * (0.85 + 0.22 * float(variant))
+	# three faces lit from the upper left: the flat top (brightest), the left facet and the dark front / right side
+	var front := PackedVector2Array([
+		Vector2(-r, 0.0), Vector2(-r * 0.92, -h * 0.4), Vector2(-r * 0.45, -h * 0.66),
+		Vector2(r * 0.55, -h * 0.66), Vector2(r * 0.98, -h * 0.34), Vector2(r, 0.0)])
+	var top := PackedVector2Array([
+		Vector2(-r * 0.45, -h * 0.66), Vector2(-r * 0.22, -h), Vector2(r * 0.34, -h * 0.94), Vector2(r * 0.55, -h * 0.66)])
+	var left := PackedVector2Array([
+		Vector2(-r, 0.0), Vector2(-r * 0.92, -h * 0.4), Vector2(-r * 0.45, -h * 0.66), Vector2(-r * 0.12, -h * 0.5), Vector2(-r * 0.3, 0.0)])
+	for poly in [front, top]:
+		var og := Geometry2D.offset_polygon(poly as PackedVector2Array, U)
+		if not og.is_empty():
+			_pp(og[0], out)
+	_pp(front, _tint(dk, fl))
+	_pp(left, _tint(lit.darkened(0.08), fl))
+	_pp(top, _tint(lit.lightened(0.16), fl))
+	_rc(-r * 0.3, -h * 0.3, U, U * 2.0, _tint(dk.darkened(0.3), fl))
+	_rc(r * 0.35, -h * 0.4, U * 2.0, U, _tint(dk.darkened(0.3), fl))
 	if theme == 7:
-		draw_line(Vector2(-r * 0.1, -h * 0.2), Vector2(r * 0.2, -h * 0.6), Color(1.0, 0.45, 0.1, 0.6 + 0.3 * sin(_t * 3.0)), 3.0)
+		PixelFx.line(self, Vector2(-r * 0.1, -h * 0.15), Vector2(r * 0.2, -h * 0.55), Color(1.0, 0.45, 0.1, 0.6 + 0.3 * sin(_t * 3.0)), 3.0)
 	if theme == 2:
-		draw_colored_polygon(PackedVector2Array([Vector2(-r * 0.35, -h), Vector2(r * 0.2, -h * 0.9), Vector2(r * 0.05, -h * 0.72), Vector2(-r * 0.3, -h * 0.78)]), Color(0.96, 0.98, 1.0, 0.9))
+		_pp(PackedVector2Array([Vector2(-r * 0.45, -h * 0.66), Vector2(-r * 0.22, -h), Vector2(r * 0.34, -h * 0.94), Vector2(r * 0.55, -h * 0.66), Vector2(r * 0.2, -h * 0.58), Vector2(-r * 0.2, -h * 0.6)]), Color(0.96, 0.98, 1.0))
 	if hurt > 0.3:
 		for i in int(1.0 + hurt * 3.0):
-			var cp := Vector2(-r * 0.4 + float(i) * r * 0.35, -h * 0.5)
-			draw_line(cp, cp + Vector2(5.0, 14.0), out, 3.0)
+			var cp := Vector2(-r * 0.4 + float(i) * r * 0.35, -h * 0.4)
+			PixelFx.line(self, cp, cp + Vector2(5.0, 14.0), out, 3.0)
+
+# ---- pixel grid helpers: every piece is built from 3 px squares like the sprites --------------------------------
+
+func _sn(v: float) -> float:
+	return roundf(v / U) * U
+
+# a rectangle snapped to the pixel grid (never thinner than one pixel)
+func _rc(x: float, y: float, w: float, h: float, col: Color) -> void:
+	var x0 := _sn(x)
+	var y0 := _sn(y)
+	var x1 := _sn(x + w)
+	var y1 := _sn(y + h)
+	if x1 <= x0:
+		x1 = x0 + U
+	if y1 <= y0:
+		y1 = y0 + U
+	draw_rect(Rect2(x0, y0, x1 - x0, y1 - y0), col)
+
+# a convex polygon filled in rows of pixels
+func _pp(pts: PackedVector2Array, col: Color) -> void:
+	var y_min := INF
+	var y_max := -INF
+	for p in pts:
+		y_min = minf(y_min, p.y)
+		y_max = maxf(y_max, p.y)
+	var y := _sn(y_min)
+	while y < y_max:
+		var cy := y + U * 0.5
+		var xl := INF
+		var xr := -INF
+		for i in pts.size():
+			var a := pts[i]
+			var b := pts[(i + 1) % pts.size()]
+			if (a.y <= cy and b.y > cy) or (b.y <= cy and a.y > cy):
+				var x := a.x + (cy - a.y) / (b.y - a.y) * (b.x - a.x)
+				xl = minf(xl, x)
+				xr = maxf(xr, x)
+		if xr > xl:
+			var x0 := _sn(xl)
+			var x1 := _sn(xr)
+			if x1 <= x0:
+				x1 = x0 + U
+			draw_rect(Rect2(x0, y, x1 - x0, U), col)
+		y += U
 
 func _draw_plant(out: Color, fl: float, hurt: float) -> void:
 	# a big poison plant: a bulb on a stalk with curling leaves; it glows and swells as it takes damage
@@ -380,10 +474,10 @@ func _draw_plant(out: Color, fl: float, hurt: float) -> void:
 		var a := -PI * (0.1 + 0.27 * float(i))
 		var dirv := Vector2(cos(a), sin(a))
 		var tip := dirv * radius * 1.1 + Vector2(sway * 0.5, -radius * 0.2)
-		draw_line(Vector2.ZERO, tip, out, 9.0)
-		draw_line(Vector2.ZERO, tip, _tint(leaf, fl), 5.0)
-	draw_line(Vector2.ZERO, Vector2(sway, -h), out, 11.0)
-	draw_line(Vector2.ZERO, Vector2(sway, -h), _tint(stem, fl), 7.0)
+		PixelFx.line(self,Vector2.ZERO, tip, out, 9.0)
+		PixelFx.line(self,Vector2.ZERO, tip, _tint(leaf, fl), 5.0)
+	PixelFx.line(self,Vector2.ZERO, Vector2(sway, -h), out, 11.0)
+	PixelFx.line(self,Vector2.ZERO, Vector2(sway, -h), _tint(stem, fl), 7.0)
 	var bp := Vector2(sway, -h)
 	var br := radius * 0.5 * (1.0 + hurt * 0.25)
 	PixelFx.disc(self, bp, br + 3.0, out)
