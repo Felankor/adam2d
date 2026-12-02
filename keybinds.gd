@@ -16,7 +16,7 @@ const LABELS := {
 	"skill_2": "Skill slot 2",
 	"skill_3": "Skill slot 3",
 	"skill_4": "Skill slot 4",
-	"storm_field": "Storm Field (aimed skill)",
+	"storm_field": "Storm Field",
 }
 const DEFAULTS := {
 	"move_up": KEY_W,

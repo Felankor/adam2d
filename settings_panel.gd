@@ -152,8 +152,8 @@ func _build_game_page() -> VBoxContainer:
 		var hud_hint := Label.new()
 		hud_hint.text = "Edit the HUD layout while playing: Esc > Settings > Edit HUD layout"
 		hud_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		hud_hint.add_theme_font_size_override("font_size", PixelUI.mfs(18))
-		hud_hint.add_theme_color_override("font_color", PixelUI.DIM)
+		hud_hint.add_theme_font_size_override("font_size", PixelUI.mfs(20))
+		hud_hint.add_theme_color_override("font_color", Color(0.82, 0.76, 0.62))
 		hud_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hud_hint.custom_minimum_size = Vector2(LABEL_W + CTRL_W, 0)
 		page.add_child(hud_hint)
@@ -173,10 +173,13 @@ func _build_controls_page() -> VBoxContainer:
 	page.add_theme_constant_override("separation", 8)
 	var hint := Label.new()
 	hint.text = "Click a key, then press the new key (Esc cancels)"
-	hint.add_theme_font_size_override("font_size", PixelUI.mfs(18))
-	hint.add_theme_color_override("font_color", PixelUI.DIM)
+	hint.add_theme_font_size_override("font_size", PixelUI.mfs(20))
+	hint.add_theme_color_override("font_color", Color(0.82, 0.76, 0.62))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	page.add_child(hint)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 6)
+	page.add_child(gap)
 
 	for action in Keybinds.ORDER:
 		var a: String = action

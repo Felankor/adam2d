@@ -35,7 +35,7 @@ func _ready() -> void:
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 16)
-	box.custom_minimum_size = Vector2(700, 0)
+	box.custom_minimum_size = Vector2(820, 0)
 	panel.add_child(box)
 	_box = box
 
@@ -45,7 +45,7 @@ func _ready() -> void:
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_info.add_theme_font_size_override("font_size", PixelUI.mfs(26))
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.custom_minimum_size = Vector2(660, 0)
+	_info.custom_minimum_size = Vector2(780, 0)
 	_info.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.02))
 	_info.add_theme_constant_override("outline_size", PixelUI.ol(3))
 	_info.add_theme_constant_override("line_spacing", 6)
@@ -75,6 +75,9 @@ func open(info: String, retry_text: String) -> void:
 		_box.add_child(_hist)
 		_box.move_child(_hist, _info.get_index() + 1)
 	_info.text = info
+	# the stats line (kills / gold / play time) is the last one and must stay on one line: shrink the font until it fits
+	var stats := info.get_slice("\n", info.get_slice_count("\n") - 1)
+	_info.add_theme_font_size_override("font_size", TextFit.best_size(PixelUI.ui_font(), stats, PixelUI.mfs(26), _info.custom_minimum_size.x - 4.0))
 	_retry.text = retry_text
 	modulate.a = 0.0
 	visible = true

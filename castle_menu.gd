@@ -170,13 +170,13 @@ func _ready() -> void:
 
 	var panel := PanelContainer.new()
 	var sb := PixelUI.box(PixelUI.WIN_BG, PixelUI.BRONZE)
-	sb.set_content_margin_all(44)
+	sb.set_content_margin_all(32)
 	panel.add_theme_stylebox_override("panel", sb)
 	center.add_child(panel)
 	PixelUI.fit(panel)
 
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 14)
+	outer.add_theme_constant_override("separation", 10)
 	panel.add_child(outer)
 
 	_title = Label.new()
@@ -192,7 +192,7 @@ func _ready() -> void:
 
 	# left: castle information, grouped into small sections (see refresh)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(560, 0)
+	left.custom_minimum_size = Vector2(680, 0)
 	cols.add_child(left)
 	_info = VBoxContainer.new()
 	_info.add_theme_constant_override("separation", 6)
@@ -370,8 +370,8 @@ func _ready() -> void:
 	gi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	note_row.add_child(gi)
 	_weapon_note = Label.new()
-	_weapon_note.add_theme_font_size_override("font_size", PixelUI.mfs(14))
-	_weapon_note.add_theme_color_override("font_color", PixelUI.DIM)
+	_weapon_note.add_theme_font_size_override("font_size", PixelUI.mfs(20))
+	_weapon_note.add_theme_color_override("font_color", Color(0.82, 0.76, 0.62))
 	_weapon_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_weapon_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weapon_note.custom_minimum_size = Vector2(150, 0)
@@ -471,11 +471,10 @@ func _heading(text: String) -> void:
 func _dim(text: String, tip_title: String = "", tip_body: String = "", tip_icon: String = "") -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", PixelUI.mfs(17))
-	l.add_theme_color_override("font_color", PixelUI.DIM)
-	l.autowrap_mode = TextServer.AUTOWRAP_OFF
-	l.custom_minimum_size = Vector2(380, 26)
-	l.set_meta("fit", "shrink")
+	l.add_theme_font_size_override("font_size", PixelUI.mfs(20))
+	l.add_theme_color_override("font_color", Color(0.82, 0.76, 0.62))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART             # a long line wraps at a readable size instead of shrinking to nothing
+	l.custom_minimum_size = Vector2(680, 26)
 	_info.add_child(l)
 	if tip_title != "":
 		Tip.attach(l, tip_title, tip_body, tip_icon)
@@ -506,15 +505,15 @@ func _tile(parent: Node, value: String, caption: String, tip_body: String = "") 
 	v.add_theme_font_size_override("font_size", PixelUI.mfs(26))
 	v.add_theme_color_override("font_color", PixelUI.GOLD)
 	v.add_theme_constant_override("outline_size", PixelUI.ol(4))
-	v.custom_minimum_size = Vector2(170, 0)
+	v.custom_minimum_size = Vector2(250, 0)
 	v.set_meta("fit", "shrink")
 	box.add_child(v)
 	var c := Label.new()
 	c.text = Loc.t(caption)
-	c.add_theme_font_size_override("font_size", PixelUI.mfs(17))
-	c.add_theme_color_override("font_color", PixelUI.DIM)
-	c.custom_minimum_size = Vector2(170, 0)
-	c.set_meta("fit", "shrink")
+	c.add_theme_font_size_override("font_size", PixelUI.mfs(20))
+	c.add_theme_color_override("font_color", Color(0.82, 0.76, 0.62))
+	c.custom_minimum_size = Vector2(250, 0)
+	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART             # long captions wrap onto two lines at the same size as the short ones
 	box.add_child(c)
 	pc.add_child(box)
 	parent.add_child(pc)
@@ -634,11 +633,11 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 		_info.add_child(trow)
 		var tic := IconRect.new()
 		tic.custom_minimum_size = Vector2(60, 60)
-		tic.set_kind("star")
+		tic.set_kind("st_shock")
 		tic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		trow.add_child(tic)
 		var tdesc := "No gun. The tower arcs lightning into the nearest mobs. Tesla Coil adds bolt targets, Conduit adds damage and armor penetration."
-		Tip.attach(tic, "Energy Tower", tdesc, "star")
+		Tip.attach(tic, "Energy Tower", tdesc, "st_shock")
 		var tn := Label.new()
 		tn.text = Loc.t("Energy Tower")
 		tn.add_theme_font_size_override("font_size", PixelUI.mfs(26))
@@ -646,7 +645,7 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 		tn.add_theme_constant_override("outline_size", PixelUI.ol(4))
 		tn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		trow.add_child(tn)
-		Tip.attach(tn, "Energy Tower", tdesc, "star")
+		Tip.attach(tn, "Energy Tower", tdesc, "st_shock")
 		var cn := b.stacks("conduit")
 		var bolt := Cards.TOWER_DMG * b.dmg_factor() * (1.0 + Cards.CONDUIT_PCT * float(cn))
 		var rate := b.atk_total() / Cards.TOWER_INTERVAL

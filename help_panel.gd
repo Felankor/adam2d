@@ -154,7 +154,7 @@ func refresh() -> void:
 	_text(Loc.t("Defend your castle. Enemies come in waves - shoot them to earn gold and XP. Every wave has an objective (survive, destroy nests, guard a convoy or a stronghold), and every 10th wave is a boss wave that ends the chapter."))
 
 	_heading("Quick start")
-	_step_row("sight", Loc.t("1. Aim with the mouse, hold the left button to fire."))
+	_step_row("sight", Loc.t("1. Move with WASD. Gun castles aim with the mouse and fire with the left button; Shield and Drone castles fire by themselves."))
 	_step_row("coin", Loc.t("2. Kills give gold and XP. Don't shoot refugees - they become your helpers."))
 	_step_row("star", Loc.t("3. Each new XP level lets you choose one of three buffs."))
 	_step_row("laser", Loc.t("4. Your weapon evolves as you collect cards of your build. Use your skills at the right moment."))

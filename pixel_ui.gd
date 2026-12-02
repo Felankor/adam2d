@@ -74,7 +74,7 @@ static func _fit_one(c: Control) -> void:
 	# a window never grows past the screen: shrink it until it fits (with a little air around it)
 	if c.is_inside_tree() and c.size.x > 1.0 and c.size.y > 1.0:
 		var vs := c.get_viewport_rect().size
-		s = minf(s, minf(vs.x * 0.95 / c.size.x, vs.y * 0.95 / c.size.y))
+		s = minf(s, minf(vs.x * 0.9 / c.size.x, vs.y * 0.9 / c.size.y))
 	c.scale = Vector2(s, s)
 
 # After the Menu size setting changed.
@@ -155,6 +155,26 @@ static func _tex(w: int, h: int, painter: Callable) -> ImageTexture:
 				img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 
+static func _toggle_tex(is_on: bool, knob_col: Color, knob_hi: Color) -> ImageTexture:
+	var tw := 58
+	var th := 30
+	var kw := 24
+	var kx0 := tw - 4 - kw if is_on else 4
+	var track := Color(0.2, 0.52, 0.24) if is_on else Color(0.3, 0.1, 0.08)
+	var track_hi := Color(0.3, 0.68, 0.32) if is_on else Color(0.4, 0.15, 0.11)
+	return _tex(tw, th, func(x: int, y: int) -> Variant:
+		if x < 1 or y < 1 or x > tw - 2 or y > th - 2:
+			return null
+		if x < 3 or y < 3 or x > tw - 4 or y > th - 4:
+			return Color(0.95, 0.78, 0.35) if is_on else Color(0.5, 0.34, 0.15)
+		if x >= kx0 and x < kx0 + kw and y >= 5 and y < th - 5:
+			var lx := x - kx0
+			var ly := y - 5
+			if lx < 2 or ly < 2 or lx >= kw - 2 or ly >= th - 12:
+				return Color(0.1, 0.06, 0.03)
+			return knob_hi if lx + ly < 14 else knob_col
+		return track_hi if y < 10 else track)
+
 static func _style_controls(th: Theme) -> void:
 	var gold := Color(0.85, 0.65, 0.2)
 	var hi := Color(1.0, 0.88, 0.5)
@@ -162,9 +182,16 @@ static func _style_controls(th: Theme) -> void:
 	var mid := Color(0.45, 0.3, 0.12)
 	var dark := Color(0.2, 0.12, 0.05)
 	# sliders: dark groove, bronze filled part, round brass knob
-	th.set_stylebox("slider", "HSlider", _flat(Color(0.08, 0.05, 0.03), Color(0.35, 0.22, 0.1), 2))
-	th.set_stylebox("grabber_area", "HSlider", _flat(base, mid, 2))
-	th.set_stylebox("grabber_area_highlight", "HSlider", _flat(gold, mid, 2))
+	# the groove is as thick as the style's minimum height: border + margins make it a clear 14 px bar
+	var groove := _flat(Color(0.06, 0.04, 0.03), Color(0.6, 0.42, 0.18), 2)
+	var fill := _flat(base, Color(0.95, 0.75, 0.3), 2)
+	var fill_hi := _flat(gold, Color(1.0, 0.9, 0.55), 2)
+	for sb in [groove, fill, fill_hi]:
+		(sb as StyleBoxFlat).content_margin_top = 5.0
+		(sb as StyleBoxFlat).content_margin_bottom = 5.0
+	th.set_stylebox("slider", "HSlider", groove)
+	th.set_stylebox("grabber_area", "HSlider", fill)
+	th.set_stylebox("grabber_area_highlight", "HSlider", fill_hi)
 	var knob := _tex(22, 22, func(x: int, y: int) -> Variant:
 		var d := Vector2(float(x) - 10.5, float(y) - 10.5).length()
 		if d > 10.5:
@@ -175,26 +202,9 @@ static func _style_controls(th: Theme) -> void:
 	for n in ["grabber", "grabber_highlight", "grabber_disabled"]:
 		th.set_icon(n, "HSlider", knob)
 	# check buttons: a bronze toggle plate
-	var off := _tex(40, 22, func(x: int, y: int) -> Variant:
-		if x < 1 or y < 1 or x > 38 or y > 20:
-			return null
-		var e := x < 2 or y < 2 or x > 37 or y > 19
-		if e:
-			return Color(0.06, 0.04, 0.02)
-		var kx := x >= 3 and x <= 17 and y >= 3 and y <= 18
-		if kx:
-			return base if y > 10 else gold
-		return Color(0.12, 0.08, 0.05))
-	var on := _tex(40, 22, func(x: int, y: int) -> Variant:
-		if x < 1 or y < 1 or x > 38 or y > 20:
-			return null
-		var e := x < 2 or y < 2 or x > 37 or y > 19
-		if e:
-			return Color(0.06, 0.04, 0.02)
-		var kx := x >= 22 and x <= 36 and y >= 3 and y <= 18
-		if kx:
-			return hi if y < 8 else gold
-		return Color(0.55, 0.36, 0.12))
+	# a big switch: ON is a green track with the knob on the right, OFF a dark red one with the knob on the left
+	var off := _toggle_tex(false, base, hi)
+	var on := _toggle_tex(true, base, hi)
 	for n in ["checked", "unchecked", "checked_disabled", "unchecked_disabled"]:
 		th.set_icon(n, "CheckButton", on if n.begins_with("checked") else off)
 	for state in ["normal", "hover", "pressed", "disabled", "hover_pressed", "focus"]:

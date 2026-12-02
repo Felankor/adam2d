@@ -91,8 +91,8 @@ func _ready() -> void:
 	_diff_box.visible = false
 	stack.add_child(_diff_box)
 	_diff_box.add_child(PixelTitle.make("Choose your difficulty", int(30 * K)))
-	_diff_box.add_child(_button2("Beginner", Loc.t("The standard experience"), _pick_difficulty.bind(0), 580.0))
-	_diff_box.add_child(_button2("I Hate Myself", Loc.t("Denser waves, more rivals, double gold"), _pick_difficulty.bind(1), 580.0))
+	_diff_box.add_child(_button2("Beginner", Loc.t("The standard experience"), _pick_difficulty.bind(0), 700.0))
+	_diff_box.add_child(_button2("I Hate Myself", Loc.t("Denser waves, more rivals, double gold"), _pick_difficulty.bind(1), 700.0))
 	_diff_box.add_child(_button("Back", _show_main, MAIN_BTN_W))
 
 	# ----- castle type (the build you start with) -----
@@ -143,7 +143,7 @@ func _button2(title: String, sub: String, handler: Callable, width: float) -> Bu
 	var s := Label.new()
 	s.text = sub
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	s.add_theme_font_size_override("font_size", PixelUI.mfs(int(18 * K)))
+	s.add_theme_font_size_override("font_size", TextFit.best_size(PixelUI.ui_font(), sub, PixelUI.mfs(int(18 * K)), width - 28.0))
 	s.add_theme_color_override("font_color", Color(0.86, 0.8, 0.66))
 	s.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.02))
 	s.add_theme_constant_override("outline_size", PixelUI.ol(3))

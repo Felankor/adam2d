@@ -15,7 +15,7 @@ const DATA := {
 	"shield": {"name": "Shield Castle", "gun": false, "tower": true, "turrets": 0, "starter": "eshield", "tags": ["Shield"], "extra": ["attack", "health"], "col": Color(0.4, 0.8, 1.0),
 		"blurb": "No gun. An Energy Tower arcs lightning into the mobs, inside a big Energy Shield. Cards: shield, coils, Shatter, Aegis."},
 	"drone": {"name": "Drone Castle", "gun": false, "tower": false, "turrets": 2, "starter": "dronebay", "tags": ["Drone"], "extra": ["attack", "autorate", "health"], "col": Color(0.6, 1.0, 0.7),
-		"blurb": "Two turrets and a flying drone. Cards add drones and combine their weapons: lances, missiles, arcs, Swarm Strike."},
+		"blurb": "Two turrets and a flying drone. Cards: more drones, lances, missiles, arcs, Swarm Strike."},
 	"fortress": {"name": "Fortress Castle", "gun": true, "tower": false, "turrets": 0, "starter": "armor", "tags": ["Armor"], "extra": [], "col": Color(0.95, 0.75, 0.35),
 		"blurb": "Slow and plated. Armor turns into damage and thorns. Cards: Reactive Plating, Fortify, Iron Fist, Fortress Mode."},
 	"phantom": {"name": "Phantom Castle", "gun": true, "tower": false, "turrets": 0, "starter": "speed", "tags": ["Speed"], "extra": ["attack", "health"], "col": Color(0.5, 1.0, 0.6),
