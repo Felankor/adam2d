@@ -902,7 +902,31 @@ func _draw_minimap(s: Vector2) -> void:
 			ci.draw_rect(_snap(c + rel, 3.0, 6.0), Color(1.0, 0.2, 0.2))
 	ci.draw_rect(_snap(c, 3.0, 12.0), Color(0, 0, 0, 0.6))
 	ci.draw_rect(_snap(c, 3.0, 9.0), Color(1.0, 0.6, 0.1))
+	_draw_bezel(c, MAP_RADIUS)
 	_draw_radar_hint(c, HudLayout.num("minimap", "range"))
+
+# The radar's rim as a bronze bezel like the HUD beam: a dark outline, a dithered metal band that is lit from the
+# upper left and shaded at the lower right, a dark inner lip and a rivet at each compass point.
+func _draw_bezel(c: Vector2, r: float) -> void:
+	var out := Color(0.04, 0.03, 0.08)
+	var hi := Color(0.92, 0.78, 0.47)
+	var light := Color(0.68, 0.46, 0.2)
+	var base_c := Color(0.5, 0.31, 0.14)
+	var mid := Color(0.33, 0.2, 0.1)
+	PixelFx.ring(ci, c, r + 12.0, out, 3.0)
+	PixelFx.ring(ci, c, r + 9.0, mid, 3.0)
+	PixelFx.ring(ci, c, r + 6.0, base_c, 3.0)
+	PixelFx.ring(ci, c, r + 3.0, light, 3.0)
+	# the lit upper-left half is brighter, the lower-right half darker (an arc over the band)
+	PixelFx.arc(ci, c, r + 7.5, PI * 0.75, PI * 1.75, hi, 3.0)
+	PixelFx.arc(ci, c, r + 4.5, PI * 0.75, PI * 1.75, light.lightened(0.25), 3.0)
+	PixelFx.arc(ci, c, r + 7.5, -PI * 0.25, PI * 0.75, mid.darkened(0.2), 3.0)
+	PixelFx.ring(ci, c, r, Color(0.03, 0.02, 0.06), 3.0)
+	for a in 4:
+		var p := c + Vector2.from_angle(float(a) * PI * 0.5 - PI * 0.25) * (r + 7.5)
+		ci.draw_rect(_snap(p, 3.0, 9.0), out)
+		ci.draw_rect(_snap(p, 3.0, 6.0), light)
+		ci.draw_rect(_snap(p - Vector2(1.5, 1.5), 3.0, 3.0), hi)
 
 # Nests that are off screen get an orange arrow on the screen edge with their distance, so the last one is never a hunt.
 func _draw() -> void:
@@ -1060,6 +1084,10 @@ func _bar(pos: Vector2, bar_size: Vector2, front: float, ghost: float, col: Colo
 
 func _draw_coins(s: Vector2) -> void:
 	var pos := Vector2(s.x - 230.0, 44.0)
+	# on a small bronze plate like the other HUD parts, wide enough for the number
+	var tw := _tw("gold", "x %d" % coins, 32)
+	var plate := Rect2(pos - Vector2(14.0, 10.0), Vector2(maxf(56.0 + tw + 30.0, 150.0), 62.0))
+	ci.draw_style_box(PixelUI.plate(Color(0.07, 0.05, 0.04, 0.9), PixelUI.BRONZE, 3), plate)
 	ci.draw_texture_rect(CoinTex.get_texture(), Rect2(pos, Vector2(42, 42)), false)
 	_text(pos + Vector2(56, 33), "x %d" % coins, 32, Color(1.0, 0.9, 0.3))
 
@@ -1121,104 +1149,37 @@ func _draw_skills(s: Vector2) -> void:
 	if base.has_charge_cards():
 		_draw_charge_bar(s)
 
-# Electrocharge (Shield Castle): a glass tube in a bronze beam, the same look as the health and XP bars, right above
-# the health / shield bars and centred on them (so it moves with them when the HUD is edited). A white notch marks
-# the 40 a Storm Field costs.
+# Electrocharge (Shield Castle): a glass tube in a bronze beam, built like the health and mana tubes (see TubeArt),
+# right above the health / shield bars and centred on them (so it moves with them when the HUD is edited). A white
+# notch marks the 40 a Storm Field costs. A full bar crackles with lightning.
+var _crackle: TubeArt.Crackle = null
+var _crackle_t: float = 0.0
+
 func _draw_charge_bar(_s: Vector2) -> void:
 	var b := part_rect("bars")
-	var u := 3.0
-	var w := floorf(b.size.x * 0.62 / u) * u
-	var h := 11.0 * u
-	var r := Rect2(roundf(b.position.x + (b.size.x - w) * 0.5), roundf(b.position.y - h - 4.0), w, h)
+	var u := TubeArt.U
+	var wc := int(b.size.x * 0.62 / u)
+	var size := TubeArt.size_of(wc)
+	var pos := Vector2(roundf(b.position.x + (b.size.x - size.x) * 0.5), roundf(b.position.y - size.y - 3.0))
 	var f := clampf(base.charge / Base.CHARGE_MAX, 0.0, 1.0)
-	var bronze := [Color(0.08, 0.04, 0.03), Color(0.33, 0.2, 0.1), Color(0.5, 0.31, 0.14), Color(0.68, 0.46, 0.2), Color(0.92, 0.78, 0.47)]
-	# bronze beam around the tube, with a rivet at each end
-	ci.draw_rect(r, bronze[0])
-	ci.draw_rect(Rect2(r.position.x + u, r.position.y + u, w - 2.0 * u, h - 2.0 * u), bronze[2])
-	ci.draw_rect(Rect2(r.position.x + u, r.position.y + u, w - 2.0 * u, u), bronze[4])
-	ci.draw_rect(Rect2(r.position.x + u, r.position.y + 2.0 * u, w - 2.0 * u, u), bronze[3])
-	ci.draw_rect(Rect2(r.position.x + u, r.end.y - 3.0 * u, w - 2.0 * u, u), bronze[1])
-	for rx in [r.position.x + u + 3.0, r.end.x - u - 6.0]:
-		ci.draw_rect(Rect2(rx, r.position.y + h * 0.5 - 3.0, 3.0, 6.0), bronze[1])
-		ci.draw_rect(Rect2(rx, r.position.y + h * 0.5 - 3.0, 3.0, 3.0), bronze[4])
-	# dark trough and the banded fill: cyan, turning gold as it fills, flashing white when full
-	var x := r.position.x + 4.0 * u
-	var y := r.position.y + 3.0 * u
-	var tw := w - 8.0 * u
-	var th := h - 6.0 * u
-	ci.draw_rect(Rect2(x - 3.0, y - 3.0, tw + 6.0, th + 6.0), Color(0.03, 0.02, 0.06))
-	ci.draw_rect(Rect2(x, y, tw, th), Color(0.07, 0.05, 0.1))
-	var col := Color(0.3, 0.75, 1.0).lerp(Color(1.0, 0.9, 0.35), f * f)
-	if f >= 1.0:
-		col = col.lerp(Color.WHITE, 0.35 + 0.35 * sin(_t * 12.0))
-	var fw := floorf(tw * f / u) * u
-	if fw > 0.0:
-		var rows: Array = [col.darkened(0.7), col.lightened(0.7), col.lightened(0.35), col, col.darkened(0.22), col.darkened(0.5)]
-		var rh := th / float(rows.size())
-		for i in rows.size():
-			ci.draw_rect(Rect2(x, y + floorf(float(i) * rh / u) * u, fw, ceilf(rh / u) * u), rows[i])
-		var glint := fposmod(_t * 120.0, tw + 160.0) - 80.0
-		var g0 := clampf(glint, 0.0, fw)
-		var g1 := clampf(glint + 5.0 * u, 0.0, fw)
-		if g1 > g0:
-			ci.draw_rect(Rect2(x + g0, y + u, g1 - g0, u), Color(1, 1, 1, 0.5))
-		ci.draw_rect(Rect2(x + fw - u, y + u, u, th - 2.0 * u), Color(1, 1, 1, 0.7))
+	var col := TubeArt.liquid_color(f, _t)
+	TubeArt.draw_liquid(ci, pos, wc, f, col, _t)
+	var inn := TubeArt.inner_rect(pos, wc)
 	# the notch at 40: enough for a Storm Field
-	ci.draw_rect(Rect2(x + floorf(tw * 0.4 / u) * u, y, u, th), Color(1, 1, 1, 0.5))
-	# glass streak across the top, even over the empty part
-	ci.draw_rect(Rect2(x + 2.0 * u, y + 2.0, tw - 4.0 * u, 2.0), Color(1, 1, 1, 0.14))
+	ci.draw_rect(Rect2(inn.position.x + floorf(inn.size.x * 0.4 / u) * u, inn.position.y, u, inn.size.y), Color(1, 1, 1, 0.45))
+	TubeArt.draw_frame(ci, pos, wc)
+	var frame := Rect2(pos, size)
 	if f >= 1.0:
-		_charge_sparks(r, x, y, tw, th)
-	_tx(Vector2(x, y + th * 0.5 + 5.0), "%d" % int(base.charge), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, tw - 10.0, 4)
-	_tx(Vector2(r.position.x - 210.0, r.position.y + h * 0.5 + 5.0), Loc.t("Electrocharge"), 15, Color(0.7, 0.9, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 196.0, 4)
-
-# A full Electrocharge bar crackles: bolts crawl along the tube and arcs jump off the whole frame. The pattern
-# changes about 14 times a second, so it flickers like real lightning.
-func _charge_sparks(r: Rect2, x: float, y: float, tw: float, th: float) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(floorf(_t * 14.0)) * 7919 + 13
-	var glow := Color(0.45, 0.9, 1.0, 0.45)
-	var core := Color(1.0, 1.0, 1.0, 0.95)
-	var cy := y + th * 0.5
-	# a soft pulsing halo around the frame
-	var pulse := 0.5 + 0.5 * sin(_t * 9.0)
-	ci.draw_rect(r.grow(5.0), Color(0.5, 0.9, 1.0, 0.07 + 0.07 * pulse))
-	# two bolts running through the tube
-	for k in 2:
-		var px := x + rng.randf_range(0.0, tw * 0.15)
-		var py := cy + rng.randf_range(-th * 0.35, th * 0.35)
-		while px < x + tw - 6.0:
-			var nx := minf(px + rng.randf_range(10.0, 26.0), x + tw)
-			var ny := cy + rng.randf_range(-th * 0.42, th * 0.42)
-			PixelFx.line(ci, Vector2(px, py), Vector2(nx, ny), glow, 6.0)
-			PixelFx.line(ci, Vector2(px, py), Vector2(nx, ny), core, 3.0)
-			px = nx
-			py = ny
-	# arcs leaping off the top and bottom edges and out of both ends
-	for i in 7:
-		var from := Vector2.ZERO
-		var dir := Vector2.ZERO
-		match i % 4:
-			0:
-				from = Vector2(r.position.x + rng.randf_range(r.size.x * 0.05, r.size.x * 0.95), r.position.y)
-				dir = Vector2(rng.randf_range(-0.5, 0.5), -1.0)
-			1:
-				from = Vector2(r.position.x + rng.randf_range(r.size.x * 0.05, r.size.x * 0.95), r.end.y)
-				dir = Vector2(rng.randf_range(-0.5, 0.5), 1.0)
-			2:
-				from = Vector2(r.position.x, r.position.y + rng.randf_range(r.size.y * 0.2, r.size.y * 0.8))
-				dir = Vector2(-1.0, rng.randf_range(-0.6, 0.6))
-			_:
-				from = Vector2(r.end.x, r.position.y + rng.randf_range(r.size.y * 0.2, r.size.y * 0.8))
-				dir = Vector2(1.0, rng.randf_range(-0.6, 0.6))
-		dir = dir.normalized()
-		var p := from
-		for seg in 3:
-			var q := p + dir * rng.randf_range(7.0, 14.0) + dir.orthogonal() * rng.randf_range(-7.0, 7.0)
-			PixelFx.line(ci, p, q, glow, 6.0)
-			PixelFx.line(ci, p, q, core, 3.0)
-			p = q
-		PixelFx.square(ci, p, 6.0, Color(1.0, 1.0, 1.0, 0.9))
+		if _crackle == null:
+			_crackle = TubeArt.Crackle.new()
+		var dt := clampf(_t - _crackle_t, 0.0, 0.1)
+		_crackle_t = _t
+		_crackle.update(dt, inn, frame)
+		_crackle.draw(ci, inn, frame)
+	else:
+		_crackle_t = _t
+	_tx(Vector2(inn.position.x, inn.position.y + inn.size.y * 0.5 + 5.0), "%d" % int(base.charge), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, inn.size.x - 10.0, 4)
+	_tx(Vector2(pos.x - 210.0, pos.y + size.y * 0.5 + 5.0), Loc.t("Electrocharge"), 15, Color(0.7, 0.9, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 196.0, 4)
 
 # The aimed Storm Field skill: its own slot to the right of the four skill slots, only while the card is held.
 func _draw_storm_slot(s: Vector2) -> void:
@@ -1310,7 +1271,7 @@ func _draw_info() -> void:
 	var w: float = m[0]
 	var h: float = m[1]
 	var r := Rect2(28.0, 20.0, w, h)
-	ci.draw_style_box(PixelUI.box(Color(0.085, 0.063, 0.045, 0.9), PixelUI.BRONZE, 2), r)
+	ci.draw_style_box(PixelUI.plate(Color(0.085, 0.063, 0.045, 0.9), PixelUI.BRONZE, 3), r)
 	var tx := r.position.x + 26.0
 	var wave := Loc.t("Hub") if GameState.hub_mode else "%s %d" % [Loc.t("Wave"), info_wave]
 	_tx(Vector2(tx, r.position.y + float(m[2])), wave, 40, PixelUI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 5)
