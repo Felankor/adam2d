@@ -322,7 +322,6 @@ func _ready() -> void:
 	hub_panel.sell.connect(_on_hub_sell)
 	hub_panel.move_item.connect(_on_hub_move)
 	hub_panel.reset_requested.connect(_on_hub_reset)
-	hub_panel.buy_tier.connect(_on_buy_tier)
 	hub_panel.closed.connect(_update_pause)
 	layer.add_child(hub_panel)
 
@@ -659,6 +658,7 @@ func _refresh_hub() -> void:
 	hub_panel.cleared = cleared
 	hub_panel.dungeon_best = dungeon_best
 	hub_panel.tier = base.tier
+	hub_panel.level = base.xp_level
 	hub_panel.boss_left = _boss_times()
 	hub_panel.rebuild()
 
@@ -679,6 +679,7 @@ func _click_station() -> void:
 	hub_panel.cleared = cleared
 	hub_panel.dungeon_best = dungeon_best
 	hub_panel.tier = base.tier
+	hub_panel.level = base.xp_level
 	hub_panel.boss_left = _boss_times()
 	hub_panel.open(str(st["id"]))
 	_update_pause()
@@ -708,28 +709,6 @@ func _take_material(id: String, n: int) -> void:
 		stash[id] = int(stash.get(id, 0)) - rest
 		if int(stash[id]) <= 0:
 			stash.erase(id)
-
-func _on_buy_tier() -> void:
-	var t := base.tier
-	if t >= Base.TIER_NAMES.size() - 1:
-		return
-	var cost := Items.tier_cost(t)
-	if coins < int(cost["gold"]):
-		return
-	for id: String in ["shard", "resin", "heart"]:
-		if int(inv.get(id, 0)) + int(stash.get(id, 0)) < int(cost[id]):
-			return
-	coins -= int(cost["gold"])
-	for id: String in ["shard", "resin", "heart"]:
-		if int(cost[id]) > 0:
-			_take_material(id, int(cost[id]))
-	base.set_tier(t + 1)
-	Sfx.play("weapon_up")
-	_add_shake(8.0)
-	_notify(Loc.t("Your settlement grew into a %s!") % Loc.t(Base.TIER_NAMES[t + 1]), "star", Color(1.0, 0.85, 0.3))
-	_commit_profile()
-	_update_label()
-	_refresh_hub()
 
 func _on_hub_move(id: String, to_stash: bool, count: int) -> void:
 	var src: Dictionary = inv if to_stash else stash
@@ -1206,22 +1185,13 @@ func _on_dock_buy(kind: String, i: int) -> void:
 	var cost := dockyard.price_of(kind, i)
 	if coins < cost:
 		return
-	if kind == "tier":
-		if not dockyard.can_buy_tier():
-			return
-		coins -= cost
-		base.set_tier(base.tier + 1)
-		Sfx.play("weapon_up")
-		_add_shake(6.0)
-		_notify(Loc.t("Your settlement grew into a %s!") % Loc.t(Base.TIER_NAMES[base.tier]), "star", Color(1.0, 0.85, 0.3))
-	else:
-		var o: Dictionary = dockyard.offers[i]
-		if bool(o["sold"]):
-			return
-		coins -= cost
-		base.grant_card(str(o["id"]), int(o["pts"]), int(o["rar"]))
-		Sfx.play("powerup", -4.0)
-		_notify("%s  %s" % [Loc.t(Cards.name_of(str(o["id"]))), Cards.value_text(o)], Cards.icon_of(str(o["id"])), Color(0.5, 1.0, 0.6), "buff")
+	var o: Dictionary = dockyard.offers[i]
+	if bool(o["sold"]):
+		return
+	coins -= cost
+	base.grant_card(str(o["id"]), int(o["pts"]), int(o["rar"]))
+	Sfx.play("powerup", -4.0)
+	_notify("%s  %s" % [Loc.t(Cards.name_of(str(o["id"]))), Cards.value_text(o)], Cards.icon_of(str(o["id"])), Color(0.5, 1.0, 0.6), "buff")
 	dockyard.coins = coins
 	dockyard.mark_sold(kind, i)
 	_update_label()
@@ -1253,11 +1223,15 @@ func _on_chapter_covered() -> void:
 func _gain_xp(amount: int) -> void:
 	if amount <= 0:
 		return
+	var old_tier := base.tier
 	var gained := base.add_xp(amount)
 	if gained > 0:
 		base.play_level_up()
 		Sfx.play("weapon_up", -2.0)
 		_notify(Loc.t("Level up!  Level %d") % base.xp_level, "star", Color(0.5, 1.0, 0.6), "levelup")
+		if base.tier != old_tier:                       # every 10 levels the castle takes the look of the next stage
+			_add_shake(8.0)
+			_notify(Loc.t("Your settlement grew into a %s!") % Loc.t(Base.TIER_NAMES[base.tier]), "star", Color(1.0, 0.85, 0.3))
 		if castle_menu.visible:
 			_refresh_castle()
 

@@ -7,7 +7,6 @@ signal fly_out(map_id: String)
 signal sell(id: String, count: int)
 signal move_item(id: String, to_stash: bool, count: int)
 signal reset_requested
-signal buy_tier
 signal closed
 
 var inv: Dictionary = {}
@@ -16,6 +15,7 @@ var coins: int = 0
 var cleared: Array = []
 var page: String = ""
 var tier: int = 0
+var level: int = 1                   # the castle's level: the stage changes every 10 levels
 var boss_left: Dictionary = {}
 var dungeon_best: int = 0
 var _cur_view: CastleView = null
@@ -303,8 +303,6 @@ func _have(id: String) -> int:
 func _castle_stats(t: int, vs: int) -> String:
 	var lines: Array[String] = []
 	var rows := [
-		[Loc.t("Health: %d"), Base.TIER_HP[t], Base.TIER_HP[vs]],
-		[Loc.t("Armor: %d"), 3 * t, 3 * vs],
 		[Loc.t("Gunner turrets: %d"), Base.AUTO_SLOTS[t], Base.AUTO_SLOTS[vs]],
 	]
 	for r: Array in rows:
@@ -312,6 +310,7 @@ func _castle_stats(t: int, vs: int) -> String:
 		if vs != t:
 			line += "  (%+d)" % (int(r[1]) - int(r[2]))
 		lines.append(line)
+	lines.append(Loc.t("Health and armor grow with every level."))
 	return "\n".join(lines)
 
 func _castle_column(t: int, caption: String, is_next: bool, vs: int) -> VBoxContainer:
@@ -352,47 +351,8 @@ func _build_yard() -> void:
 	var hint := _label(Loc.t("Hover a castle to see its stats."), 18, Color(0.75, 0.7, 0.6))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_holder.add_child(hint)
-	if last:
-		var done := _label(Loc.t("Your castle is as large as it gets."), 24, Color(0.6, 1.0, 0.6))
-		done.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_holder.add_child(done)
-		return
-	var cost := Items.tier_cost(tier)
-	var ok := coins >= int(cost["gold"])
-	var costs := HBoxContainer.new()
-	costs.add_theme_constant_override("separation", 26)
-	costs.alignment = BoxContainer.ALIGNMENT_CENTER
-	_holder.add_child(costs)
-	costs.add_child(_cost_row("coin", Loc.t("Gold"), coins, int(cost["gold"])))
-	for id: String in ["shard", "resin", "heart"]:
-		var need := int(cost[id])
-		if need <= 0:
-			continue
-		costs.add_child(_cost_row(id, Items.name_of(id), _have(id), need))
-		ok = ok and _have(id) >= need
-	var b := _button("Grow the castle", func() -> void: buy_tier.emit(), 420.0, 28)
-	b.disabled = not ok
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	Tip.attach(b, "Grow the castle", "Pays the gold and materials above and grows your castle one stage. Your stat points, weapon and level are kept. Materials come from the bag and the stash.", "walls")
-	_holder.add_child(b)
-
-func _cost_row(id: String, item: String, have: int, need: int) -> Control:
-	var good := have >= need
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	var ic := IconRect.new()
-	ic.custom_minimum_size = Vector2(40, 40)
-	ic.with_bg = false
-	ic.set_kind(id)
-	row.add_child(ic)
-	var l := _label("%d / %d" % [have, need], 22, Color(0.6, 1.0, 0.6) if good else Color(1.0, 0.5, 0.4))
-	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(l)
-	if id == "coin":
-		Tip.attach(ic, "Gold", "Dropped by every kill. Spend it on weapon upgrades and the Shipyard.", "coin")
-		Tip.attach(l, "Gold", "Dropped by every kill. Spend it on weapon upgrades and the Shipyard.", "coin")
-	else:
-		var body := Items.desc_of(id) + "\n\n" + Items.drop_of(id)
-		Tip.attach(ic, item, body, id)
-		Tip.attach(l, item, body, id)
-	return row
+	# nothing is bought any more: the castle takes its next look by itself, every 10 levels
+	var msg := Loc.t("Your castle is as large as it gets.") if last else Loc.t("Next look at level %d  (you are level %d)") % [(tier + 1) * Base.LEVELS_PER_TIER, level]
+	var note := _label(msg, 24, Color(0.6, 1.0, 0.6) if last else Color(1.0, 0.85, 0.3))
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_holder.add_child(note)

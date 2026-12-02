@@ -12,7 +12,12 @@ signal burning(dps: float)
 signal status(text: String, kind: String)
 
 const TIER_NAMES := ["Hoverin Village", "High Town", "Flyin City", "Fortress of the Wind", "Capital", "Battlestation", "Juggernaut", "Dreadnaught", "Galactus", "Eye of End"]
-const TIER_HP := [32, 60, 95, 130, 175, 235, 310, 400, 520, 650]     # the first tiers got a boost now that nothing shields you for free
+# The castle grows with its level, nothing is bought: every level adds +3.4% max health and +0.3 armor, and every
+# 10 levels it takes the look of the next stage (TIER_NAMES). 32 health at level 1, about 640 at level 90.
+const BASE_HP := 32.0
+const HP_PER_LEVEL := 0.034
+const ARMOR_PER_LEVEL := 0.3
+const LEVELS_PER_TIER := 10
 const TIER_COLORS := [
 	Color(0.55, 0.40, 0.25),
 	Color(0.65, 0.50, 0.30),
@@ -229,6 +234,21 @@ func hit_radius() -> float:
 		return 94.0 * float(ISLAND_F[tier]) * body_radius() / 48.0 * 0.92
 	return body_radius()
 
+# The castle stage (look, size, turret slots) for a level: stage 1 up to level 9, the next one every 10 levels.
+static func tier_of_level(lv: int) -> int:
+	return clampi(floori(float(lv) / float(LEVELS_PER_TIER)), 0, TIER_NAMES.size() - 1)
+
+# Base max health for the current level, before cards, relics and the class.
+func level_hp() -> float:
+	return BASE_HP * pow(1.0 + HP_PER_LEVEL, float(maxi(xp_level - 1, 0)))
+
+# The look follows the level.
+func sync_tier() -> void:
+	var t := tier_of_level(xp_level)
+	if t != tier:
+		tier = t
+		queue_redraw()
+
 # XP needed to go from this level to the next one.
 static func xp_needed(lv: int) -> int:
 	return 60 + 30 * lv + 4 * lv * lv
@@ -242,6 +262,11 @@ func add_xp(amount: int) -> int:
 		xp_level += 1
 		picks += 1
 		gained += 1
+	if gained > 0:
+		var old_max := max_hp
+		sync_tier()
+		max_hp = hp_total()
+		hp = minf(hp + maxf(max_hp - old_max, 0.0), max_hp)       # the extra health a level gives arrives filled
 	return gained
 
 # Attack speed with the relics.
@@ -250,7 +275,7 @@ func atk_total() -> float:
 
 # Max health including the Max health stat points (+1% per point).
 func hp_total() -> float:
-	return float(TIER_HP[tier] + hp_bonus) * pow(1.01, float(int(stat_pts.get("health", 0)))) * CastleClass.hp(cls) * Relics.mult(relics, "hp")
+	return (level_hp() + float(hp_bonus)) * pow(1.01, float(int(stat_pts.get("health", 0)))) * CastleClass.hp(cls) * Relics.mult(relics, "hp")
 
 # Spends one stat point (each point = +1% over the default value).
 func spend_point(id: String) -> bool:
@@ -457,12 +482,6 @@ func auto_rate_maxed() -> bool:
 func auto_rate_factor() -> float:
 	return minf(pow(1.01, float(int(stat_pts.get("autorate", 0)))), AUTO_RATE_CAP)      # capped so auto fire cannot snowball
 
-func set_tier(new_tier: int) -> void:
-	tier = new_tier
-	max_hp = hp_total()
-	hp = max_hp
-	queue_redraw()
-
 # Golden rings, sparkles and a glow around the castle when the player gains a level.
 func play_level_up() -> void:
 	_lvlfx = LEVELUP_FX
@@ -486,9 +505,9 @@ func _barrier_zap(delta: float) -> void:
 func heal(amount: float) -> void:
 	hp = minf(hp + amount, max_hp)
 
-# Castle armor: 3 per castle stage plus 0.5 per Armor stat point.
+# Castle armor: 0.3 per level plus 0.5 per Armor stat point.
 func armor_points() -> float:
-	var a := 3.0 * float(tier) + 0.5 * float(int(stat_pts.get("armor", 0))) + CastleClass.armor(cls) + Relics.armor_bonus(relics)
+	var a := ARMOR_PER_LEVEL * float(maxi(xp_level - 1, 0)) + 0.5 * float(int(stat_pts.get("armor", 0))) + CastleClass.armor(cls) + Relics.armor_bonus(relics)
 	if stacks("laststand") > 0 and hp < max_hp * Cards.LAST_STAND_HP:
 		a += Cards.LAST_STAND_ARMOR * float(stacks("laststand"))
 	if stacks("overflow") > 0 and shield >= shield_cap() * Cards.OVERFLOW_FILL and shield_cap() > 0.0:
@@ -1219,7 +1238,6 @@ static func _num(v: Variant, def: float, lo: float, hi: float) -> float:
 	return clampf(x, lo, hi)
 
 func from_dict(d: Dictionary) -> void:
-	tier = clampi(int(d.get("tier", 0)), 0, TIER_NAMES.size() - 1)
 	hp_bonus = int(d.get("hp_bonus", 0))
 	free_points = maxi(int(d.get("free_points", 0)), 0)
 	picks = maxi(int(d.get("picks", 0)), 0)
@@ -1230,6 +1248,7 @@ func from_dict(d: Dictionary) -> void:
 	if not CastleClass.valid(cls):
 		cls = "standard"
 	xp_level = maxi(int(d.get("xp_level", 1)), 1)
+	tier = tier_of_level(xp_level)                            # saves keep no stage of their own: it is a function of the level
 	xp = maxi(int(d.get("xp", 0)), 0)
 	stat_pts = {}
 	var saved_pts := d.get("stat_pts", {}) as Dictionary

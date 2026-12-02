@@ -34,16 +34,6 @@ static func name_of(id: String) -> String:
 static func price_of(id: String) -> int:
 	return int((DATA.get(id, {}) as Dictionary).get("price", 1))
 
-# Phase 3: what the Shipyard asks to grow the castle from stage t to stage t+1.
-# Returns {"gold": n, "shard": n, "resin": n, "heart": n} (zero entries are left out of the lists the window shows).
-static func tier_cost(t: int) -> Dictionary:
-	return {
-		"gold": 200 * (t + 1) * (t + 1),
-		"shard": 8 * (t + 1),
-		"resin": 0 if t < 2 else 3 * (t - 1),
-		"heart": 0 if t < 3 else t - 2,
-	}
-
 # What a dead mob leaves behind on a map: Array of [id, count].
 static func roll_drops(kind: String, is_small: bool, first_clear: bool = false) -> Array:
 	var out: Array = []

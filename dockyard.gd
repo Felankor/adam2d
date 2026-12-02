@@ -1,20 +1,18 @@
 class_name Dockyard
 extends Control
 
-# The Dockyard: a shop between two chapters. Gold buys the next castle frame (hull HP and armor) and three cards
-# picked for the build the castle already follows. Prices follow what the player earned in the chapter, so the shop
-# stays fair at any point of the game.
+# The Dockyard: a shop between two chapters. Gold buys three cards picked for the build the castle already follows
+# (the castle itself grows with its level, nothing to buy). Prices follow what the player earned in the chapter, so
+# the shop stays fair at any point of the game.
 signal buy_requested(kind: String, i: int)
 signal sell_requested(id: String, rar: int)
 signal closed
 
 const PRICE_MULT := [0.12, 0.25, 0.45, 0.8, 1.5]        # per rarity, times the chapter income
-const TIER_MULT := 1.0
 const MIN_UNIT := 250                                   # per chapter number: a poor chapter does not make the shop free
 
 var coins: int = 0
 var offers: Array = []                                  # [{id, pts, rar, sold}]
-var tier_sold: bool = false
 var _base: Base
 var _unit: int = 250
 var _chapter: String = ""
@@ -54,7 +52,6 @@ func _input(event: InputEvent) -> void:
 			KEY_1: _ask("card", 0)
 			KEY_2: _ask("card", 1)
 			KEY_3: _ask("card", 2)
-			KEY_T: _ask("tier", 0)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE: _leave()
 
 # income: gold earned in the chapter that just ended; chapter_no: 1-based.
@@ -63,7 +60,6 @@ func open(b: Base, gold: int, income: int, chapter_no: int, chapter_name: String
 	coins = gold
 	_unit = maxi(income, MIN_UNIT * chapter_no)
 	_chapter = chapter_name
-	tier_sold = false
 	offers = []
 	for o in Cards.offer(b, 5):
 		if Cards.is_evo(str((o as Dictionary)["id"])) or offers.size() >= 3:
@@ -74,23 +70,15 @@ func open(b: Base, gold: int, income: int, chapter_no: int, chapter_name: String
 	_rebuild()
 	visible = true
 
-func tier_price() -> int:
-	return _round(float(_unit) * TIER_MULT)
-
 func card_price(i: int) -> int:
 	var rar := clampi(int((offers[i] as Dictionary)["rar"]), 0, PRICE_MULT.size() - 1)
 	return _round(float(_unit) * float(PRICE_MULT[rar]))
 
-func price_of(kind: String, i: int) -> int:
-	return tier_price() if kind == "tier" else card_price(i)
+func price_of(_kind: String, i: int) -> int:
+	return card_price(i)
 
-func can_buy_tier() -> bool:
-	return _base != null and not tier_sold and _base.tier < Base.TIER_NAMES.size() - 1
-
-func mark_sold(kind: String, i: int) -> void:
-	if kind == "tier":
-		tier_sold = true
-	elif i >= 0 and i < offers.size():
+func mark_sold(_kind: String, i: int) -> void:
+	if i >= 0 and i < offers.size():
 		(offers[i] as Dictionary)["sold"] = true
 	_rebuild()
 
@@ -109,12 +97,8 @@ func _round(v: float) -> int:
 func _ask(kind: String, i: int) -> void:
 	if not visible:
 		return
-	if kind == "tier":
-		if not can_buy_tier() or coins < tier_price():
-			return
-	else:
-		if i >= offers.size() or bool((offers[i] as Dictionary)["sold"]) or coins < card_price(i):
-			return
+	if i >= offers.size() or bool((offers[i] as Dictionary)["sold"]) or coins < card_price(i):
+		return
 	Sfx.play("click")
 	buy_requested.emit(kind, i)
 
@@ -142,45 +126,6 @@ func _rebuild() -> void:
 		c.queue_free()
 	_body.add_child(PixelTitle.make("Dockyard", 40, PixelUI.GOLD))
 	_body.add_child(_label("%s   -   %s: %d" % [_chapter, Loc.t("Gold"), coins], 28, PixelUI.CREAM))
-	# ---- the castle frame ----
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", PixelUI.plate(Color(0.05, 0.04, 0.035, 0.95), PixelUI.BRONZE, 2))
-	_body.add_child(frame)
-	var fm := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		fm.add_theme_constant_override("margin_" + side, 16)
-	frame.add_child(fm)
-	var fr := HBoxContainer.new()
-	fr.add_theme_constant_override("separation", 20)
-	fm.add_child(fr)
-	var ic := IconRect.new()
-	ic.custom_minimum_size = Vector2(72, 72)
-	ic.set_kind("walls")
-	fr.add_child(ic)
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fr.add_child(info)
-	var t := _base.tier
-	if t >= Base.TIER_NAMES.size() - 1:
-		info.add_child(_label(Loc.t("Castle frame") + ":  " + Loc.t(Base.TIER_NAMES[t]), 28, PixelUI.GOLD, false))
-		info.add_child(_label(Loc.t("The castle cannot grow any further."), 22, PixelUI.DIM, false))
-	else:
-		info.add_child(_label("%s:  %s  >  %s" % [Loc.t("Castle frame"), Loc.t(Base.TIER_NAMES[t]), Loc.t(Base.TIER_NAMES[t + 1])], 28, PixelUI.GOLD, false))
-		info.add_child(_label("%s %d > %d      %s +3" % [Loc.t("Hull"), Base.TIER_HP[t], Base.TIER_HP[t + 1], Loc.t("Armor")], 24, PixelUI.GOOD, false))
-		var btn := Button.new()
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.custom_minimum_size = Vector2(400, 64)
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.add_theme_font_size_override("font_size", PixelUI.mfs(28))
-		if tier_sold:
-			btn.text = Loc.t("Upgraded")
-			btn.disabled = true
-		else:
-			btn.text = "[T] %s\n%d %s" % [Loc.t("Upgrade"), tier_price(), Loc.t("gold")]
-			btn.custom_minimum_size = Vector2(400, 84)
-			btn.disabled = coins < tier_price()
-			btn.pressed.connect(_ask.bind("tier", 0))
-		fr.add_child(btn)
 	# ---- three cards for your build ----
 	_body.add_child(_label(Loc.t("Modules for your build"), 28, PixelUI.GOLD))
 	var row := HBoxContainer.new()

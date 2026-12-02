@@ -801,11 +801,11 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 			"energy":
 				bv = "100 -> %d" % int(b.max_energy)
 			"health":
-				bv = "%d -> %d" % [int(Base.TIER_HP[b.tier] + b.hp_bonus), ceili(b.hp_total())]
+				bv = "%d -> %d" % [int(b.level_hp() + b.hp_bonus), ceili(b.hp_total())]
 			"speed":
 				bv = "%d -> %d" % [int(b.move_speed), int(b.move_speed * b.move_mult * CastleClass.speed(b.cls))]
 			"armor":
-				bv = "%.1f -> %.1f" % [3.0 * float(b.tier), b.armor_points()]
+				bv = "%.1f -> %.1f" % [Base.ARMOR_PER_LEVEL * float(maxi(b.xp_level - 1, 0)), b.armor_points()]
 			"autorate":
 				bv = "100%% -> %d%%" % roundi(b.auto_rate_factor() * 100.0)
 			"eshield":
