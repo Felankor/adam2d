@@ -1167,8 +1167,58 @@ func _draw_charge_bar(_s: Vector2) -> void:
 	ci.draw_rect(Rect2(x + floorf(tw * 0.4 / u) * u, y, u, th), Color(1, 1, 1, 0.5))
 	# glass streak across the top, even over the empty part
 	ci.draw_rect(Rect2(x + 2.0 * u, y + 2.0, tw - 4.0 * u, 2.0), Color(1, 1, 1, 0.14))
+	if f >= 1.0:
+		_charge_sparks(r, x, y, tw, th)
 	_tx(Vector2(x, y + th * 0.5 + 5.0), "%d" % int(base.charge), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, tw - 10.0, 4)
 	_tx(Vector2(r.position.x - 210.0, r.position.y + h * 0.5 + 5.0), Loc.t("Electrocharge"), 15, Color(0.7, 0.9, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 196.0, 4)
+
+# A full Electrocharge bar crackles: bolts crawl along the tube and arcs jump off the whole frame. The pattern
+# changes about 14 times a second, so it flickers like real lightning.
+func _charge_sparks(r: Rect2, x: float, y: float, tw: float, th: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(floorf(_t * 14.0)) * 7919 + 13
+	var glow := Color(0.45, 0.9, 1.0, 0.45)
+	var core := Color(1.0, 1.0, 1.0, 0.95)
+	var cy := y + th * 0.5
+	# a soft pulsing halo around the frame
+	var pulse := 0.5 + 0.5 * sin(_t * 9.0)
+	ci.draw_rect(r.grow(5.0), Color(0.5, 0.9, 1.0, 0.07 + 0.07 * pulse))
+	# two bolts running through the tube
+	for k in 2:
+		var px := x + rng.randf_range(0.0, tw * 0.15)
+		var py := cy + rng.randf_range(-th * 0.35, th * 0.35)
+		while px < x + tw - 6.0:
+			var nx := minf(px + rng.randf_range(10.0, 26.0), x + tw)
+			var ny := cy + rng.randf_range(-th * 0.42, th * 0.42)
+			PixelFx.line(ci, Vector2(px, py), Vector2(nx, ny), glow, 6.0)
+			PixelFx.line(ci, Vector2(px, py), Vector2(nx, ny), core, 3.0)
+			px = nx
+			py = ny
+	# arcs leaping off the top and bottom edges and out of both ends
+	for i in 7:
+		var from := Vector2.ZERO
+		var dir := Vector2.ZERO
+		match i % 4:
+			0:
+				from = Vector2(r.position.x + rng.randf_range(r.size.x * 0.05, r.size.x * 0.95), r.position.y)
+				dir = Vector2(rng.randf_range(-0.5, 0.5), -1.0)
+			1:
+				from = Vector2(r.position.x + rng.randf_range(r.size.x * 0.05, r.size.x * 0.95), r.end.y)
+				dir = Vector2(rng.randf_range(-0.5, 0.5), 1.0)
+			2:
+				from = Vector2(r.position.x, r.position.y + rng.randf_range(r.size.y * 0.2, r.size.y * 0.8))
+				dir = Vector2(-1.0, rng.randf_range(-0.6, 0.6))
+			_:
+				from = Vector2(r.end.x, r.position.y + rng.randf_range(r.size.y * 0.2, r.size.y * 0.8))
+				dir = Vector2(1.0, rng.randf_range(-0.6, 0.6))
+		dir = dir.normalized()
+		var p := from
+		for seg in 3:
+			var q := p + dir * rng.randf_range(7.0, 14.0) + dir.orthogonal() * rng.randf_range(-7.0, 7.0)
+			PixelFx.line(ci, p, q, glow, 6.0)
+			PixelFx.line(ci, p, q, core, 3.0)
+			p = q
+		PixelFx.square(ci, p, 6.0, Color(1.0, 1.0, 1.0, 0.9))
 
 # The aimed Storm Field skill: its own slot to the right of the four skill slots, only while the card is held.
 func _draw_storm_slot(s: Vector2) -> void:

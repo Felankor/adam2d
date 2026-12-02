@@ -2472,6 +2472,9 @@ var _dbg: Dictionary = {}
 func _debug_key(k: int) -> bool:
 	var name := ""
 	match k:
+		KEY_F2:
+			base.charge = Base.CHARGE_MAX               # fills the Electrocharge bar (debug builds only)
+			return true
 		KEY_F3:
 			if not game_over:
 				_spawn_boss()
