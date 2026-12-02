@@ -64,6 +64,11 @@ static func fit(c: Control) -> void:
 	_fitted.append(c)
 	c.resized.connect(_fit_one.bind(c))
 	c.visibility_changed.connect(_fit_one.bind(c))
+	# A Container resets the scale of its children every time it lays them out (fit_child_in_rect), which silently
+	# undid this window scale and let tall windows run off the screen. So scale again after every layout pass.
+	var parent := c.get_parent() as Container
+	if parent != null:
+		parent.sort_children.connect(_fit_one.bind(c))
 	_fit_one(c)
 
 static func _fit_one(c: Control) -> void:
