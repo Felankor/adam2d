@@ -1121,22 +1121,54 @@ func _draw_skills(s: Vector2) -> void:
 	if base.has_charge_cards():
 		_draw_charge_bar(s)
 
-# Electrocharge (Shield Castle): a bar right above the health / shield bars, centred on them so it moves with them
-# when the HUD is edited. A tick marks the 40 a Storm Field costs.
+# Electrocharge (Shield Castle): a glass tube in a bronze beam, the same look as the health and XP bars, right above
+# the health / shield bars and centred on them (so it moves with them when the HUD is edited). A white notch marks
+# the 40 a Storm Field costs.
 func _draw_charge_bar(_s: Vector2) -> void:
 	var b := part_rect("bars")
-	var w := b.size.x * 0.62
-	var r := Rect2(b.position.x + (b.size.x - w) * 0.5, b.position.y - 26.0, w, 12.0)
+	var u := 3.0
+	var w := floorf(b.size.x * 0.62 / u) * u
+	var h := 11.0 * u
+	var r := Rect2(roundf(b.position.x + (b.size.x - w) * 0.5), roundf(b.position.y - h - 4.0), w, h)
 	var f := clampf(base.charge / Base.CHARGE_MAX, 0.0, 1.0)
-	_tx(Vector2(r.position.x - 210.0, r.position.y + 12.0), Loc.t("Electrocharge"), 15, Color(0.7, 0.9, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 196.0, 4)
-	ci.draw_rect(r.grow(2.0), Color(0, 0, 0, 0.75))
-	var col := Color(0.35, 0.8, 1.0).lerp(Color(1.0, 0.95, 0.4), f * f)
+	var bronze := [Color(0.08, 0.04, 0.03), Color(0.33, 0.2, 0.1), Color(0.5, 0.31, 0.14), Color(0.68, 0.46, 0.2), Color(0.92, 0.78, 0.47)]
+	# bronze beam around the tube, with a rivet at each end
+	ci.draw_rect(r, bronze[0])
+	ci.draw_rect(Rect2(r.position.x + u, r.position.y + u, w - 2.0 * u, h - 2.0 * u), bronze[2])
+	ci.draw_rect(Rect2(r.position.x + u, r.position.y + u, w - 2.0 * u, u), bronze[4])
+	ci.draw_rect(Rect2(r.position.x + u, r.position.y + 2.0 * u, w - 2.0 * u, u), bronze[3])
+	ci.draw_rect(Rect2(r.position.x + u, r.end.y - 3.0 * u, w - 2.0 * u, u), bronze[1])
+	for rx in [r.position.x + u + 3.0, r.end.x - u - 6.0]:
+		ci.draw_rect(Rect2(rx, r.position.y + h * 0.5 - 3.0, 3.0, 6.0), bronze[1])
+		ci.draw_rect(Rect2(rx, r.position.y + h * 0.5 - 3.0, 3.0, 3.0), bronze[4])
+	# dark trough and the banded fill: cyan, turning gold as it fills, flashing white when full
+	var x := r.position.x + 4.0 * u
+	var y := r.position.y + 3.0 * u
+	var tw := w - 8.0 * u
+	var th := h - 6.0 * u
+	ci.draw_rect(Rect2(x - 3.0, y - 3.0, tw + 6.0, th + 6.0), Color(0.03, 0.02, 0.06))
+	ci.draw_rect(Rect2(x, y, tw, th), Color(0.07, 0.05, 0.1))
+	var col := Color(0.3, 0.75, 1.0).lerp(Color(1.0, 0.9, 0.35), f * f)
 	if f >= 1.0:
-		col = col.lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 12.0))
-	ci.draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), col)
-	var tx := r.position.x + r.size.x * 0.4
-	ci.draw_rect(Rect2(tx - 1.0, r.position.y - 2.0, 2.0, r.size.y + 4.0), Color(1, 1, 1, 0.6))
-	_text(r.position + Vector2(r.size.x + 10.0, 11.0), "%d" % int(base.charge), 15, Color(0.7, 0.9, 1.0))
+		col = col.lerp(Color.WHITE, 0.35 + 0.35 * sin(_t * 12.0))
+	var fw := floorf(tw * f / u) * u
+	if fw > 0.0:
+		var rows: Array = [col.darkened(0.7), col.lightened(0.7), col.lightened(0.35), col, col.darkened(0.22), col.darkened(0.5)]
+		var rh := th / float(rows.size())
+		for i in rows.size():
+			ci.draw_rect(Rect2(x, y + floorf(float(i) * rh / u) * u, fw, ceilf(rh / u) * u), rows[i])
+		var glint := fposmod(_t * 120.0, tw + 160.0) - 80.0
+		var g0 := clampf(glint, 0.0, fw)
+		var g1 := clampf(glint + 5.0 * u, 0.0, fw)
+		if g1 > g0:
+			ci.draw_rect(Rect2(x + g0, y + u, g1 - g0, u), Color(1, 1, 1, 0.5))
+		ci.draw_rect(Rect2(x + fw - u, y + u, u, th - 2.0 * u), Color(1, 1, 1, 0.7))
+	# the notch at 40: enough for a Storm Field
+	ci.draw_rect(Rect2(x + floorf(tw * 0.4 / u) * u, y, u, th), Color(1, 1, 1, 0.5))
+	# glass streak across the top, even over the empty part
+	ci.draw_rect(Rect2(x + 2.0 * u, y + 2.0, tw - 4.0 * u, 2.0), Color(1, 1, 1, 0.14))
+	_tx(Vector2(x, y + th * 0.5 + 5.0), "%d" % int(base.charge), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, tw - 10.0, 4)
+	_tx(Vector2(r.position.x - 210.0, r.position.y + h * 0.5 + 5.0), Loc.t("Electrocharge"), 15, Color(0.7, 0.9, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 196.0, 4)
 
 # The aimed Storm Field skill: its own slot to the right of the four skill slots, only while the card is held.
 func _draw_storm_slot(s: Vector2) -> void:
