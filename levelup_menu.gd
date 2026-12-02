@@ -231,6 +231,10 @@ func _show(b: Base) -> void:
 	_picking = false
 	_base = b
 	_offers = Cards.offer(b)
+	var offered: PackedStringArray = PackedStringArray()
+	for o: Dictionary in _offers:
+		offered.append("%s(r%d)" % [str(o["id"]), int(o["rar"])])
+	PlayLog.event("OFFER", "xp_lv=%d  %s   pool=%d" % [b.xp_level, " | ".join(offered), Cards.pool(b).size()])
 	_sub.text = "%s %d   -   %s: %d" % [Loc.t("Level"), b.xp_level, Loc.t("Picks left"), b.picks]
 	var counts := b.tag_counts()
 	var bt := ""
