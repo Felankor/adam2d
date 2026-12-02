@@ -15,6 +15,7 @@ const PAL := {
 	"garden": [Color(0.12, 0.1, 0.18), Color(0.2, 0.17, 0.28), Color(0.5, 0.95, 0.4)],
 	"darkland": [Color(0.12, 0.17, 0.1), Color(0.2, 0.28, 0.14), Color(0.65, 0.5, 0.25)],
 	"realm": [Color(0.55, 0.58, 0.72), Color(0.75, 0.78, 0.9), Color(1.0, 0.95, 0.7)],
+	"space": [Color(0.03, 0.03, 0.09), Color(0.1, 0.1, 0.24), Color(0.7, 0.85, 1.0)],
 	"dungeon": [Color(0.1, 0.07, 0.18), Color(0.2, 0.12, 0.34), Color(0.7, 0.45, 1.0)],
 }
 
@@ -69,6 +70,13 @@ func _draw() -> void:
 					PixelFx.disc(self, pos, r * 0.8, b)
 			"dungeon":
 				pass
+			"space":
+				if int(bl[2]) == 0:
+					PixelFx.disc(self, pos, maxf(1.5, r * 0.07), Color(c.r, c.g, c.b, 0.55 + 0.4 * sin(_t * 2.5 + pos.x * 0.1)))   # a twinkling star
+				elif int(bl[2]) == 1:
+					PixelFx.disc(self, pos, r * 0.55, Color(b.r, b.g, b.b, 0.5))                                                     # a dim nebula puff
+				else:
+					PixelFx.disc(self, pos, maxf(1.0, r * 0.05), Color(1, 1, 1, 0.8))
 			_:
 				PixelFx.disc(self, pos, r, c if int(bl[2]) == 2 and map_id == "greenland" else b)
 	if map_id == "dungeon":

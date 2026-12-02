@@ -662,6 +662,43 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 		_tile(ttiles, "%d" % tg, "Bolt targets", "How many mobs one strike hits at the same time. Each Tesla Coil adds one.")
 		_tile(ttiles, "%d" % int(Cards.TOWER_RANGE), "Tower range", "The tower only strikes mobs inside this distance.")
 		_tile(ttiles, "%d" % int(Cards.CONDUIT_PEN * float(cn)), "Armor penetration", "Cancels this many points of enemy armor. Every Conduit adds more.")
+	elif b.ctype == "drone":
+		_heading("Damage source")
+		var drow := HBoxContainer.new()
+		drow.add_theme_constant_override("separation", 14)
+		_info.add_child(drow)
+		var dic := IconRect.new()
+		dic.custom_minimum_size = Vector2(60, 60)
+		dic.set_kind("gunner")
+		dic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		drow.add_child(dic)
+		var ddesc := "No main gun. A flock of drones circles the castle and each one shoots the nearest mob. Drone Bay adds drones, Rotor Tuning fires faster, Lances pierce, Missile Pods and Arc Link add blasts and chains."
+		Tip.attach(dic, "Drone flock", ddesc, "gunner")
+		var dn := Label.new()
+		dn.text = Loc.t("Drone flock")
+		dn.add_theme_font_size_override("font_size", PixelUI.mfs(26))
+		dn.add_theme_color_override("font_color", PixelUI.CREAM)
+		dn.add_theme_constant_override("outline_size", PixelUI.ol(4))
+		dn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		drow.add_child(dn)
+		Tip.attach(dn, "Drone flock", ddesc, "gunner")
+		var dnum := maxi(b.drone_count(), 1)
+		var ddmg := Cards.DRONE_DMG * b.dmg_factor()
+		var dam := Ammo.of(b)
+		if not dam.is_empty():
+			ddmg *= Ammo.dmg_mult(dam)
+		var drate := b.atk_total() * (1.0 + Cards.ROTOR_PCT * float(b.stacks("rotors"))) / Cards.DRONE_INTERVAL
+		var dtiles := GridContainer.new()
+		dtiles.columns = 2
+		dtiles.add_theme_constant_override("h_separation", 10)
+		dtiles.add_theme_constant_override("v_separation", 10)
+		_info.add_child(dtiles)
+		_tile(dtiles, "%d" % roundi(ddmg * drate * float(dnum)), "Damage per second", "Damage per shot times shots per second times drones, with all your cards and bonuses right now.")
+		_tile(dtiles, "%.1f" % ddmg, "Damage per shot", "How much damage one drone shot does, after your damage stat points and ammo.")
+		_tile(dtiles, "%.1f" % drate, "Shots per second", "How many shots each drone fires every second. Attack speed and Rotor Tuning make it faster.")
+		_tile(dtiles, "%d" % dnum, "Drones", "How many drones fly with you. Each Drone Bay adds one.")
+		_tile(dtiles, "%d" % int(Cards.DRONE_RANGE), "Drone range", "Drones only shoot mobs inside this distance of the castle.")
+		_tile(dtiles, "%d" % int(b._pen_of(0)), "Armor penetration", "Cancels this many points of enemy armor, so armored mobs take more damage.")
 	else:
 		_heading("Weapon")
 		var wrow := HBoxContainer.new()

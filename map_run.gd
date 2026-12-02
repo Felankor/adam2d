@@ -28,12 +28,12 @@ static func greenland(origin: Vector2) -> MapRun:
 	return _build("greenland", "Greenland Expedition", 0, origin, GREENLAND_ZONES, Vector2(2500, -1600), 8)
 
 # Every expedition, in the order they unlock (each opens when the one before it is cleared).
-const IDS := ["greenland", "mudland", "mountains", "ocean", "garden", "darkland", "hell", "realm"]
-const NAMES := {"greenland": "Greenland Expedition", "mudland": "Mudland Expedition", "mountains": "High Mountains Expedition", "ocean": "Deep Ocean Expedition", "garden": "Cursed Garden Expedition", "darkland": "Dark Continent Expedition", "hell": "Hell Expedition", "realm": "Forgotten Realm Expedition"}
-const DANGER := {"greenland": "Danger: Low", "mudland": "Danger: Medium", "mountains": "Danger: High", "ocean": "Danger: Very High", "garden": "Danger: Very High", "darkland": "Danger: Severe", "hell": "Danger: Extreme", "realm": "Danger: Deadly"}
-const REGION := {"greenland": 0, "mudland": 1, "mountains": 2, "ocean": 3, "garden": 4, "darkland": 5, "hell": 6, "realm": 7}
-const BOSS_AT := {"greenland": Vector2(2500, -1600), "mudland": Vector2(-2500, -1700), "mountains": Vector2(2500, 1600), "ocean": Vector2(-2500, -1600), "garden": Vector2(-2500, 1600), "darkland": Vector2(2500, -1600), "hell": Vector2(-2500, 1600), "realm": Vector2(2500, 1600)}
-const BOSS_LVL := {"greenland": 8, "mudland": 16, "mountains": 24, "ocean": 28, "garden": 32, "darkland": 40, "hell": 48, "realm": 56}
+const IDS := ["greenland", "mudland", "mountains", "ocean", "garden", "darkland", "hell", "realm", "space"]
+const NAMES := {"greenland": "Greenland Expedition", "mudland": "Mudland Expedition", "mountains": "High Mountains Expedition", "ocean": "Deep Ocean Expedition", "garden": "Cursed Garden Expedition", "darkland": "Dark Continent Expedition", "hell": "Hell Expedition", "realm": "Forgotten Realm Expedition", "space": "Outer Space Expedition"}
+const DANGER := {"greenland": "Danger: Low", "mudland": "Danger: Medium", "mountains": "Danger: High", "ocean": "Danger: Very High", "garden": "Danger: Very High", "darkland": "Danger: Severe", "hell": "Danger: Extreme", "realm": "Danger: Deadly", "space": "Danger: Apocalyptic"}
+const REGION := {"greenland": 0, "mudland": 1, "mountains": 2, "ocean": 3, "garden": 4, "darkland": 5, "hell": 6, "realm": 7, "space": 8}
+const BOSS_AT := {"greenland": Vector2(2500, -1600), "mudland": Vector2(-2500, -1700), "mountains": Vector2(2500, 1600), "ocean": Vector2(-2500, -1600), "garden": Vector2(-2500, 1600), "darkland": Vector2(2500, -1600), "hell": Vector2(-2500, 1600), "realm": Vector2(2500, 1600), "space": Vector2(-2500, -1600)}
+const BOSS_LVL := {"greenland": 8, "mudland": 16, "mountains": 24, "ocean": 28, "garden": 32, "darkland": 40, "hell": 48, "realm": 56, "space": 64}
 
 static func zones_of(id: String) -> Array:
 	match id:
@@ -51,6 +51,8 @@ static func zones_of(id: String) -> Array:
 			return HELL_ZONES
 		"realm":
 			return REALM_ZONES
+		"space":
+			return SPACE_ZONES
 	return GREENLAND_ZONES
 
 # The mob kinds that live in an expedition, in the order they first show up.
@@ -89,6 +91,8 @@ static func make(id: String, origin: Vector2) -> MapRun:
 			zones = HELL_ZONES
 		"realm":
 			zones = REALM_ZONES
+		"space":
+			zones = SPACE_ZONES
 	return _build(id, str(NAMES[id]), region_of(id), origin, zones, BOSS_AT[id] as Vector2, int(BOSS_LVL[id]))
 
 const GREENLAND_ZONES := [
@@ -186,6 +190,20 @@ const DARK_ZONES := [
 		{"at": Vector2(-2350, -950), "lvl": 34, "pack": [["trollwarrior", 4], ["stalker", 5]], "mult": 1.0},
 		{"at": Vector2(1250, -1750), "lvl": 36, "pack": [["trollcaptain", 2], ["troll", 6]], "mult": 1.6},
 		{"at": Vector2(-1850, 1750), "lvl": 37, "pack": [["antqueen", 1], ["antwarden", 5], ["antspitter", 4]], "mult": 1.0},
+]
+
+# Outer Space: the ground kinds turn into starships (Enemy.space_mode), plus the shielded Space Aegis and the dodging hunters.
+const SPACE_ZONES := [
+		{"at": Vector2(-900, -300), "lvl": 52, "pack": [["soldier", 12], ["hunter", 5]], "mult": 1.0},
+		{"at": Vector2(950, 300), "lvl": 52, "pack": [["mech", 6], ["soldier", 8]], "mult": 1.0},
+		{"at": Vector2(0, -1050), "lvl": 53, "pack": [["hunter", 10]], "mult": 1.0},
+		{"at": Vector2(-1600, 850), "lvl": 53, "pack": [["tank", 5], ["mech", 4]], "mult": 1.0},
+		{"at": Vector2(1750, -750), "lvl": 54, "pack": [["aegis", 3], ["soldier", 10]], "mult": 1.0},
+		{"at": Vector2(-350, 1550), "lvl": 55, "pack": [["heavytank", 3], ["tank", 5], ["hunter", 5]], "mult": 1.0},
+		{"at": Vector2(2250, 900), "lvl": 56, "pack": [["aegis", 4], ["hunter", 5]], "mult": 1.6},
+		{"at": Vector2(-2350, -950), "lvl": 57, "pack": [["mech", 8], ["tank", 6]], "mult": 1.0},
+		{"at": Vector2(1250, -1750), "lvl": 58, "pack": [["apoctank", 2], ["heavytank", 3], ["hunter", 6]], "mult": 1.6},
+		{"at": Vector2(-1850, 1750), "lvl": 60, "pack": [["apoctank", 3], ["aegis", 4], ["hunter", 8]], "mult": 1.0},
 ]
 
 # Forgotten Realm: souls, wisps, flying heralds and the fallen.

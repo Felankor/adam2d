@@ -755,7 +755,7 @@ func _roll_loot(e: Enemy) -> void:
 func _start_map() -> void:
 	map_run = MapRun.make(GameState.map_id, BASE_POS)
 	biome = map_run.biome
-	Enemy.space_mode = false
+	Enemy.space_mode = biome == SPACE_BIOME          # the Space expedition: ground kinds become starships
 	Enemy.terrain_biome = CONTENT[biome]
 	boss_pending = false
 	to_spawn = 0
@@ -1648,6 +1648,14 @@ const BOLT_PEN := {"rock": 15.0, "boulder": 25.0, "fireball": 20.0, "missile": 2
 
 func _spawn_bolt(origin: Vector2, aim: Vector2, dmg: float, style: String, spd: float, opts: Dictionary = {}) -> void:
 	var pen := float(BOLT_PEN.get(style, 0.0))
+	var shooter: Enemy = null
+	if base.stacks("supershock") > 0:                      # Super Shock needs to know who fired: the nearest mob to the muzzle
+		var nd := 160.0
+		for m in Field.near(origin, 160.0):
+			var md := origin.distance_to(m.position)
+			if not m.dead and not m.is_ally and md < nd:
+				nd = md
+				shooter = m
 	var b := EnemyBolt.new()
 	b.style = style
 	b.speed = spd
@@ -1665,28 +1673,35 @@ func _spawn_bolt(origin: Vector2, aim: Vector2, dmg: float, style: String, spd: 
 		b.pierce = true
 		b.hit_base.connect(func(d: float) -> void:
 			base.take_damage(d, pen)
+			base.super_shock(shooter, d)
 			base.apply_burn(maxf(1.0, d * 0.35), 5.0))
 	elif style == "web":
 		b.hit_base.connect(func(d: float) -> void:
 			base.take_damage(d, pen)
+			base.super_shock(shooter, d)
 			base.apply_slow(0.45, 3.5))                    # the web cripples the castle's movement
 	elif style == "webarrow":
 		b.hit_base.connect(func(d: float) -> void:
 			base.take_damage(d, pen)
+			base.super_shock(shooter, d)
 			base.apply_poison(maxf(1.0, d * 0.5), 6.0))    # every arrow poisons
 	else:
 		b.hit_base.connect(func(d: float) -> void:
 			base.take_damage(d, pen)
+			base.super_shock(shooter, d)
 			_elem_hit(d))
 	add_child(b)
 
 # The elemental chapters hit back with their element: Mountains freeze the castle, the Dark Continent trolls stun it with
-# heavy blows, the Forgotten Realm and Space shock it (+25% damage taken). Heavy hits proc far more often.
+# heavy blows, the Forgotten Realm and Space shock it (+25% damage taken). Heavy hits proc far more often.   Mudland slows, Cursed Garden poisons, Hell burns (v0.322).
 func _elem_hit(d: float) -> void:
 	if base == null or base.hp <= 0.0:
 		return
 	var heavy := d >= base.max_hp * 0.07
 	match Enemy.terrain_biome:
+		1:                                            # Mudland: thick mud drags the castle down
+			if randf() < (0.25 if heavy else 0.08):
+				base.apply_slow(0.6, 2.5)
 		2:
 			if randf() < (0.22 if heavy else 0.05):
 				base.apply_freeze(1.2)
@@ -1696,6 +1711,12 @@ func _elem_hit(d: float) -> void:
 		4, 8:
 			if randf() < (0.22 if heavy else 0.06):
 				base.apply_shock(3.0)
+		5:                                            # Cursed Garden: poison
+			if randf() < (0.25 if heavy else 0.07):
+				base.apply_poison(base.max_hp * 0.004, 4.0)
+		7:                                            # Hell: burning
+			if randf() < (0.25 if heavy else 0.07):
+				base.apply_burn(base.max_hp * 0.005, 4.0)
 
 # Beam weapons hit everything on the line from origin toward the locked aim point.
 func _beam_hit_check(origin: Vector2, aim: Vector2, dmg: float, width: float, pen: float = 30.0) -> void:
@@ -2489,6 +2510,9 @@ func _debug_key(k: int) -> bool:
 	DisplayServer.window_set_title(t)
 	return true
 
+const STORM_COST := 40.0                     # Electrocharge a Storm Field costs
+var _storm_aim: StormField = null          # the aiming ring while the Storm Field key is armed
+
 func _input(event: InputEvent) -> void:
 	var dk := event as InputEventKey
 	if dk != null and dk.pressed and not dk.echo and OS.is_debug_build() and _debug_key(int(dk.keycode)):
@@ -2506,6 +2530,22 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				levelup_menu.request_reroll()
 		return                       # the level-up window owns the keyboard until a buff is chosen                       # the chapter window and the clouds own the keyboard (Enter / Space continues)
+	if _storm_aim != null:
+		var smb := event as InputEventMouseButton
+		if smb != null and smb.pressed and smb.button_index == MOUSE_BUTTON_LEFT:
+			get_viewport().set_input_as_handled()
+			_storm_cast()
+			return
+		if smb != null and smb.pressed and smb.button_index == MOUSE_BUTTON_RIGHT:
+			get_viewport().set_input_as_handled()
+			_storm_cancel()
+			return
+		if event.is_action_pressed("pause_game") or event.is_action_pressed("open_shop") or event.is_action_pressed("ui_cancel") or game_over:
+			_storm_cancel()
+	if event.is_action_pressed("storm_field") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		_storm_toggle()
+		return
 	# Trackpads (MacBook): pinch or two-finger scroll zooms like the mouse wheel.
 	var pinch := event as InputEventMagnifyGesture
 	var pan := event as InputEventPanGesture
@@ -2569,6 +2609,51 @@ func _input(event: InputEvent) -> void:
 						Sfx.play("weapon_up")
 						_notify(Loc.t("Overcharge!  Damage +30%% for %d s") % int(Base.BOOST_DURATION), "damage", Color(1.0, 0.6, 0.2), "boost")
 			return
+
+# Storm Field (Shield Castle card): the key shows a circle on the mouse, a left click drops the lightning field there.
+func _storm_toggle() -> void:
+	if get_tree().paused or game_over or castle_menu.visible or pause_menu.visible or hud_editor.visible:
+		return
+	if _storm_aim != null:
+		_storm_cancel()
+		return
+	if base.stacks("stormfield") <= 0:
+		return
+	if base.storm_cd > 0.0:
+		_notify(Loc.t("Storm Field is recharging  %d s") % ceili(base.storm_cd), "star", Color(1.0, 0.7, 0.3), "storm")
+		return
+	if base.charge < STORM_COST:
+		_notify(Loc.t("Not enough Electrocharge  (%d / %d)") % [int(base.charge), int(STORM_COST)], "star", Color(1.0, 0.7, 0.3), "storm")
+		return
+	_storm_aim = StormField.new()
+	_storm_aim.radius = base.storm_radius()
+	_storm_aim.position = get_global_mouse_position()
+	base.get_parent().add_child(_storm_aim)
+
+func _storm_cancel() -> void:
+	if _storm_aim != null and is_instance_valid(_storm_aim):
+		_storm_aim.queue_free()
+	_storm_aim = null
+
+func _storm_cast() -> void:
+	if _storm_aim == null:
+		return
+	var at := _storm_aim.position
+	_storm_cancel()
+	if base.charge < STORM_COST:
+		return
+	base.charge -= STORM_COST
+	var f := StormField.new()
+	f.aiming = false
+	f.radius = base.storm_radius()
+	f.life = 5.0
+	f.tick_dmg = Cards.TOWER_DMG * base.dmg_factor() * 4.0 * StormField.TICK     # about 4x a tower bolt per second, on every mob inside
+	f.position = at
+	base.get_parent().add_child(f)
+	base.storm_cd_max = base.storm_cooldown()
+	base.storm_cd = base.storm_cd_max
+	Sfx.play("weapon_up", -2.0)
+	_notify(Loc.t("Storm Field!"), "star", Color(0.6, 0.9, 1.0), "storm")
 
 # Repair skill: pay gold, heal 50% of max health, 1 second cooldown.
 func _use_repair(slot: int) -> void:

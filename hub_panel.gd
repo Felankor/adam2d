@@ -171,7 +171,7 @@ func _build_map() -> void:
 	_title("Map Table")
 	_map_lbls.clear()
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 22)
 	grid.add_theme_constant_override("v_separation", 10)
 	var scroll := ScrollContainer.new()

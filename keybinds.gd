@@ -3,7 +3,7 @@ extends RefCounted
 
 # Rebindable actions. Esc (menu), the number keys in the Castle window and the
 # mouse button are fixed.
-const ORDER := ["move_up", "move_left", "move_down", "move_right", "pause_game", "open_shop", "toggle_info", "skill_1", "skill_2", "skill_3", "skill_4"]
+const ORDER := ["move_up", "move_left", "move_down", "move_right", "pause_game", "open_shop", "toggle_info", "skill_1", "skill_2", "skill_3", "skill_4", "storm_field"]
 const LABELS := {
 	"move_up": "Move up",
 	"move_left": "Move left",
@@ -16,6 +16,7 @@ const LABELS := {
 	"skill_2": "Skill slot 2",
 	"skill_3": "Skill slot 3",
 	"skill_4": "Skill slot 4",
+	"storm_field": "Storm Field (aimed skill)",
 }
 const DEFAULTS := {
 	"move_up": KEY_W,
@@ -29,6 +30,7 @@ const DEFAULTS := {
 	"skill_2": KEY_2,
 	"skill_3": KEY_3,
 	"skill_4": KEY_4,
+	"storm_field": KEY_R,
 }
 
 static var _keys: Dictionary = {}

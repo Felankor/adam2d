@@ -68,6 +68,13 @@ var ctype: String = ""              # castle type chosen at the start of a new g
 var _tower_cd: float = 0.0
 var _tower_flash: float = 0.0
 var _bolts: Array = []              # lightning on screen: [from (world), to (world), time left]
+var _tw_ramp: float = 0.0           # Charge-Up: extra tower fire rate right now
+const CHARGE_MAX := 100.0
+var charge: float = 0.0             # Electrocharge (Shield Castle): filled by tower bolts, shield hits and Super Shock; spent by Storm Field, drained by Overload Pulse
+var ss_cd: float = 0.0              # Super Shock cooldown left
+var storm_cd: float = 0.0           # Storm Field (aimed skill) cooldown left
+var storm_cd_max: float = 12.0
+var _rep_t: float = 6.0            # Repair Drone timer
 var swarm_time: float = 0.0         # Swarm Strike (ultimate): seconds left
 var _dr_ang: Array[float] = []
 var _dr_aim: Array[float] = []
@@ -489,6 +496,8 @@ func armor_points() -> float:
 	a += float(mini(_react_n, Cards.REACT_MAX * stacks("reactive"))) * (1.0 if stacks("reactive") > 0 else 0.0)
 	if fort_time > 0.0:
 		a += Cards.FORT_ARMOR
+	if charge >= CHARGE_MAX * 0.5:
+		a += 4.0 * float(stacks("grounded"))
 	return maxf(a, 0.0)
 
 # pen = armor penetration of the attacker. Poison ignores armor.
@@ -514,6 +523,7 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 			absorbed = minf(shield, dealt)
 			shield -= absorbed
 			dealt -= absorbed
+			add_charge(3.0)
 			_sh_hit = 1.0
 			_sh_hit_ang = randf() * TAU
 			if shield <= 0.0:
@@ -552,6 +562,13 @@ func _thorns(d: float) -> void:
 			continue
 		if e.position.distance_to(position) <= reach + e.radius:
 			e.take_damage(dmg, 0.0)
+			if not e.dead:
+				var tf := stacks("fort_fire")
+				if tf > 0:
+					e.ignite(dmg * 0.4 * float(tf), 3.0)
+				var tp := stacks("fort_poison")
+				if tp > 0:
+					e.poison(dmg * 0.4 * float(tp), 5.0)
 
 # Aegis Overload ends: the shield is full again and blasts the mobs around the castle.
 func _aegis_end() -> void:
@@ -600,8 +617,9 @@ func apply_poison(dps: float, seconds: float) -> void:
 	if barrier_time > 0.0 or hp <= 0.0:
 		blocked.emit()
 		return
-	poison_dps = maxf(poison_dps, dps)
-	poison_time = maxf(poison_time, seconds)
+	var wk := _ward("antidote")
+	poison_dps = maxf(poison_dps, dps * wk)
+	poison_time = maxf(poison_time, seconds * wk)
 	poisoned.emit()
 
 # Burning (Hell Lord flames and Hell Arrows): HP loss every second for a few seconds. Ignores armor and the Energy Shield.
@@ -609,6 +627,9 @@ func apply_burn(dps: float, seconds: float) -> void:
 	if barrier_time > 0.0 or hp <= 0.0:
 		return
 	var fresh := burn_time <= 0.0
+	var bk := _ward("antidote")
+	dps *= bk
+	seconds *= bk
 	burn_dps = maxf(burn_dps, dps)
 	burn_time = maxf(burn_time, seconds)
 	if fresh:
@@ -619,27 +640,37 @@ func apply_slow(factor: float, seconds: float) -> void:
 	if barrier_time > 0.0 or hp <= 0.0:
 		return
 	var fresh := slow_time <= 0.0
+	var sk := _ward("treads")
+	seconds *= sk
+	factor = lerpf(1.0, factor, sk)
 	slow_factor = minf(slow_factor if slow_time > 0.0 else 1.0, factor)
 	slow_time = maxf(slow_time, seconds)
 	if fresh:
 		status.emit("Slowed!  Movement -%d%% for %d s" % [int((1.0 - factor) * 100.0), int(ceil(seconds))], "slow")
 
 # Stun, freeze and shock (for the elemental mobs and bosses). Not applied while the Aegis or the Barrier is up.
+# Resistance cards (Insulated Hull, Antidote Vents, Mud Treads): each copy takes 35% off, never below 30% left.
+func _ward(id: String) -> float:
+	return maxf(1.0 - 0.35 * float(stacks(id)), 0.3)
+
 func apply_stun(seconds: float) -> void:
 	if barrier_time > 0.0 or aegis_time > 0.0 or hp <= 0.0:
 		return
+	seconds *= _ward("insulate")
 	stun_time = maxf(stun_time, seconds)
 	status.emit("Stunned!  You cannot move or shoot for %d s" % int(ceil(seconds)), "slow")
 
 func apply_freeze(seconds: float) -> void:
 	if barrier_time > 0.0 or aegis_time > 0.0 or hp <= 0.0:
 		return
+	seconds *= _ward("insulate")
 	freeze_time = maxf(freeze_time, seconds)
 	status.emit("Frozen!  You cannot move for %d s" % int(ceil(seconds)), "slow")
 
 func apply_shock(seconds: float) -> void:
 	if barrier_time > 0.0 or aegis_time > 0.0 or hp <= 0.0:
 		return
+	seconds *= _ward("insulate")
 	shock_time = maxf(shock_time, seconds)
 	status.emit("Shocked!  +25%% damage taken for %d s" % int(ceil(seconds)), "slow")
 
@@ -795,19 +826,91 @@ func _tower_tick(delta: float) -> void:
 			best.append([d, e])
 	if best.is_empty():
 		_tower_cd = 0.1
+		_tw_ramp = maxf(_tw_ramp - 0.15, 0.0)             # Charge-Up cools down while nothing is in range
 		return
 	best.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
-	_tower_cd = Cards.TOWER_INTERVAL / atk_total()
+	var chg := stacks("chargeup")
+	if chg > 0:
+		_tw_ramp = minf(_tw_ramp + 0.03, 0.3 * float(chg))
+	var speed := atk_total() * (1.0 + 0.15 * float(stacks("capacitor")) + _tw_ramp)
+	_tower_cd = Cards.TOWER_INTERVAL / speed
 	var cn := stacks("conduit")
 	var dmg := Cards.TOWER_DMG * dmg_factor() * (1.0 + Cards.CONDUIT_PCT * float(cn))
 	var pen := Cards.CONDUIT_PEN * float(cn)
 	var top := position + _tower_top()
+	var ta := {}                                       # Plasma Coil: the only element the tower carries (fire)
+	if stacks("tw_fire") > 0:
+		ta["ap_fire"] = stacks("tw_fire")
+	var tmul := Ammo.dmg_mult(ta)
 	for i in mini(tower_targets(), best.size()):
 		var e: Enemy = (best[i] as Array)[1]
 		_bolts.append([top, e.position, 0.16])
-		e.take_damage(dmg, pen)
+		e.take_damage(dmg * tmul * Ammo.rmul(e, ta), pen)
+		if not ta.is_empty():
+			Ammo.status(e, dmg, ta)
+	add_charge(1.5 * float(mini(tower_targets(), best.size())))
 	_tower_flash = 1.0
 	Sfx.play(Weapons.SOUNDS[0], -8.0)
+
+func has_charge_cards() -> bool:
+	return has_tower() and (stacks("stormfield") + stacks("overload") + stacks("surgecells") + stacks("grounded") + stacks("supershock")) > 0
+
+# Fill the Electrocharge bar (Surge Cells make it faster). A full bar with Overload Pulse discharges at once.
+func add_charge(a: float) -> void:
+	if not has_tower():
+		return
+	charge = minf(charge + a * (1.0 + 0.25 * float(stacks("surgecells"))), CHARGE_MAX)
+	if charge >= CHARGE_MAX and stacks("overload") > 0:
+		_overload()
+
+func _overload() -> void:
+	charge = 0.0
+	var cn := stacks("conduit")
+	var dmg := Cards.TOWER_DMG * dmg_factor() * (1.0 + Cards.CONDUIT_PCT * float(cn)) * 5.0
+	var pen := Cards.CONDUIT_PEN * float(cn)
+	var top := position + _tower_top()
+	var shown := 0
+	for e in Field.near(position, Cards.TOWER_RANGE):
+		if e.dead or e.is_ally or e.kind == "pillar":
+			continue
+		if position.distance_to(e.position) > Cards.TOWER_RANGE + e.radius * 0.5:
+			continue
+		if shown < 14:
+			_bolts.append([top, e.position, 0.3])
+			shown += 1
+		e.take_damage(dmg, pen)
+		if not e.dead:
+			e.shock(0.6)
+	_tower_flash = 1.0
+	Sfx.play("shield_hit", -2.0)
+	status.emit(Loc.t("Overload!"), "star")
+
+# Super Shock (Shield Castle card): a shooter that lands a heavy hit on the castle is struck back by a bolt of
+# twice the tower's normal damage and shocked (stunned, +25% damage taken). Cooldown 8 s, 5 s with a second copy.
+func super_shock(shooter: Enemy, hit: float) -> void:
+	var n := stacks("supershock")
+	if n <= 0 or ss_cd > 0.0 or hp <= 0.0 or hit < max_hp * 0.02:
+		return
+	if shooter == null or not is_instance_valid(shooter) or shooter.dead or shooter.is_ally:
+		return
+	ss_cd = 8.0 if n < 2 else 5.0
+	add_charge(10.0)
+	var cn := stacks("conduit")
+	var dmg := Cards.TOWER_DMG * dmg_factor() * (1.0 + Cards.CONDUIT_PCT * float(cn)) * 2.0
+	var top := position + _tower_top()
+	_bolts.append([top, shooter.position, 0.35])
+	_tower_flash = 1.0
+	shooter.take_damage(dmg, Cards.CONDUIT_PEN * float(cn))
+	shooter.shock(2.0)
+	Sfx.play("shield_hit", -2.0)
+	status.emit(Loc.t("Super Shock!"), "star")
+
+# Storm Field: size and cooldown with the upgrade cards.
+func storm_radius() -> float:
+	return 230.0 * (1.0 + 0.3 * float(stacks("stormwide")))
+
+func storm_cooldown() -> float:
+	return 12.0 * (1.0 - 0.2 * float(stacks("stormfast")))
 
 func _tower_top() -> Vector2:
 	var r := hit_radius()
@@ -828,6 +931,13 @@ func _drones_tick(delta: float) -> void:
 		_dr_cd.append(randf() * 0.4)
 		_dr_n.append(0)
 		_dr_flash.append(0.0)
+	var rd := stacks("repairdrone")
+	if rd > 0:
+		_rep_t -= delta
+		if _rep_t <= 0.0:
+			_rep_t = 6.0
+			heal(max_hp * 0.015 * float(rd))
+			Fx.spawn(get_parent(), "spark", position + _dr_pos(0), Color(0.4, 1.0, 0.5), "", 1.2, 0.4)
 	var rate := atk_total() * (1.0 + Cards.ROTOR_PCT * float(stacks("rotors")))
 	var dmul := 1.0
 	if swarm_time > 0.0:
@@ -889,6 +999,10 @@ func _drone_shot(i: int, from: Vector2, tgt: Enemy, dmul: float) -> void:
 			p.pierce += int(dam.get("ap_pierce", 0))
 		get_parent().add_child(p)
 	Sfx.play(Weapons.SOUNDS[0], -12.0)
+	var sd := stacks("stormdrone")
+	if sd > 0 and randf() < 0.15 * float(sd):
+		Fx.spawn(get_parent(), "spark", tgt.position, Color(1.0, 0.95, 0.45), "", 1.5, 0.3)
+		Ammo.arcs(get_parent(), tgt.position, [tgt], dmg * 2.0, _pen_of(0), {"ap_static": 2})
 	var al := stacks("arclink")
 	if al > 0 and _bolts.size() < 24:
 		var hit := 0
@@ -1276,6 +1390,8 @@ func _process(delta: float) -> void:
 
 	for i in skill_cd.size():
 		skill_cd[i] = maxf(skill_cd[i] - delta, 0.0)
+	storm_cd = maxf(storm_cd - delta, 0.0)
+	ss_cd = maxf(ss_cd - delta, 0.0)
 	if boost_time > 0.0:
 		boost_time = maxf(boost_time - delta, 0.0)
 	stun_time = maxf(stun_time - delta, 0.0)
@@ -1535,12 +1651,16 @@ func _fire_beam(origin: Vector2, dir: Vector2, dmg: float, big: float = 1.0) -> 
 			hits.append([along, e])
 			if not bam.is_empty():
 				Ammo.status(e, dmg, bam)
-	if not bam.is_empty() and not hits.is_empty():
+	var prism := stacks("prism")
+	if (not bam.is_empty() or prism > 0) and not hits.is_empty():
 		hits.sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) < float(y[0]))
 		var mobs: Array = []
 		for h: Array in hits:
 			mobs.append(h[1])
-		Ammo.beam_extras(get_parent(), mobs, dmg, _pen_of(4), bam)
+		if not bam.is_empty():
+			Ammo.beam_extras(get_parent(), mobs, dmg, _pen_of(4), bam)
+		if prism > 0:
+			Ammo.prism_chain(get_parent(), mobs, dmg, _pen_of(4), prism, bam)
 	Enemy.hit_sound = "hit"
 	for b in Field.bolts():
 		if b.is_queued_for_deletion():

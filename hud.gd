@@ -723,6 +723,9 @@ func _draw_boss_bars(s: Vector2) -> void:
 		var title := b.boss_name
 		if b.ability == "titan":
 			title = Loc.t("%s  -  Phase %d/3") % [b.boss_name, b.phase]
+		var el := _boss_element()
+		if el != "":
+			title += "   [%s]" % el
 		_boss_bar(Vector2(s.x * 0.5, y), 560.0, 27.0, frac, gh, title, "%d / %d" % [ceili(b.hp), ceili(b.max_hp)])
 		y += 64.0
 	# Rogue Castles: the same bar in the colour of their build, smaller. At most the three nearest, the rest as a count.
@@ -742,6 +745,23 @@ func _draw_boss_bars(s: Vector2) -> void:
 			y += 76.0
 		if rivals.size() > 3:
 			_tx(Vector2(s.x * 0.5 - 230.0, y - 28.0), "+%d %s" % [rivals.size() - 3, Loc.t("more Rogue Castles")], 18, Color(0.9, 0.85, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 460.0, 4)
+
+# The element the chapter's blows put on the castle (see Main._elem_hit), shown after the boss name.
+func _boss_element() -> String:
+	match Enemy.terrain_biome:
+		1:
+			return Loc.t("Slow")
+		5:
+			return Loc.t("Poison")
+		7:
+			return Loc.t("Burn")
+		2:
+			return Loc.t("Freeze")
+		3:
+			return Loc.t("Stun")
+		4, 8:
+			return Loc.t("Shock")
+	return ""
 
 func _boss_bar(c: Vector2, w: float, h: float, frac: float, ghost: float, title: String, hp_text: String, tint: Color = Color(0, 0, 0, 0)) -> void:
 	var u := 3.0
@@ -1096,6 +1116,42 @@ func _draw_skills(s: Vector2) -> void:
 		if keys_on:
 			ci.draw_rect(Rect2(r.position.x + 2.0, r.position.y + 2.0, 20.0, 20.0), Color(0, 0, 0, 0.55))
 			_text(r.position + Vector2(7, 19), Keybinds.key_text("skill_%d" % (i + 1)), 15, Color(1.0, 0.9, 0.5))
+	if base.stacks("stormfield") > 0:
+		_draw_storm_slot(s)
+	if base.has_charge_cards():
+		_draw_charge_bar(s)
+
+# Electrocharge: a thin bar above the skill slots (Shield Castle). A tick marks the 40 a Storm Field costs.
+func _draw_charge_bar(s: Vector2) -> void:
+	var gap := HudLayout.num("skills", "gap")
+	var total := SLOT * 4.0 + gap * 3.0
+	var r := Rect2((s.x - total) * 0.5, s.y - 84.0 - 18.0, total, 11.0)
+	var f := clampf(base.charge / Base.CHARGE_MAX, 0.0, 1.0)
+	ci.draw_rect(r.grow(2.0), Color(0, 0, 0, 0.75))
+	var col := Color(0.35, 0.8, 1.0).lerp(Color(1.0, 0.95, 0.4), f * f)
+	if f >= 1.0:
+		col = col.lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 12.0))
+	ci.draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), col)
+	var tx := r.position.x + r.size.x * 0.4
+	ci.draw_rect(Rect2(tx - 1.0, r.position.y - 2.0, 2.0, r.size.y + 4.0), Color(1, 1, 1, 0.6))
+	_text(r.position + Vector2(r.size.x + 10.0, 11.0), "%d" % int(base.charge), 15, Color(0.7, 0.9, 1.0))
+
+# The aimed Storm Field skill: its own slot to the right of the four skill slots, only while the card is held.
+func _draw_storm_slot(s: Vector2) -> void:
+	var gap := HudLayout.num("skills", "gap")
+	var total := SLOT * 4.0 + gap * 3.0
+	var r := Rect2((s.x - total) * 0.5 + total + gap + 14.0, s.y - 84.0, SLOT, SLOT)
+	ci.draw_rect(r, Color(0.07, 0.05, 0.04, 0.92))
+	Icons.draw(ci, "star", r.position, r.size.y / 64.0, false)
+	var cd := base.storm_cd
+	if cd > 0.0:
+		ci.draw_rect(r, Color(0, 0, 0, 0.6))
+		var fill_h := SLOT * (1.0 - cd / maxf(base.storm_cd_max, 1.0))
+		ci.draw_rect(Rect2(r.position.x, r.end.y - fill_h, SLOT, fill_h), Color(1, 1, 1, 0.12))
+		_text(r.get_center() + Vector2(-8, 10), str(ceili(cd)), 26, Color.WHITE)
+	ci.draw_style_box(PixelUI.plate(Color(0, 0, 0, 0), Color(0.55, 0.85, 1.0) if cd <= 0.0 else Color(0.4, 0.3, 0.2), 2), r)
+	ci.draw_rect(Rect2(r.position.x + 2.0, r.position.y + 2.0, 20.0, 20.0), Color(0, 0, 0, 0.55))
+	_text(r.position + Vector2(7, 19), Keybinds.key_text("storm_field"), 15, Color(1.0, 0.9, 0.5))
 
 func _draw_skill_icon(id: String, r: Rect2) -> void:
 	var c := r.get_center()

@@ -112,10 +112,16 @@ var _burn_t: float = 0.0
 var _burn_dps: float = 0.0
 var _burn_acc: float = 0.0
 var _burn_tick: float = 0.0
+var _poison_t: float = 0.0          # Toxic Rounds: poison damage over time (stacks by taking the strongest)
+var _poison_dps: float = 0.0
+var _poison_acc: float = 0.0
+var _poison_tick: float = 0.0
+var _plague: int = 0                # Plague Spread level: dying poisoned passes the poison on
 var _ember: int = 0                 # Scorched Earth level: dying while burning leaves a field of fire
 var _chill: int = 0                 # chills so far; Ammo.CHILL_NEEDED freezes
 var _chill_t: float = 0.0
 var _frozen_t: float = 0.0
+var _shock_t: float = 0.0           # Super Shock: stunned and taking +25% damage
 var _frost_immune: float = 0.0      # a mob that has just thawed cannot be frozen again at once
 var _shatter: int = 0               # Glass Shards level: dying frozen bursts into ice shards
 var raider: bool = false             # Guard-the-Stronghold waves: this mob attacks the Stronghold instead of the castle
@@ -912,10 +918,14 @@ func _update_sprite() -> void:
 	if _invuln <= 0.0:
 		if _frozen_t > 0.0:
 			_sprite.modulate = Color(0.55, 0.8, 1.4)
+		elif _shock_t > 0.0:
+			_sprite.modulate = Color(1.4, 1.4, 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) * 0.05))
 		elif _chill > 0:
 			_sprite.modulate = Color(1.0 - 0.1 * float(_chill), 1.0 - 0.03 * float(_chill), 1.0 + 0.08 * float(_chill))
 		elif _burn_t > 0.0:
 			_sprite.modulate = Color(1.35, 0.8 + 0.15 * sin(float(Time.get_ticks_msec()) * 0.02), 0.6)
+		elif _poison_t > 0.0:
+			_sprite.modulate = Color(0.75, 1.2, 0.7)
 		else:
 			_sprite.modulate = Color.WHITE
 	if MobArt.rotates(_art_key):
@@ -1016,6 +1026,23 @@ func ignite(dps: float, dur: float, ember: int = 0) -> void:
 	_burn_t = maxf(_burn_t, dur)
 	_ember = maxi(_ember, ember)
 
+func poison(dps: float, dur: float, plague: int = 0) -> void:
+	if dead or is_ally or kind == "pillar":
+		return
+	if kind == "boss":
+		dps *= 0.6                                      # bosses shrug most of it off
+	_poison_dps = maxf(_poison_dps, dps)
+	_poison_t = maxf(_poison_t, dur)
+	_plague = maxi(_plague, plague)
+
+# Super Shock: the mob is stunned (bosses and elites only for a moment) and takes 25% more damage meanwhile.
+func shock(dur: float) -> void:
+	if dead or is_ally or kind == "pillar":
+		return
+	var big := kind in ["apoctank", "fallen", "titan", "trollking", "antking", "antqueen", "arachne", "demon", "carrier", "boss"]
+	_shock_t = maxf(_shock_t, dur * (0.25 if big else 1.0))
+	Fx.spawn(get_parent(), "spark", position, Color(1.0, 0.95, 0.45), "", 1.8, 0.4)
+
 func chill(n: int, shatter: int = 0) -> void:
 	if dead or is_ally or kind == "pillar":
 		return
@@ -1034,6 +1061,7 @@ func chill(n: int, shatter: int = 0) -> void:
 		Sfx.play("shield_hit", -6.0)
 
 func _status_tick(delta: float) -> void:
+	_shock_t = maxf(_shock_t - delta, 0.0)
 	_frost_immune = maxf(_frost_immune - delta, 0.0)
 	if _frozen_t > 0.0:
 		_frozen_t -= delta
@@ -1060,9 +1088,23 @@ func _status_tick(delta: float) -> void:
 		if _burn_t <= 0.0:
 			_burn_dps = 0.0
 			_burn_acc = 0.0
+	if _poison_t > 0.0:
+		_poison_t -= delta
+		_poison_acc += _poison_dps * delta
+		_poison_tick -= delta
+		if _poison_tick <= 0.0:
+			_poison_tick = 0.6
+			Fx.spawn(get_parent(), "spark", position + Vector2(randf_range(-0.5, 0.5), randf_range(-0.6, 0.2)) * radius, Color(0.45, 1.0, 0.3), "", 0.55, 0.3)
+			if _poison_acc >= 1.0:
+				var pd := _poison_acc
+				_poison_acc = 0.0
+				_dot(pd, Color(0.5, 1.0, 0.35))
+		if _poison_t <= 0.0:
+			_poison_dps = 0.0
+			_poison_acc = 0.0
 
 # Damage over time: ignores armor and shields, no knockback and no hit sound.
-func _dot(amount: float) -> void:
+func _dot(amount: float, col: Color = Color(1.0, 0.55, 0.15)) -> void:
 	if dead or _invuln > 0.0:
 		return
 	var par := get_parent()
@@ -1071,7 +1113,7 @@ func _dot(amount: float) -> void:
 	dealt_total += maxf(d, 0.0)
 	_flash = 0.05
 	_bar_time = 2.0
-	Fx.spawn(par, "number", position + Vector2(randf_range(-10.0, 10.0), -radius - 6.0), Color(1.0, 0.55, 0.15), str(int(ceil(amount))), 0.7, 0.55)
+	Fx.spawn(par, "number", position + Vector2(randf_range(-10.0, 10.0), -radius - 6.0), col, str(int(ceil(amount))), 0.7, 0.55)
 	if hp <= 0.0:
 		dead = true
 		_tell_master()
@@ -1083,6 +1125,16 @@ func _dot(amount: float) -> void:
 
 # Dying burning leaves a field of fire (Scorched Earth); dying frozen bursts into ice shards (Glass Shards).
 func _death_elements(par: Node) -> void:
+	if _poison_t > 0.0 and _plague > 0:                  # Plague Spread: the poison jumps to the mobs around
+		var jumps := 2 + 2 * _plague
+		for o in Field.near(position, 260.0):
+			if jumps <= 0:
+				break
+			if o == self or o.dead or o.is_ally or position.distance_to(o.position) > 260.0:
+				continue
+			jumps -= 1
+			o.poison(_poison_dps, 4.0, _plague)
+			Fx.spawn(par, "spark", o.position, Color(0.45, 1.0, 0.3), "", 0.9, 0.35)
 	if _burn_t > 0.0 and _ember > 0:
 		FirePatch.make(par, position, maxf(_burn_dps, 3.0), _ember)
 	if _frozen_t > 0.0 and _shatter > 0:
@@ -1438,7 +1490,7 @@ func _process(delta: float) -> void:
 	_tick_common(delta)
 	_special_tick(delta)
 	_status_tick(delta)
-	if _frozen_t > 0.0:                         # frozen solid: no moving, no shooting
+	if _frozen_t > 0.0 or _shock_t > 0.0:       # frozen solid or shocked: no moving, no shooting
 		queue_redraw()
 		return
 	if kind == "pillar":                        # a pillar never moves and never "arrives"
@@ -1659,7 +1711,7 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 		_hit_sfx("shield_hit")
 		return
 	var armor_factor := Weapons.armor_mult(armor, pen)
-	var raw := amount * armor_factor * dmg_taken_mult * (Ammo.FROZEN_TAKEN if _frozen_t > 0.0 else 1.0)
+	var raw := amount * armor_factor * dmg_taken_mult * (Ammo.FROZEN_TAKEN if _frozen_t > 0.0 else 1.0) * (1.25 if _shock_t > 0.0 else 1.0)
 	var absorbed := 0.0
 	if shield > 0.0 and not Weapons.is_true(pen):
 		absorbed = minf(shield, raw)

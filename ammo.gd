@@ -5,7 +5,7 @@ extends RefCounted
 #   Piercing Rounds  - the shot passes through mobs                 Splinter Rounds - the shot breaks into splinters that ricochet
 #   Blast Rounds     - a small explosion on every hit               Incendiary (Fire) / Frost (Ice) - the two elements, you pick one
 #   Scorched Earth   - burning mobs leave a fire field when they die   Glass Shards - frozen mobs burst into ice shards when they die
-const IDS := ["ap_pierce", "ap_split", "ap_blast", "ap_fire", "ap_ember", "ap_frost", "ap_shatter"]
+const IDS := ["ap_pierce", "ap_split", "ap_blast", "ap_fire", "ap_ember", "ap_frost", "ap_shatter", "ap_poison", "ap_plague", "ap_static"]
 const ELEMENT_BONUS := 0.10        # each element card: +10% damage on every shot
 const BURN_DPS := 0.3              # burn damage per second = 30% of the hit, per Incendiary card
 const BURN_TIME := 3.0
@@ -18,6 +18,10 @@ const BLAST_DMG := 0.5
 const CHILL_NEEDED := 5            # chills in a row freeze a mob ...
 const FREEZE_TIME := 2.0
 const FROZEN_TAKEN := 1.25         # ... and a frozen mob takes 25% more damage
+const POISON_DPS := 0.25           # Toxic Rounds: 25% of the hit per second, per card ...
+const POISON_TIME := 5.0           # ... for 5 s (does not stack, the strongest wins)
+const STATIC_DMG := 0.35           # Static Rounds: arcs of lightning for 35% damage to 1 + cards nearby mobs
+const STATIC_RANGE := 300.0
 const SHATTER_RADIUS := 230.0
 const FIELD_RADIUS := 95.0
 const FIELD_TIME := 4.5
@@ -64,10 +68,68 @@ static func status(e: Enemy, dmg: float, a: Dictionary) -> void:
 		e.ignite(dmg * BURN_DPS * float(fire), BURN_TIME, int(a.get("ap_ember", 0)))
 	if int(a.get("ap_frost", 0)) > 0:
 		e.chill(1, int(a.get("ap_shatter", 0)))
+	var tox := int(a.get("ap_poison", 0))
+	if tox > 0:
+		e.poison(dmg * POISON_DPS * float(tox), POISON_TIME, int(a.get("ap_plague", 0)))
+
+# Static Rounds: lightning from a point to up to 1 + cards mobs nearby (not the ones in `skip`).
+static func arcs(par: Node, from: Vector2, skip: Array, dmg: float, pen: float, a: Dictionary) -> void:
+	var left := 1 + int(a.get("ap_static", 0))
+	for o in Field.near(from, STATIC_RANGE):
+		if left <= 0:
+			return
+		if o.dead or o.is_ally or skip.has(o) or from.distance_to(o.position) > STATIC_RANGE:
+			continue
+		left -= 1
+		var fx := BeamFx.new()
+		fx.start = from
+		fx.finish = o.position
+		fx.thick = 0.5
+		fx.life = 0.14
+		fx._max = 0.14
+		par.add_child(fx)
+		o.take_damage(dmg * STATIC_DMG * rmul(o, a), pen)
+		status(o, dmg, a)
 
 # The Laser Gun uses the same cards its own way (hits = the mobs on the beam, nearest first):
 #   Splinter Rounds - the beam forks: arcs of light jump from mobs on the line to mobs off the line (1 + cards per source)
 #   Blast Rounds    - the beam bursts where it hits: area explosions at the first, middle and last mob on the line
+const PRISM_RANGE := 430.0
+const PRISM_DMG := 0.6
+
+# Prism Lens: from the last mob on the beam the light jumps to the nearest mob it has not touched yet (4 jumps, 6 with two cards).
+static func prism_chain(par: Node, hits: Array, dmg: float, pen: float, n: int, a: Dictionary) -> void:
+	if hits.is_empty() or n <= 0:
+		return
+	var cur := hits[hits.size() - 1] as Enemy
+	if cur == null:
+		return
+	var seen: Array = hits.duplicate()
+	for j in 2 + 2 * n:
+		var best: Enemy = null
+		var bd := INF
+		for o in Field.near(cur.position, PRISM_RANGE):
+			if o.dead or o.is_ally or seen.has(o):
+				continue
+			var d := cur.position.distance_to(o.position)
+			if d <= PRISM_RANGE and d < bd:
+				bd = d
+				best = o
+		if best == null:
+			return
+		seen.append(best)
+		var fx := BeamFx.new()
+		fx.start = cur.position
+		fx.finish = best.position
+		fx.thick = 0.7
+		fx.life = 0.18
+		fx._max = 0.18
+		par.add_child(fx)
+		best.take_damage(dmg * PRISM_DMG * rmul(best, a), pen)
+		if not a.is_empty():
+			status(best, dmg, a)
+		cur = best
+
 static func beam_extras(par: Node, hits: Array, dmg: float, pen: float, a: Dictionary) -> void:
 	var blast := int(a.get("ap_blast", 0))
 	if blast > 0:
@@ -91,6 +153,13 @@ static func beam_extras(par: Node, hits: Array, dmg: float, pen: float, a: Dicti
 				if pt.distance_to(o.position) - o.radius <= r:
 					o.take_damage(dmg * BLAST_DMG * rmul(o, a), pen)
 					status(o, dmg, a)
+	if int(a.get("ap_static", 0)) > 0:
+		var ss := hits.duplicate()
+		ss.shuffle()
+		for i in mini(ss.size(), 3):
+			var s0 := ss[i] as Enemy
+			if s0 != null and not s0.dead:
+				arcs(par, s0.position, hits, dmg, pen, a)
 	var split := int(a.get("ap_split", 0))
 	if split > 0:
 		var srcs := hits.duplicate()
@@ -136,6 +205,8 @@ static func extras(par: Node, e: Enemy, pt: Vector2, dmg: float, pen: float, a: 
 			if pt.distance_to(o.position) - o.radius <= r:
 				o.take_damage(dmg * BLAST_DMG * rmul(o, a), pen)
 				status(o, dmg, a)
+	if int(a.get("ap_static", 0)) > 0 and kind != "void":
+		arcs(par, pt, [e], dmg, pen, a)
 	var split := int(a.get("ap_split", 0))
 	if split > 0:
 		var n := SPLINTERS + split
@@ -145,7 +216,7 @@ static func extras(par: Node, e: Enemy, pt: Vector2, dmg: float, pen: float, a: 
 				cand.append(o)
 		cand.shuffle()
 		var elem := {}
-		for k in ["ap_fire", "ap_ember", "ap_frost", "ap_shatter"]:
+		for k in ["ap_fire", "ap_ember", "ap_frost", "ap_shatter", "ap_poison", "ap_plague"]:
 			if a.has(k):
 				elem[k] = a[k]
 		var a0 := randf() * TAU

@@ -156,8 +156,10 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(0.55, 0.55))
 	var fire := int(ammo.get("ap_fire", 0)) > 0
 	var ice := int(ammo.get("ap_frost", 0)) > 0
-	if fire or ice:                      # an elemental shot glows in its own colour
-		var gc := Color(1.0, 0.5, 0.12) if fire else Color(0.5, 0.85, 1.0)
+	var pois := int(ammo.get("ap_poison", 0)) > 0
+	var zap := int(ammo.get("ap_static", 0)) > 0
+	if fire or ice or pois or zap:       # an elemental shot glows in its own colour
+		var gc := Color(1.0, 0.5, 0.12) if fire else (Color(0.5, 0.85, 1.0) if ice else (Color(0.5, 1.0, 0.35) if pois else Color(1.0, 0.95, 0.45)))
 		var fl := 0.75 + 0.25 * sin(_t * 45.0)
 		PixelFx.line(self, Vector2.ZERO, -dir * 30.0 * fl, Color(gc.r, gc.g, gc.b, 0.4), 9.0)
 		PixelFx.disc(self, Vector2.ZERO, 14.0, Color(gc.r, gc.g, gc.b, 0.22))
