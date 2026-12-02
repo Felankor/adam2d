@@ -12,10 +12,11 @@ signal burning(dps: float)
 signal status(text: String, kind: String)
 
 const TIER_NAMES := ["Hoverin Village", "High Town", "Flyin City", "Fortress of the Wind", "Capital", "Battlestation", "Juggernaut", "Dreadnaught", "Galactus", "Eye of End"]
-# The castle grows with its level, nothing is bought: every level adds +3.4% max health and +0.3 armor, and every
-# 10 levels it takes the look of the next stage (TIER_NAMES). 32 health at level 1, about 640 at level 90.
+# The castle grows with its level, nothing is bought: the 1st level-up gives +5 max health, the 2nd +10, the 3rd +15
+# and so on (multiples of HP_STEP), every level adds +0.3 armor, and every 10 levels the castle takes the look of the
+# next stage (TIER_NAMES). Health: 32 at level 1, 257 at level 10, 982 at level 20, about 6100 at level 50.
 const BASE_HP := 32.0
-const HP_PER_LEVEL := 0.034
+const HP_STEP := 5.0
 const ARMOR_PER_LEVEL := 0.3
 const LEVELS_PER_TIER := 10
 const TIER_COLORS := [
@@ -240,7 +241,8 @@ static func tier_of_level(lv: int) -> int:
 
 # Base max health for the current level, before cards, relics and the class.
 func level_hp() -> float:
-	return BASE_HP * pow(1.0 + HP_PER_LEVEL, float(maxi(xp_level - 1, 0)))
+	var n := float(maxi(xp_level - 1, 0))                      # level-ups taken so far
+	return BASE_HP + HP_STEP * n * (n + 1.0) * 0.5            # +5, then +10, then +15 ...
 
 # The look follows the level.
 func sync_tier() -> void:
@@ -847,7 +849,14 @@ func _tower_tick(delta: float) -> void:
 		_tower_cd = 0.1
 		_tw_ramp = maxf(_tw_ramp - 0.15, 0.0)             # Charge-Up cools down while nothing is in range
 		return
-	best.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	# A boss in range is always the first target (the tower cannot be aimed, and its helpers would otherwise stand
+	# closer for ever); everything else is shot nearest first.
+	best.sort_custom(func(a: Array, b: Array) -> bool:
+		var a_boss: bool = (a[1] as Enemy).kind == "boss"
+		var b_boss: bool = (b[1] as Enemy).kind == "boss"
+		if a_boss != b_boss:
+			return a_boss
+		return float(a[0]) < float(b[0]))
 	var chg := stacks("chargeup")
 	if chg > 0:
 		_tw_ramp = minf(_tw_ramp + 0.03, 0.3 * float(chg))
