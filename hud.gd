@@ -635,7 +635,7 @@ func _draw_bars(s: Vector2) -> void:
 		var hp_text := "%d / %d" % [ceili(base.hp), ceili(base.max_hp)]
 		var en_text := "%d / %d" % [int(base.energy), int(base.max_energy)]
 		if not Base.MANA_ON:
-			en_text = "%d / %d" % [_shield_value(), int(base.shield_cap())]
+			en_text = "%d / %d" % [_shield_value(), ceili(base.shield_cap())]
 		if mode == "value":
 			hp_text = str(ceili(base.hp))
 			en_text = str(int(base.energy)) if Base.MANA_ON else str(_shield_value())

@@ -1981,14 +1981,14 @@ func _spawn_scenery() -> void:
 	var th: int = CONTENT[biome]
 	var kinds := Scenery.kinds_for(th)
 	var placed: Array = []
-	for i in 10:
+	for i in 13:
 		for attempt in 24:
-			var p := base.position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(300.0, 1000.0)
+			var p := base.position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(300.0, 1100.0)
 			if th != 6 and Backdrop.liquid_at(th, p):
 				continue
 			var ok := true
 			for q in placed:
-				if p.distance_to(q) < 190.0:
+				if p.distance_to(q) < 230.0:
 					ok = false
 					break
 			if ok and _stronghold != null and is_instance_valid(_stronghold) and p.distance_to(_stronghold.position) < 300.0:

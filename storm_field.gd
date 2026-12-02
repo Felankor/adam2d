@@ -36,6 +36,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _pulse() -> void:
+	Scenery.blast(position, radius * 0.95, tick_dmg * 1.5)       # the field splinters trees and sets off barrels inside it
 	var hit: Array = []
 	for e in Field.near(position, radius + 80.0):
 		if e.dead or e.is_ally or e.kind == "pillar":

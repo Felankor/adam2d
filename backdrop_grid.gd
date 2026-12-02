@@ -9,6 +9,7 @@ var _tiles: Array[Backdrop] = []
 var _cell: Vector2i = Vector2i(1000000, 1000000)
 
 func _init() -> void:
+	z_index = -10                       # the terrain is the bottom layer: everything that lies on the ground (z -1: scenery, puddles, fire, forts) draws above it
 	for i in 9:
 		var t := Backdrop.new()
 		_tiles.append(t)

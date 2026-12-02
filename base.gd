@@ -173,7 +173,7 @@ var _heal_acc: float = 0.0
 var _anim: float = 0.0
 var _hurt: float = 0.0
 var _muzzle: float = 0.0
-const CHARGE_MAX := 1.5             # hold the right mouse button this long for a full charge
+const HOLD_CHARGE_MAX := 1.5        # hold the right mouse button this long for a full charge
 const CHARGE_MIN := 0.3             # released earlier than this: nothing is fired
 var charge_t: float = 0.0
 var _gat_spin: float = 0.0          # Gatling barrel turn (cycles)
@@ -848,6 +848,7 @@ func _tower_tick(delta: float) -> void:
 		e.take_damage(dmg * tmul * Ammo.rmul(e, ta), pen)
 		if not ta.is_empty():
 			Ammo.status(e, dmg, ta)
+		Scenery.blast(e.position, 55.0, dmg * 0.6)         # the arc also splinters trees and sets off barrels next to its target
 	add_charge(1.5 * float(mini(tower_targets(), best.size())))
 	_tower_flash = 1.0
 	Sfx.play(Weapons.SOUNDS[0], -8.0)
@@ -881,6 +882,7 @@ func _overload() -> void:
 		e.take_damage(dmg, pen)
 		if not e.dead:
 			e.shock(0.6)
+	Scenery.blast(position, Cards.TOWER_RANGE, dmg * 0.5)      # the discharge shakes everything in range, not only the mobs
 	_tower_flash = 1.0
 	Sfx.play("shield_hit", -2.0)
 	status.emit(Loc.t("Overload!"), "star")
@@ -902,6 +904,7 @@ func super_shock(shooter: Enemy, hit: float) -> void:
 	_tower_flash = 1.0
 	shooter.take_damage(dmg, Cards.CONDUIT_PEN * float(cn))
 	shooter.shock(2.0)
+	Scenery.blast(shooter.position, 70.0, dmg * 0.6)
 	Sfx.play("shield_hit", -2.0)
 	status.emit(Loc.t("Super Shock!"), "star")
 
@@ -1408,7 +1411,7 @@ func _process(delta: float) -> void:
 	if can_fire and has_gun() and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and _fire_cd <= 0.0:
 		if charge_t <= 0.0:
 			Sfx.play("beam_charge", -10.0)
-		charge_t = minf(charge_t + delta * atk_total(), CHARGE_MAX)
+		charge_t = minf(charge_t + delta * atk_total(), HOLD_CHARGE_MAX)
 	elif charge_t > 0.0:
 		if charge_t >= CHARGE_MIN and can_fire and _fire_cd <= 0.0:
 			_fire_charged(charge_t)
@@ -1539,7 +1542,7 @@ func _fire(angle: float, dmg: float, is_auto: bool, from: Vector2 = Vector2.INF,
 # The stored shot: as much damage as the weapon would have dealt while you charged (a bit more), in one bigger shot
 # that passes through several mobs. Fire-rate (cards, relics) charges it faster.
 func _fire_charged(t: float) -> void:
-	var f := t / CHARGE_MAX
+	var f := t / HOLD_CHARGE_MAX
 	var sps := atk_total() / float(Weapons.INTERVAL[weapon_tier])
 	var mult := clampf(sps * (t / atk_total()) * 1.35, 2.0, 40.0)
 	var dmg := float(Weapons.DAMAGE[weapon_tier]) * dmg_factor() * mult
@@ -1933,7 +1936,7 @@ func _draw_barrel(dir: Vector2, r: float) -> void:
 		PixelFx.disc(self, tip + dir * 5.0 * k, 12.0 * f * k, Color(col.r, col.g, col.b, 0.85))
 		PixelFx.disc(self, tip + dir * 5.0 * k, 6.0 * f * k, Color(1.0, 1.0, 0.9, 0.95))
 	if charge_t > 0.0:
-		var cf := charge_t / CHARGE_MAX
+		var cf := charge_t / HOLD_CHARGE_MAX
 		var cc: Color = Weapons.COLORS[w]
 		var pul := 0.5 + 0.5 * sin(_anim * (10.0 + 14.0 * cf))
 		PixelFx.disc(self, tip + dir * 6.0 * k, (6.0 + 22.0 * cf) * k, Color(cc.r, cc.g, cc.b, 0.3 + 0.35 * cf))
