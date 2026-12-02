@@ -344,7 +344,7 @@ static func _picks_made(b: Base) -> int:
 # The Core card to force into this offer, "" when none.
 static func forced_core(b: Base) -> String:
 	var id := CastleType.core_of(b.ctype)
-	if id == "" or int(b.cards.get(id, 0)) > 0:
+	if id == "" or int(b.cards.get(id, 0)) >= CastleType.core_min_of(b.ctype):
 		return ""
 	var made := _picks_made(b)
 	return id if (made == 0 or made >= CORE_SURE_PICKS) else ""
@@ -386,7 +386,7 @@ static func pool(b: Base) -> Array:
 			w *= minf(1.0 + 0.15 * float(held), 2.5)
 		else:
 			w = float(d["w"]) * minf(1.0 + 0.3 * float(held), 3.0)
-			if sid == CastleType.core_of(b.ctype) and int(b.cards.get(sid, 0)) == 0:
+			if sid == CastleType.core_of(b.ctype) and int(b.cards.get(sid, 0)) < CastleType.core_min_of(b.ctype):
 				w *= 3.0                                   # the Core card is never left to luck (see forced_core)
 		if w > 0.0:
 			out.append([sid, w])

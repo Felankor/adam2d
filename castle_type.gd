@@ -14,7 +14,7 @@ const DATA := {
 		"blurb": "A heavy gun on the roof. Aim and fire with the mouse. Cards: fire rate, heat, armor breaking, Rain of Fire."},
 	"shield": {"name": "Shield Castle", "gun": false, "tower": true, "turrets": 0, "starter": "eshield", "core": "coil", "tags": ["Shield"], "extra": ["attack", "health"], "col": Color(0.4, 0.8, 1.0),
 		"blurb": "No gun. An Energy Tower arcs lightning into the mobs, inside a big Energy Shield. Cards: shield, coils, Shatter, Aegis."},
-	"drone": {"name": "Drone Castle", "gun": false, "tower": false, "turrets": 2, "starter": "dronebay", "tags": ["Drone"], "extra": ["attack", "autorate", "health"], "col": Color(0.6, 1.0, 0.7),
+	"drone": {"name": "Drone Castle", "gun": false, "tower": false, "turrets": 2, "starter": "dronebay", "core": "dronebay", "core_min": 2, "tags": ["Drone"], "extra": ["attack", "autorate", "health"], "col": Color(0.6, 1.0, 0.7),
 		"blurb": "Two turrets and a flying drone. Cards: more drones, lances, missiles, arcs, Swarm Strike."},
 	"fortress": {"name": "Fortress Castle", "gun": true, "tower": false, "turrets": 0, "starter": "armor", "tags": ["Armor"], "extra": [], "col": Color(0.95, 0.75, 0.35),
 		"blurb": "Slow and plated. Armor turns into damage and thorns. Cards: Reactive Plating, Fortify, Iron Fist, Fortress Mode."},
@@ -36,6 +36,10 @@ static func valid(id: String) -> bool:
 # The Core card of a castle type: the one card its build stands on ("" when the type has none yet). See Cards.forced_core.
 static func core_of(id: String) -> String:
 	return str(info(id).get("core", "")) if id != "" else ""
+
+# How many copies of the Core card the castle should get early (the starter card counts): 1 unless the type says more.
+static func core_min_of(id: String) -> int:
+	return int(info(id).get("core_min", 1)) if id != "" else 1
 
 static func cname(id: String) -> String:
 	return str(info(id)["name"])
