@@ -12,11 +12,11 @@ signal burning(dps: float)
 signal status(text: String, kind: String)
 
 const TIER_NAMES := ["Hoverin Village", "High Town", "Flyin City", "Fortress of the Wind", "Capital", "Battlestation", "Juggernaut", "Dreadnaught", "Galactus", "Eye of End"]
-# The castle grows with its level, nothing is bought: the 1st level-up gives +5 max health, the 2nd +10, the 3rd +15
+# The castle grows with its level, nothing is bought: the 1st level-up gives +3 max health, the 2nd +6, the 3rd +9
 # and so on (multiples of HP_STEP), every level adds +0.3 armor, and every 10 levels the castle takes the look of the
-# next stage (TIER_NAMES). Health: 32 at level 1, 257 at level 10, 982 at level 20, about 6100 at level 50.
+# next stage (TIER_NAMES). Health: 32 at level 1, 167 at level 10, 602 at level 20, about 3700 at level 50.
 const BASE_HP := 32.0
-const HP_STEP := 5.0
+const HP_STEP := 3.0
 const ARMOR_PER_LEVEL := 0.3
 const LEVELS_PER_TIER := 10
 const TIER_COLORS := [
@@ -242,7 +242,7 @@ static func tier_of_level(lv: int) -> int:
 # Base max health for the current level, before cards, relics and the class.
 func level_hp() -> float:
 	var n := float(maxi(xp_level - 1, 0))                      # level-ups taken so far
-	return BASE_HP + HP_STEP * n * (n + 1.0) * 0.5            # +5, then +10, then +15 ...
+	return BASE_HP + HP_STEP * n * (n + 1.0) * 0.5            # +3, then +6, then +9 ...
 
 # The look follows the level.
 func sync_tier() -> void:
@@ -870,9 +870,21 @@ func _tower_tick(delta: float) -> void:
 	if stacks("tw_fire") > 0:
 		ta["ap_fire"] = stacks("tw_fire")
 	var tmul := Ammo.dmg_mult(ta)
-	for i in mini(tower_targets(), best.size()):
-		var e: Enemy = (best[i] as Array)[1]
-		_bolts.append([top, e.position, 0.16])
+	# Every bolt strikes a mob. With fewer mobs than bolts the spare bolts go to the same mobs (a boss, then the
+	# nearest, first), so a lone mob takes the damage of all the bolts together instead of wasting them.
+	for i in tower_targets():
+		var e: Enemy = null
+		for k in best.size():
+			var cand: Enemy = (best[(i + k) % best.size()] as Array)[1]
+			if not cand.dead:
+				e = cand
+				break
+		if e == null:
+			break                                              # everything in range is dead already
+		var spot := e.position
+		if i >= best.size():
+			spot += Vector2(randf_range(-9.0, 9.0), randf_range(-9.0, 9.0))     # spare bolts fan out so each arc stays visible
+		_bolts.append([top, spot, 0.16])
 		e.take_damage(dmg * tmul * Ammo.rmul(e, ta), pen)
 		if not ta.is_empty():
 			Ammo.status(e, dmg, ta)
