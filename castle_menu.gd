@@ -659,7 +659,7 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 		_tile(ttiles, "%.1f" % bolt, "Damage per bolt", "How much damage one bolt does to each mob it hits, after your damage stat points and Conduit.")
 		_tile(ttiles, "%.1f" % rate, "Bolts per second", "How many times the tower strikes each second. Attack speed makes it faster.")
 		_tile(ttiles, "%d" % tg, "Bolt targets", "How many mobs one strike hits at the same time. Each Tesla Coil adds one.")
-		_tile(ttiles, "%d" % int(Cards.TOWER_RANGE), "Tower range", "The tower only strikes mobs inside this distance.")
+		_tile(ttiles, "%d" % int(b.tower_range()), "Tower range", "The tower only strikes mobs inside this distance.")
 		_tile(ttiles, "%d" % int(Cards.CONDUIT_PEN * float(cn)), "Armor penetration", "Cancels this many points of enemy armor. Every Conduit adds more.")
 	elif b.ctype == "drone":
 		_heading("Damage source")

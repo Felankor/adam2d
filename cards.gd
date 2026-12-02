@@ -91,6 +91,7 @@ const WARDEN_DPS := 0.25           # each warden deals this share of the castle'
 
 # --- Shield Castle: the Energy Tower (no gun) ---
 const TOWER_RANGE := 560.0
+const REACH_STEPS := {"reach1": 0.10, "reach2": 0.15, "reach3": 0.20}        # tower range per step of the range line (Extended / Long / Far Coil)
 const TOWER_INTERVAL := 0.55       # seconds between bolts (attack speed makes it faster)
 const TOWER_DMG := 16.0            # per bolt, before the damage multipliers
 const COIL_N := 1                  # Tesla Coil: +1 bolt target per stack
@@ -193,6 +194,9 @@ const DATA := {
 	"stormfield": {"kind": "rule", "rar": 3, "tags": ["Shield"], "only": "shield", "max": 1, "req": {"Shield": 4}, "w": 1.2, "icon": "star", "name": "Storm Field", "val": "Aimed skill: key R", "text": "ACTIVE, skill key R (rebind in Settings): a circle follows your mouse, left click drops an electric field there for 5 s. Mobs inside take heavy lightning damage that ignores armor and are slowed by 40%. Right click cancels. Costs 40 Electrocharge, cooldown 12 s. Works together with the Aegis ultimate."},
 	"stormwide": {"kind": "rule", "rar": 2, "tags": ["Shield"], "only": "shield", "needs": "stormfield", "max": 2, "req": {"Shield": 4}, "w": 1.4, "icon": "star", "name": "Wide Field", "val": "Storm Field +30% size", "text": "The Storm Field circle is 30% wider per copy."},
 	"stormfast": {"kind": "rule", "rar": 2, "tags": ["Shield"], "only": "shield", "needs": "stormfield", "max": 2, "req": {"Shield": 4}, "w": 1.4, "icon": "star", "name": "Fast Recharge", "val": "Storm Field cooldown -20%", "text": "The Storm Field recharges 20% faster per copy."},
+	"reach1": {"kind": "rule", "rar": 1, "tags": ["Shield"], "only": "shield", "max": 1, "req": {"Shield": 1}, "w": 1.8, "icon": "sight", "name": "Extended Coil", "val": "Tower range +10%", "text": "The Energy Tower reaches 10% farther. The first step of the range line: Long Coil and Far Coil follow."},
+	"reach2": {"kind": "rule", "rar": 2, "tags": ["Shield"], "only": "shield", "needs": "reach1", "max": 1, "req": {"Shield": 2}, "w": 1.5, "icon": "sight", "name": "Long Coil", "val": "Tower range +15%", "text": "The Energy Tower reaches 15% farther (needs Extended Coil)."},
+	"reach3": {"kind": "rule", "rar": 3, "tags": ["Shield"], "only": "shield", "needs": "reach2", "max": 1, "req": {"Shield": 3}, "w": 1.2, "icon": "sight", "name": "Far Coil", "val": "Tower range +20%", "text": "The Energy Tower reaches 20% farther (needs Long Coil). All three steps: +45%."},
 	"tw_fire": {"kind": "rule", "rar": 2, "tags": ["Shield"], "only": "shield", "max": 3, "req": {"Shield": 2}, "w": 1.5, "icon": "flame", "name": "Plasma Coil", "val": "FIRE bolts", "text": "Fire: tower bolts burn mobs (30% of the bolt per second, 3 s) and deal 10% more."},
 	# ---- Fortress Castle: thorns with an element ----
 	"fort_fire": {"kind": "rule", "rar": 2, "tags": ["Armor"], "only": "fortress", "needs": "thorns", "max": 3, "req": {"Armor": 2}, "w": 1.4, "icon": "flame", "name": "Molten Plating", "val": "Thorns burn", "text": "Mobs hurt by your Thorns catch fire: 40% of the thorn damage per second for 3 s."},

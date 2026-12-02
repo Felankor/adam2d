@@ -226,6 +226,13 @@ func drone_count() -> int:
 func tower_targets() -> int:
 	return 1 + Cards.COIL_N * stacks("coil")
 
+# How far the Energy Tower strikes: 560, plus the steps of the range line (Extended / Long / Far Coil).
+func tower_range() -> float:
+	var k := 1.0
+	for id in Cards.REACH_STEPS.keys():
+		k += float(Cards.REACH_STEPS[id]) * float(stacks(str(id)))
+	return Cards.TOWER_RANGE * k
+
 func body_radius() -> float:
 	return (42.0 + tier * 5.0) * CastleArt.SCALE
 
@@ -839,11 +846,11 @@ func _tower_tick(delta: float) -> void:
 	if _tower_cd > 0.0:
 		return
 	var best: Array = []
-	for e in Field.near(position, Cards.TOWER_RANGE):
+	for e in Field.near(position, tower_range()):
 		if e.dead or e.is_ally:
 			continue
 		var d := position.distance_to(e.position)
-		if d <= Cards.TOWER_RANGE + e.radius * 0.5:
+		if d <= tower_range() + e.radius * 0.5:
 			best.append([d, e])
 	if best.is_empty():
 		_tower_cd = 0.1
@@ -911,10 +918,10 @@ func _overload() -> void:
 	var pen := Cards.CONDUIT_PEN * float(cn)
 	var top := position + _tower_top()
 	var shown := 0
-	for e in Field.near(position, Cards.TOWER_RANGE):
+	for e in Field.near(position, tower_range()):
 		if e.dead or e.is_ally or e.kind == "pillar":
 			continue
-		if position.distance_to(e.position) > Cards.TOWER_RANGE + e.radius * 0.5:
+		if position.distance_to(e.position) > tower_range() + e.radius * 0.5:
 			continue
 		if shown < 14:
 			_bolts.append([top, e.position, 0.3])
@@ -922,7 +929,7 @@ func _overload() -> void:
 		e.take_damage(dmg, pen)
 		if not e.dead:
 			e.shock(0.6)
-	Scenery.blast(position, Cards.TOWER_RANGE, dmg * 0.5)      # the discharge shakes everything in range, not only the mobs
+	Scenery.blast(position, tower_range(), dmg * 0.5)      # the discharge shakes everything in range, not only the mobs
 	_tower_flash = 1.0
 	Sfx.play("shield_hit", -2.0)
 	status.emit(Loc.t("Overload!"), "star")
