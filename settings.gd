@@ -1,7 +1,7 @@
 class_name Settings
 extends RefCounted
 
-const PATH := "user://settings.cfg"
+static var PATH: String = DevData.p("settings.cfg")
 # The game is designed for a 1920x1080 virtual screen. Godot scales it to
 # the real window, so 1080p, 2K (1440p) and 4K monitors all look sharp.
 const WORLD_SIZE := Vector2(1920, 1080)

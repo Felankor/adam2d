@@ -3,7 +3,7 @@ extends RefCounted
 
 # Phase 2: the Hub profile. One file for the whole hub game (castle, gold, inventory, stash, cleared maps),
 # independent from the old wave-mode save slots.
-const PATH := "user://hub_profile.json"
+static var PATH: String = DevData.p("hub_profile.json")
 
 static var data: Dictionary = {}
 static var _loaded: bool = false

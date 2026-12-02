@@ -5,7 +5,7 @@ extends RefCounted
 # what it starts with, and which level-up cards can ever be offered. Only the Attack Castle is open at first;
 # every finished game opens the next one (the order of IDS). Old saves and the Hub have type "" = no limits.
 const IDS := ["attack", "shield", "drone", "fortress", "phantom", "refugee"]
-const PATH := "user://castle_unlocks.json"
+static var PATH: String = DevData.p("castle_unlocks.json")
 
 # gun: has the main gun | tower: Energy Tower instead | turrets: auto-turrets at the start | starter: the first card (it opens the build's rule cards)
 # tags: card tags that can be offered | extra: stat cards without a tag that fit | col: card colour

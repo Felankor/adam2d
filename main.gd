@@ -893,6 +893,8 @@ func _show_banner(text: String, important: bool = false) -> void:
 func _process(delta: float) -> void:
 	_update_cursor()
 	_plog_tick(delta)
+	if bool(_dbg.get("god", false)) and base != null and not game_over:
+		base.hp = base.max_hp                              # debug god mode (End key)
 	if base != null and base.picks > 0 and not game_over and not levelup_menu.visible and not castle_menu.visible and not pause_menu.visible and not hud_editor.visible and not hub_panel.visible and not _manual_paused and (chapter_scene == null or not chapter_scene.blocking()):
 		_open_levelup()
 	_update_camera(delta)
@@ -2466,7 +2468,9 @@ func _on_hire(kind: String) -> void:
 # ---------- Input: Esc menu, pause, shop, skills ----------
 
 # --- Debug switches for finding what costs frame time (watch the window title and the FPS counter) ---
-#  F6 weather  F7 backdrop  F8 hide enemies  F9 freeze enemies  F10 HUD  F4 ship wakes+markers  F3 call this chapter's boss
+#  F6 weather  F7 backdrop  F8 hide enemies  F9 freeze enemies  F10 HUD  F4 ship wakes+markers
+# Test helpers (debug builds only):  F2 fill the Electrocharge bar  F3 call this chapter's boss  PageUp +1 level
+#  PageDown clear the wave and go on  Insert +100000 gold  End god mode (the window title shows it)
 var _dbg: Dictionary = {}
 
 func _debug_key(k: int) -> bool:
@@ -2509,6 +2513,23 @@ func _debug_key(k: int) -> bool:
 			hl.visible = not hl.visible
 			name = "hud"
 			_dbg[name] = not hl.visible
+		KEY_PAGEUP:
+			_gain_xp(maxi(Base.xp_needed(base.xp_level) - base.xp, 1))      # one level up
+			return true
+		KEY_PAGEDOWN:
+			for n in get_tree().get_nodes_in_group("enemies"):                # clear the wave: kill the small mobs, move on
+				var e := n as Enemy
+				if e != null and not e.dead and e.kind != "boss" and e.kind != "minicastle":
+					e.barrier_kill()
+			_level_cleared()
+			return true
+		KEY_INSERT:
+			coins += 100000
+			_update_label()
+			return true
+		KEY_END:
+			_dbg["god"] = not bool(_dbg.get("god", false))                  # the castle cannot die
+			name = "god"
 		_:
 			return false
 	var t := "Castle in the Sky  OFF:"

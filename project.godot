@@ -15,10 +15,18 @@ run/main_scene="res://menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
+[autoload]
+
+GodotAssistantRuntime="*res://addons/godot_assistant/runtime_autoload.gd"
+
 [display]
 
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_assistant/plugin.cfg")
 
 [physics]
 
@@ -30,11 +38,3 @@ rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-
-[editor_plugins]
-
-enabled=PackedStringArray("res://addons/godot_assistant/plugin.cfg")
-
-[autoload]
-
-GodotAssistantRuntime="*res://addons/godot_assistant/runtime_autoload.gd"

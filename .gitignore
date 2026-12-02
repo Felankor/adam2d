@@ -7,6 +7,13 @@
 *.apk
 *.aab
  
+# Claude Code test bridge (a local tool for play-testing; it is not part of the game)
+/addons/godot_assistant/
+
+# Claude Code settings and hooks (a local tool setup; .claude is a junction to .godmode)
+/.claude/
+/.godmode/
+
 # OS / editor junk
 .DS_Store
 Thumbs.db

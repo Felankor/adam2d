@@ -8,9 +8,9 @@ const SAVE_VERSION := 6
 # Every save lives in its own slot file under user://saves/, so starting a new game can never
 # overwrite another slot. Each slot keeps a rolling backup (.bak) of its previous save.
 const SLOT_COUNT := 3
-const SAVE_DIR := "user://saves"
-const LEGACY_PATH := "user://savegame.json"
-const LEGACY_BAK := "user://savegame.bak"
+static var SAVE_DIR: String = DevData.p("saves")                    # user://dev/saves in a test run (see DevData)
+static var LEGACY_PATH: String = DevData.p("savegame.json")
+static var LEGACY_BAK: String = DevData.p("savegame.bak")
 
 static var difficulty: int = 0               # 0 = Beginner, 1 = Seasoned
 static var pending_load: Dictionary = {}     # filled by the menu when a save is loaded
