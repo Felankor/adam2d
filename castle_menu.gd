@@ -50,43 +50,17 @@ class StatBar extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var u := 3.0
-		var w := floorf(size.x / u) * u
-		var h := floorf(size.y / u) * u
-		var bronze := [Color(0.08, 0.04, 0.03), Color(0.33, 0.2, 0.1), Color(0.5, 0.31, 0.14), Color(0.68, 0.46, 0.2), Color(0.92, 0.78, 0.47)]
-		# bronze beam around the tube
-		draw_rect(Rect2(0, 0, w, h), bronze[0])
-		draw_rect(Rect2(u, u, w - 2.0 * u, h - 2.0 * u), bronze[2])
-		draw_rect(Rect2(u, u, w - 2.0 * u, u), bronze[4])
-		draw_rect(Rect2(u, 2.0 * u, w - 2.0 * u, u), bronze[3])
-		draw_rect(Rect2(u, h - 3.0 * u, w - 2.0 * u, u), bronze[1])
-		for rx in [u + 3.0, w - u - 6.0]:
-			draw_rect(Rect2(rx, h * 0.5 - 3.0, 3.0, 6.0), bronze[1])
-			draw_rect(Rect2(rx, h * 0.5 - 3.0, 3.0, 3.0), bronze[4])
-		# dark trough
-		var x := 4.0 * u
-		var y := 3.0 * u
-		var tw := w - 8.0 * u
-		var th := h - 6.0 * u
-		draw_rect(Rect2(x - 3.0, y - 3.0, tw + 6.0, th + 6.0), Color(0.03, 0.02, 0.06))
-		draw_rect(Rect2(x, y, tw, th), Color(0.07, 0.05, 0.1))
+		# the same tube as the HUD bars (TubeArt): bronze beam, banded and dithered liquid, glass streak
+		var wc := int(size.x / TubeArt.U)
+		var hc := int(size.y / TubeArt.U)
 		var f := clampf(value / maxf(max_value, 0.001), 0.0, 1.0)
-		var fw := floorf(tw * f / u) * u
-		if fw > 0.0:
-			var rows: Array = [col.darkened(0.7), col.lightened(0.7), col.lightened(0.35), col, col.darkened(0.22), col.darkened(0.5)]
-			var rh := th / float(rows.size())
-			for i in rows.size():
-				draw_rect(Rect2(x, y + floorf(float(i) * rh / u) * u, fw, ceilf(rh / u) * u), rows[i])
-			var glint := fposmod(_t * 120.0, tw + 160.0) - 80.0
-			var g0 := clampf(glint, 0.0, fw)
-			var g1 := clampf(glint + 5.0 * u, 0.0, fw)
-			if g1 > g0:
-				draw_rect(Rect2(x + g0, y + u, g1 - g0, u), Color(1, 1, 1, 0.5))
-			draw_rect(Rect2(x + fw - u, y + u, u, th - 2.0 * u), Color(1, 1, 1, 0.7))
-		# glass streak across the top, even over the empty part
-		draw_rect(Rect2(x + 2.0 * u, y + 2.0, tw - 4.0 * u, 2.0), Color(1, 1, 1, 0.14))
+		TubeArt.draw_liquid(self, Vector2.ZERO, wc, f, col, _t, hc)
+		TubeArt.draw_frame(self, Vector2.ZERO, wc, hc)
+		var inn := TubeArt.inner_rect(Vector2.ZERO, wc, hc)
+		var x := inn.position.x
+		var tw := inn.size.x
 		var fsz := TextFit.best_size(PixelUI.ui_font(), text, PixelUI.mfs(20), tw - 24.0)
-		var base_y := y + th * 0.5 + float(fsz) * 0.35
+		var base_y := inn.position.y + inn.size.y * 0.5 + float(fsz) * 0.35
 		var cut := text.find("   ")
 		if cut > 0:
 			# name on the left, the numbers lined up on the right

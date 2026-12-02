@@ -370,6 +370,18 @@ static func plate(bg: Color, accent: Color, unit: int = 2) -> StyleBoxTexture:
 		_boxes[key] = sb
 	return (_boxes[key] as StyleBoxTexture).duplicate() as StyleBoxTexture
 
+# Four tiny rivet domes just inside the corners of a rect (skill slots, helper plates, pop-ups): the same detail as the
+# HUD beam. `inset` is the distance from the edge to the middle of a rivet.
+static func rivets(ci: CanvasItem, r: Rect2, inset: float = 7.0) -> void:
+	var hi := Color(0.92, 0.78, 0.47)
+	var light := Color(0.68, 0.46, 0.2)
+	var mid := Color(0.33, 0.2, 0.1)
+	for p: Vector2 in [Vector2(inset, inset), Vector2(r.size.x - inset, inset), Vector2(inset, r.size.y - inset), Vector2(r.size.x - inset, r.size.y - inset)]:
+		var q := (r.position + p).round()
+		ci.draw_rect(Rect2(q - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), mid)
+		ci.draw_rect(Rect2(q - Vector2(3.0, 3.0), Vector2(4.0, 4.0)), light)
+		ci.draw_rect(Rect2(q - Vector2(3.0, 3.0), Vector2(2.0, 2.0)), hi)
+
 # A window / button frame: dark outline, a lit upper-left edge and a shaded lower-right edge, notched corners.
 # `unit` is how many screen pixels one art pixel takes (3 matches the sprites).
 static func box(bg: Color, border: Color, unit: int = 3, inverted: bool = false) -> StyleBoxTexture:

@@ -17,17 +17,18 @@ const LIP := Color(0.03, 0.02, 0.06)
 
 static var _frames: Dictionary = {}
 
-# The beam for a tube `wc` art pixels wide (the inside is transparent: the liquid is drawn under it).
-static func frame_tex(wc: int) -> Texture2D:
-	if _frames.has(wc):
-		return _frames[wc]
-	var img := Image.create(wc, HC, false, Image.FORMAT_RGBA8)
+# The beam for a tube `wc` art pixels wide and `hc` high (the inside is transparent: the liquid is drawn under it).
+static func frame_tex(wc: int, hc: int = HC) -> Texture2D:
+	var key := wc * 100 + hc
+	if _frames.has(key):
+		return _frames[key]
+	var img := Image.create(wc, hc, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	for y in HC:
+	for y in hc:
 		for x in wc:
 			var dt := y
 			var dl := x
-			var db := HC - 1 - y
+			var db := hc - 1 - y
 			var dr := wc - 1 - x
 			var d := mini(mini(dt, dl), mini(db, dr))
 			var lit := d == dt or d == dl
@@ -39,7 +40,7 @@ static func frame_tex(wc: int) -> Texture2D:
 				2: c = (LIGHT if ck else BASE) if lit else (BASE if ck else MID)
 				3: c = LIP
 			img.set_pixel(x, y, c)
-	for cc: Vector2i in [Vector2i(0, 0), Vector2i(wc - 1, 0), Vector2i(0, HC - 1), Vector2i(wc - 1, HC - 1)]:
+	for cc: Vector2i in [Vector2i(0, 0), Vector2i(wc - 1, 0), Vector2i(0, hc - 1), Vector2i(wc - 1, hc - 1)]:
 		img.set_pixel(cc.x, cc.y, Color(0, 0, 0, 0))
 	# a rivet dome at each end
 	for cx in [2, wc - 3]:
@@ -50,34 +51,39 @@ static func frame_tex(wc: int) -> Texture2D:
 				var rc := MID if (i > 0 or j > 0) else LIGHT
 				if i == 0 and j == 0:
 					rc = HI
-				img.set_pixel(cx + i, HC / 2 + j, rc)
-	_frames[wc] = ImageTexture.create_from_image(img)
-	return _frames[wc]
+				img.set_pixel(cx + i, hc / 2 + j, rc)
+	_frames[key] = ImageTexture.create_from_image(img)
+	return _frames[key]
 
-# The size of the frame on screen for a tube `wc` art pixels wide.
-static func size_of(wc: int) -> Vector2:
-	return Vector2(float(wc), float(HC)) * U
+# The size of the frame on screen.
+static func size_of(wc: int, hc: int = HC) -> Vector2:
+	return Vector2(float(wc), float(hc)) * U
 
 # The glass inside a frame placed at `pos`.
-static func inner_rect(pos: Vector2, wc: int) -> Rect2:
-	return Rect2(pos + Vector2(4.0, 4.0) * U, Vector2(float(wc - 8), float(HC - 8)) * U)
+static func inner_rect(pos: Vector2, wc: int, hc: int = HC) -> Rect2:
+	return Rect2(pos + Vector2(4.0, 4.0) * U, Vector2(float(wc - 8), float(hc - 8)) * U)
 
 # Trough and liquid (call before drawing the frame). `frac` 0..1, `col` the liquid, `t` time for the glint.
-static func draw_liquid(ci: CanvasItem, pos: Vector2, wc: int, frac: float, col: Color, t: float) -> void:
-	var inn := inner_rect(pos, wc)
-	ci.draw_rect(inn, Color(0.03, 0.02, 0.06))
-	ci.draw_rect(Rect2(inn.position + Vector2(0.0, U * 2.0), Vector2(inn.size.x, inn.size.y - U * 2.0)), Color(0.06, 0.045, 0.09))
+# The liquid is shaded top to bottom in five bands (light, light, colour, dark, darker) with a 2 px dither where
+# two bands meet, whatever the height of the tube.
+static func draw_liquid(ci: CanvasItem, pos: Vector2, wc: int, frac: float, col: Color, t: float, hc: int = HC, trough: bool = true) -> void:
+	var inn := inner_rect(pos, wc, hc)
+	if trough:
+		ci.draw_rect(inn, Color(0.03, 0.02, 0.06))
+		ci.draw_rect(Rect2(inn.position + Vector2(0.0, U * 2.0), Vector2(inn.size.x, inn.size.y - U * 2.0)), Color(0.06, 0.045, 0.09))
 	var fw := floorf(inn.size.x * clampf(frac, 0.0, 1.0) / U) * U
 	if fw <= 0.0:
 		return
-	var rows: Array = [col.lightened(0.6), col.lightened(0.28), col, col.darkened(0.26), col.darkened(0.55)]
+	var bands: Array = [col.lightened(0.6), col.lightened(0.28), col, col.darkened(0.26), col.darkened(0.55)]
 	var cells := int(fw / U)
-	for r in rows.size():
+	var ih := hc - 8
+	for r in ih:
+		var p := (float(r) + 0.5) / float(ih) * 4.999
+		var bi := int(p)
 		var y := inn.position.y + float(r) * U
-		ci.draw_rect(Rect2(inn.position.x, y, fw, U), rows[r])
-		if r == 1 or r == 3:
-			# the dither between two bands: every other pixel takes the colour of the band below
-			var below: Color = rows[r + 1]
+		ci.draw_rect(Rect2(inn.position.x, y, fw, U), bands[bi])
+		if p - float(bi) > 0.55 and bi < 4:
+			var below: Color = bands[bi + 1]
 			for i in range(r % 2, cells, 2):
 				ci.draw_rect(Rect2(inn.position.x + float(i) * U, y, U, U), below)
 	# glass: a bright streak under the top edge and a soft shade at the bottom
@@ -91,7 +97,6 @@ static func draw_liquid(ci: CanvasItem, pos: Vector2, wc: int, frac: float, col:
 		ci.draw_rect(Rect2(inn.position.x + g0, inn.position.y + U, g1 - g0, U), Color(1, 1, 1, 0.35))
 	# the meniscus: the end of the liquid is bright
 	ci.draw_rect(Rect2(inn.position.x + fw - U, inn.position.y + U, U, inn.size.y - U * 2.0), Color(1, 1, 1, 0.6))
-
 # Electrocharge liquid: deep blue when low, a brighter electric blue as it fills, with a slow glow when full.
 static func liquid_color(frac: float, t: float) -> Color:
 	var c := Color(0.12, 0.38, 0.85).lerp(Color(0.3, 0.72, 1.0), clampf(frac, 0.0, 1.0))
@@ -99,10 +104,10 @@ static func liquid_color(frac: float, t: float) -> Color:
 		c = c.lerp(Color(0.6, 0.9, 1.0), 0.18 + 0.12 * sin(t * 6.0))
 	return c
 
-static func draw_frame(ci: CanvasItem, pos: Vector2, wc: int) -> void:
-	ci.draw_texture_rect(frame_tex(wc), Rect2(pos, size_of(wc)), false)
+static func draw_frame(ci: CanvasItem, pos: Vector2, wc: int, hc: int = HC) -> void:
+	ci.draw_texture_rect(frame_tex(wc, hc), Rect2(pos, size_of(wc, hc)), false)
 	# the beam is lit from above: a soft shadow under it falls on whatever is below
-	ci.draw_rect(Rect2(pos.x + U, pos.y + float(HC) * U, float(wc - 2) * U, 2.0), Color(0, 0, 0, 0.35))
+	ci.draw_rect(Rect2(pos.x + U, pos.y + float(hc) * U, float(wc - 2) * U, 2.0), Color(0, 0, 0, 0.35))
 
 # ---------------------------------------------------------------------------------------------------------------
 

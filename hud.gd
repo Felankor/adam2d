@@ -764,51 +764,23 @@ func _boss_element() -> String:
 	return ""
 
 func _boss_bar(c: Vector2, w: float, h: float, frac: float, ghost: float, title: String, hp_text: String, tint: Color = Color(0, 0, 0, 0)) -> void:
-	var u := 3.0
-	var x := roundf(c.x - w * 0.5)
-	var y := roundf(c.y)
-	var cap := 30.0
-	# bronze beam with end caps
-	var fx := x - cap
-	var fw_ := w + cap * 2.0
-	var bronze := [Color(0.08, 0.04, 0.03), Color(0.33, 0.2, 0.1), Color(0.5, 0.31, 0.14), Color(0.68, 0.46, 0.2), Color(0.92, 0.78, 0.47)]
-	var ft := y - 9.0
-	var fh := h + 18.0
-	ci.draw_rect(Rect2(fx - 3.0, ft - 3.0, fw_ + 6.0, fh + 6.0), bronze[0])
-	ci.draw_rect(Rect2(fx, ft, fw_, fh), bronze[2])
-	ci.draw_rect(Rect2(fx, ft, fw_, 3.0), bronze[4])
-	ci.draw_rect(Rect2(fx, ft + 3.0, fw_, 3.0), bronze[3])
-	ci.draw_rect(Rect2(fx, ft + fh - 6.0, fw_, 3.0), bronze[1])
-	ci.draw_rect(Rect2(fx, ft + fh - 3.0, fw_, 3.0), bronze[0])
-	for rx in [fx + 12.0, fx + fw_ - 15.0]:
-		ci.draw_rect(Rect2(rx, y + h * 0.5 - 6.0, 6.0, 12.0), bronze[1])
-		ci.draw_rect(Rect2(rx, y + h * 0.5 - 6.0, 3.0, 3.0), bronze[4])
-	# dark trough
-	ci.draw_rect(Rect2(x - 3.0, y - 3.0, w + 6.0, h + 6.0), Color(0.03, 0.02, 0.06))
-	ci.draw_rect(Rect2(x, y, w, h), Color(0.07, 0.05, 0.12))
-	var fw := floorf(w * frac / u) * u
-	var gw := floorf(w * ghost / u) * u
-	if gw > fw:
-		ci.draw_rect(Rect2(x + fw, y, gw - fw, h), Color(1.0, 0.82, 0.95, 0.85))
-		ci.draw_rect(Rect2(x + fw, y, gw - fw, u), Color(1, 1, 1, 0.9))
-	if fw > 0.0:
-		# glass tube shading: dark rim, bright top, body, soft bottom reflection
-		var rows: Array = [Color(0.2, 0.05, 0.3), Color(0.9, 0.7, 1.0), Color(0.78, 0.45, 1.0), Color(0.66, 0.3, 0.96), Color(0.58, 0.22, 0.9), Color(0.55, 0.2, 0.86), Color(0.5, 0.17, 0.8), Color(0.42, 0.12, 0.68), Color(0.3, 0.07, 0.5)]
-		if tint.a > 0.0:
-			rows = [tint.darkened(0.75), tint.lightened(0.7), tint.lightened(0.4), tint, tint.darkened(0.08), tint.darkened(0.15), tint.darkened(0.25), tint.darkened(0.4), tint.darkened(0.6)]
-		var rh := h / float(rows.size())
-		for i in rows.size():
-			ci.draw_rect(Rect2(x, y + floorf(float(i) * rh / u) * u, fw, ceilf(rh / u) * u), rows[i])
-		var glint := fposmod(_t * 140.0, w + 160.0) - 80.0
-		var g0 := clampf(glint, 0.0, fw)
-		var g1 := clampf(glint + 5.0 * u, 0.0, fw)
-		if g1 > g0:
-			ci.draw_rect(Rect2(x + g0, y + u, g1 - g0, u), Color(1, 1, 1, 0.55))
-		ci.draw_rect(Rect2(x + fw - u, y + u, u, h - u * 2.0), Color(1, 1, 1, 0.75))
-	# glass streak across the top, even over the empty part
-	ci.draw_rect(Rect2(x + u * 2.0, y + u * 2.0, w - u * 4.0, 2.0), Color(1, 1, 1, 0.12))
-	_tx(Vector2(x, y - 16.0), title, 20, Color(0.95, 0.82, 1.0) if tint.a <= 0.0 else tint.lerp(Color.WHITE, 0.6), HORIZONTAL_ALIGNMENT_CENTER, w, 4)
-	_tx(Vector2(x, y + h * 0.5 + 9.0), hp_text, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, w, 4)
+	# A TubeArt tube (the same bronze beam and banded glass as the health bars); the trail of recent damage is a pale
+	# layer of liquid under the real one.
+	var u := TubeArt.U
+	var hc := int(roundf(h / u)) + 8
+	var wc := int(w / u) + 8
+	var size := TubeArt.size_of(wc, hc)
+	var pos := Vector2(roundf(c.x - size.x * 0.5), roundf(c.y) - 4.0 * u)
+	var col := Color(0.66, 0.3, 0.96) if tint.a <= 0.0 else tint
+	var inn := TubeArt.inner_rect(pos, wc, hc)
+	if ghost > frac:
+		TubeArt.draw_liquid(ci, pos, wc, ghost, Color(1.0, 0.82, 0.95), _t, hc)
+		TubeArt.draw_liquid(ci, pos, wc, frac, col, _t, hc, false)
+	else:
+		TubeArt.draw_liquid(ci, pos, wc, frac, col, _t, hc)
+	TubeArt.draw_frame(ci, pos, wc, hc)
+	_tx(Vector2(inn.position.x, pos.y - 4.0), title, 20, Color(0.95, 0.82, 1.0) if tint.a <= 0.0 else tint.lerp(Color.WHITE, 0.6), HORIZONTAL_ALIGNMENT_CENTER, inn.size.x, 4)
+	_tx(Vector2(inn.position.x, inn.position.y + inn.size.y * 0.5 + 9.0), hp_text, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, inn.size.x, 4)
 
 # Bright rim on the moving end of a liquid; `grows_right` is true when the liquid extends to the left of x.
 func _tube_end(x: float, ty: float, th: float, k: float, liquid_left_of_x: bool) -> void:
@@ -1088,6 +1060,7 @@ func _draw_coins(s: Vector2) -> void:
 	var tw := _tw("gold", "x %d" % coins, 32)
 	var plate := Rect2(pos - Vector2(14.0, 10.0), Vector2(maxf(56.0 + tw + 30.0, 150.0), 62.0))
 	ci.draw_style_box(PixelUI.plate(Color(0.07, 0.05, 0.04, 0.9), PixelUI.BRONZE, 3), plate)
+	PixelUI.rivets(ci, plate, 8.0)
 	ci.draw_texture_rect(CoinTex.get_texture(), Rect2(pos, Vector2(42, 42)), false)
 	_text(pos + Vector2(56, 33), "x %d" % coins, 32, Color(1.0, 0.9, 0.3))
 
@@ -1288,6 +1261,7 @@ func _draw_info() -> void:
 		var mw := _tw("info", info_msg, 20) + 32.0
 		var mr := Rect2(r.end.x + 12.0, r.position.y + 8.0, mw, mh)
 		ci.draw_style_box(PixelUI.plate(Color(0.07, 0.05, 0.04, 0.92), Color(1.0, 0.8, 0.3), 2), mr)
+		PixelUI.rivets(ci, mr, 6.0)
 		_tx(Vector2(mr.position.x + 16.0, mr.position.y + mh - 11.0), info_msg, 20, Color(1.0, 0.92, 0.6), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 4)
 	if show_debug and info_detail != "":
 		var y := part_rect("helpers").end.y + 12.0
@@ -1320,6 +1294,7 @@ func _draw_helpers() -> void:
 		var dim := n == 0
 		var pr := Rect2(x, y, ps.x, ps.y)
 		ci.draw_style_box(PixelUI.plate(Color(0.07, 0.05, 0.04, 0.9), Color(0.55, 0.45, 0.3) if dim else Color(0.85, 0.65, 0.2), 2), pr)
+		PixelUI.rivets(ci, pr, 6.0)
 		var iy := y + (ps.y - 40.0) * 0.5
 		Icons.draw(ci, kind, Vector2(x + 10.0, iy), 40.0 / 64.0, true)
 		if dim:
