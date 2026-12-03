@@ -873,6 +873,9 @@ func _make_sprite() -> void:
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sprite.texture = (_art["tex"] as Array)[0]
 	add_child(_sprite)
+	var sfx := StatusFx.new()                       # flames, bubbles, ice ... drawn above the body
+	sfx.e = self
+	add_child(sfx)
 	_update_sprite()
 
 func _update_sprite() -> void:
@@ -1028,6 +1031,8 @@ func ignite(dps: float, dur: float, ember: int = 0) -> void:
 		dps *= 0.4
 	elif el == "water":
 		dur *= 0.5
+	if _burn_t <= 0.0:
+		StatusFx.burst(get_parent(), "ignite", position, radius)
 	_burn_dps = maxf(_burn_dps, dps)
 	_burn_t = maxf(_burn_t, dur)
 	_ember = maxi(_ember, ember)
@@ -1037,6 +1042,8 @@ func poison(dps: float, dur: float, plague: int = 0) -> void:
 		return
 	if kind == "boss":
 		dps *= 0.6                                      # bosses shrug most of it off
+	if _poison_t <= 0.0:
+		StatusFx.burst(get_parent(), "poison", position, radius)
 	_poison_dps = maxf(_poison_dps, dps)
 	_poison_t = maxf(_poison_t, dur)
 	_plague = maxi(_plague, plague)
@@ -1063,7 +1070,7 @@ func chill(n: int, shatter: int = 0) -> void:
 		_chill = 0
 		var big := kind in ["apoctank", "fallen", "titan", "trollking", "antking", "antqueen", "arachne", "demon", "carrier", "pillar"]
 		_frozen_t = Ammo.FREEZE_TIME * (0.4 if big else 1.0)       # bosses and elites thaw much sooner
-		Fx.spawn(get_parent(), "spark", position, Color(0.7, 0.92, 1.0), "", 1.6, 0.4)
+		StatusFx.burst(get_parent(), "freeze", position, radius)
 		Sfx.play("shield_hit", -6.0)
 
 func _status_tick(delta: float) -> void:
@@ -1086,7 +1093,6 @@ func _status_tick(delta: float) -> void:
 		_burn_tick -= delta
 		if _burn_tick <= 0.0:
 			_burn_tick = 0.5
-			Fx.spawn(get_parent(), "spark", position + Vector2(randf_range(-0.5, 0.5), randf_range(-0.6, 0.2)) * radius, Color(1.0, 0.5, 0.1), "", 0.6, 0.3)
 			if _burn_acc >= 1.0:
 				var d := _burn_acc
 				_burn_acc = 0.0
@@ -1100,7 +1106,6 @@ func _status_tick(delta: float) -> void:
 		_poison_tick -= delta
 		if _poison_tick <= 0.0:
 			_poison_tick = 0.6
-			Fx.spawn(get_parent(), "spark", position + Vector2(randf_range(-0.5, 0.5), randf_range(-0.6, 0.2)) * radius, Color(0.45, 1.0, 0.3), "", 0.55, 0.3)
 			if _poison_acc >= 1.0:
 				var pd := _poison_acc
 				_poison_acc = 0.0
@@ -1488,6 +1493,11 @@ func _draw_armor_tag(origin: Vector2, ci: CanvasItem = null) -> void:
 	cv.draw_string(font, origin + Vector2(15, 11), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.fs(12), Color.WHITE)
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("Enemy.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	if preview:
 		_walk += delta * 3.0
 		_update_sprite()
@@ -1924,6 +1934,11 @@ func _draw_wake() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("Enemy.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	if view_rect.size.x > 0.0 and not view_rect.has_point(position):
 		return
 	if not dbg_no_extras:

@@ -32,6 +32,11 @@ static func make_nest(level: int) -> Nest:
 	return n
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("nest.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_tick_common(delta)
 	_anim += delta
 	_hatch_cd -= delta
@@ -48,6 +53,11 @@ const SQ := 0.82                                      # sin(camera elevation): a
 const SPIKES := 9
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("nest.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var r := radius * 1.2
 	var flash := clampf(_flash / 0.12, 0.0, 1.0)
 	var pulse := 0.5 + 0.5 * sin(_anim * (7.0 if frenzy else 2.5 + pressure * 4.5))

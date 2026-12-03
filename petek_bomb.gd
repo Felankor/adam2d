@@ -23,6 +23,11 @@ func _ready() -> void:
 	position = start
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("petek_bomb.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	if _burst >= 0.0:
 		_burst += delta
@@ -48,6 +53,11 @@ func _explode() -> void:
 			base_ref.apply_poison(POISON_DPS, POISON_SECONDS)
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("petek_bomb.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	if _burst >= 0.0:
 		var k := clampf(_burst / 0.7, 0.0, 1.0)
 		PixelFx.disc(self, Vector2.ZERO, BLAST_RADIUS * (0.6 + 0.4 * k), Color(0.55, 0.9, 0.15, 0.35 * (1.0 - k)))

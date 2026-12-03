@@ -111,6 +111,11 @@ func _check_crit(delta: float) -> void:
 		j -= 1
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("hud.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	if _hub_seen != GameState.hub_mode:
 		apply_layout()
@@ -405,7 +410,7 @@ func _tip_for(key: String) -> Array:
 			"rainfire":
 				return ["Rain of Fire", Loc.t("Ultimate. For %d s shells rain on the mobs around you, each one as strong as your damage per second. Cooldown %d s.") % [int(Cards.RAIN_TIME), int(Cards.RAIN_CD)], "gunner", "%s: %s" % [Loc.t("Key"), key_text]]
 			"aegis":
-				return ["Aegis Overload", Loc.t("Ultimate. For %d s nothing can hurt the castle. Then the shield refills and blasts the mobs around it. Cooldown %d s.") % [int(Cards.AEGIS_TIME), int(Cards.AEGIS_CD)], "walls", "%s: %s" % [Loc.t("Key"), key_text]]
+				return ["Sanctuary", Loc.t("Ultimate. For %d s a holy light shields the castle and nothing can hurt it. Then the light bursts out, refills the shield and blasts the mobs around it. Cooldown %d s.") % [int(Cards.AEGIS_TIME), int(Cards.AEGIS_CD)], "sk_aegis", "%s: %s" % [Loc.t("Key"), key_text]]
 			"push":
 				return ["Mob Push", "A shockwave that throws the mobs around your castle back. Heavy mobs move less, bosses do not move. Cooldown %d s." % int(Base.PUSH_COOLDOWN), "shield", "%s: %s" % [Loc.t("Key"), key_text]]
 		return ["Empty skill slot", "Nothing is assigned to this slot yet.", "", "%s: %s" % [Loc.t("Key"), key_text]]
@@ -413,7 +418,9 @@ func _tip_for(key: String) -> Array:
 		"bars":
 			return ["Health and Shield", "The red tube is your castle's health: at zero the castle falls. The blue tube is your Shield: it soaks damage and recharges while you are not hit. It only fills once you have Shield cards.", "walls", ""]
 		"xp":
-			return ["Experience", "Kills give XP. Every new level gives 5 stat points: open the Castle window to spend them. A death in a map or the Dungeon costs 10% of the XP of your current level.", "star", ""]
+			var need := Base.xp_needed(base.xp_level) if base != null else 1
+			var cur := base.xp if base != null else 0
+			return ["%s %d" % [Loc.t("Level"), base.xp_level if base != null else 1], "%s: %d%%   (%d / %d)\n%s" % [Loc.t("Current XP"), int(100.0 * float(cur) / float(maxi(need, 1))), cur, need, Loc.t("Kills give XP. Every new level gives 5 stat points: open the Castle window to spend them. A death in a map or the Dungeon costs 10% of the XP of your current level.")], "star", ""]
 		"tag":
 			return ["Castle stage", "How big your castle is. Grow it at the Shipyard in the hub.", "walls", ""]
 		"weapon":
@@ -831,12 +838,7 @@ func _draw_xp(s: Vector2, ox: float, oy: float) -> void:
 	if _xp_flash > 0.01 and glow_on:
 		# level-up: the tube flashes
 		ci.draw_rect(Rect2(xr.position.x - 8.0, xr.position.y - 8.0, xr.size.x + 16.0, xr.size.y + 16.0), Color(1.0, 0.95, 0.55, 0.75 * _xp_flash * Settings.flash_scale))
-	var xmode := HudLayout.text("xp", "text")
-	if xmode != "off":
-		var xp_text := "%s %d     XP %d / %d   (%d%%)" % [Loc.t("Level"), base.xp_level, base.xp, xp_need, int(xp_frac * 100.0)]
-		if xmode == "level":
-			xp_text = "%s %d" % [Loc.t("Level"), base.xp_level]
-		_tx(Vector2(0.0, s.y - 98.0), xp_text, 20, Color(1.0, 0.97, 0.85), HORIZONTAL_ALIGNMENT_CENTER, s.x, 5)
+	# no text next to the bar: rest the mouse on it to read the XP (see _tip_for)
 
 # Round radar at the bottom right: you (orange) in the middle, enemies red, bosses purple.
 func _draw_minimap(s: Vector2) -> void:
@@ -902,6 +904,11 @@ func _draw_bezel(c: Vector2, r: float) -> void:
 
 # Nests that are off screen get an orange arrow on the screen edge with their distance, so the last one is never a hunt.
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("hud.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	if base == null or not is_inside_tree():
 		return
 	var xf := get_viewport().get_canvas_transform()
@@ -1094,6 +1101,9 @@ func _draw_skills(s: Vector2) -> void:
 		elif id == "rainfire":
 			active_time = base.rain_time
 			active_col = Color(1.0, 0.55, 0.25)
+		elif id == "droneswarm":
+			active_time = base.swarm_time
+			active_col = Color(0.5, 1.0, 0.7)
 		var active := active_time > 0.0
 		ci.draw_rect(r, Color(0.07, 0.05, 0.04, 0.92))
 		if id != "":
@@ -1104,7 +1114,7 @@ func _draw_skills(s: Vector2) -> void:
 				var fill_h := SLOT * (1.0 - cd / base.skill_cd_max[i])
 				ci.draw_rect(Rect2(r.position.x, r.end.y - fill_h, SLOT, fill_h), Color(1, 1, 1, 0.12))
 				if cd_on:
-					_text(r.get_center() + Vector2(-8, 10), str(ceili(cd)), 26, Color.WHITE)
+					_tx(Vector2(r.position.x, r.get_center().y + 9.0), str(ceili(cd)), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 6, Color.BLACK)
 			if active:
 				_text(r.position + Vector2(8, SLOT - 6), "%.1f" % active_time, 18, active_col.lightened(0.4))
 			if id == "repair":
@@ -1113,14 +1123,28 @@ func _draw_skills(s: Vector2) -> void:
 				var ptxt := str(price) if price < 10000 else "%.1fK" % (float(price) / 1000.0)
 				ci.draw_rect(Rect2(r.position.x + 2.0, r.end.y - 22.0, SLOT - 4.0, 20.0), Color(0, 0, 0, 0.5))
 				_tx(Vector2(r.position.x, r.end.y - 6.0), ptxt, 16 if price < 1000 else 14, Color(1.0, 0.85, 0.3) if ok else Color(1.0, 0.35, 0.3), HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 5.0, 4)
-		ci.draw_style_box(PixelUI.plate(Color(0, 0, 0, 0), (active_col if active else Color(0.8, 0.6, 0.3)) if id != "" else Color(0.4, 0.3, 0.2), 2), r)
+		var frame_col := (active_col if active else Color(0.8, 0.6, 0.3)) if id != "" else Color(0.4, 0.3, 0.2)
+		var ready := id != "" and base.skill_cd[i] <= 0.0
+		if ready:
+			# a ready skill glows softly inside its frame (it breathes slowly)
+			ci.draw_rect(r.grow(-6.0), Color(1.0, 0.85, 0.4, 0.05 + 0.05 * (0.5 + 0.5 * sin(_t * 3.0 + float(i)))))
+		ci.draw_style_box(PixelUI.plate(Color(0, 0, 0, 0), frame_col, 2), r)
+		if id != "":
+			PixelUI.rivets(ci, r, 5.0)
 		if keys_on:
-			ci.draw_rect(Rect2(r.position.x + 2.0, r.position.y + 2.0, 20.0, 20.0), Color(0, 0, 0, 0.55))
-			_text(r.position + Vector2(7, 19), Keybinds.key_text("skill_%d" % (i + 1)), 15, Color(1.0, 0.9, 0.5))
+			_key_badge(r, Keybinds.key_text("skill_%d" % (i + 1)))
 	if base.stacks("stormfield") > 0:
 		_draw_storm_slot(s)
 	if base.has_charge_cards():
 		_draw_charge_bar(s)
+
+# The key of a skill in a small bronze plate that sits on the top-left corner of its slot (it grows with long names
+# like "Space"), so the slot itself stays clear for the icon.
+func _key_badge(slot: Rect2, txt: String) -> void:
+	var w := maxf(28.0, _tw("skills", txt, 14) + 16.0)
+	var pr := Rect2(slot.position + Vector2(-7.0, -9.0), Vector2(w, 28.0))
+	ci.draw_style_box(PixelUI.plate(Color(0.13, 0.09, 0.06, 0.98), PixelUI.BRONZE, 2), pr)
+	_tx(Vector2(pr.position.x, pr.position.y + 19.0), txt, 14, Color(1.0, 0.9, 0.5), HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 3)
 
 # Electrocharge (Shield Castle): a glass tube in a bronze beam, built like the health and mana tubes (see TubeArt),
 # right above the health / shield bars and centred on them (so it moves with them when the HUD is edited). A white
@@ -1160,23 +1184,25 @@ func _draw_storm_slot(s: Vector2) -> void:
 	var total := SLOT * 4.0 + gap * 3.0
 	var r := Rect2((s.x - total) * 0.5 + total + gap + 14.0, s.y - 84.0, SLOT, SLOT)
 	ci.draw_rect(r, Color(0.07, 0.05, 0.04, 0.92))
-	Icons.draw(ci, "star", r.position, r.size.y / 64.0, false)
+	Icons.draw(ci, "sk_storm", r.position, r.size.y / 64.0, false)
 	var cd := base.storm_cd
 	if cd > 0.0:
 		ci.draw_rect(r, Color(0, 0, 0, 0.6))
 		var fill_h := SLOT * (1.0 - cd / maxf(base.storm_cd_max, 1.0))
 		ci.draw_rect(Rect2(r.position.x, r.end.y - fill_h, SLOT, fill_h), Color(1, 1, 1, 0.12))
-		_text(r.get_center() + Vector2(-8, 10), str(ceili(cd)), 26, Color.WHITE)
+		_tx(Vector2(r.position.x, r.get_center().y + 9.0), str(ceili(cd)), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 6, Color.BLACK)
+	if cd <= 0.0:
+		ci.draw_rect(r.grow(-6.0), Color(0.5, 0.85, 1.0, 0.05 + 0.05 * (0.5 + 0.5 * sin(_t * 3.0))))
 	ci.draw_style_box(PixelUI.plate(Color(0, 0, 0, 0), Color(0.55, 0.85, 1.0) if cd <= 0.0 else Color(0.4, 0.3, 0.2), 2), r)
-	ci.draw_rect(Rect2(r.position.x + 2.0, r.position.y + 2.0, 20.0, 20.0), Color(0, 0, 0, 0.55))
-	_text(r.position + Vector2(7, 19), Keybinds.key_text("storm_field"), 15, Color(1.0, 0.9, 0.5))
+	PixelUI.rivets(ci, r, 5.0)
+	_key_badge(r, Keybinds.key_text("storm_field"))
 
 func _draw_skill_icon(id: String, r: Rect2) -> void:
 	var c := r.get_center()
 	var h := r.size.y
 	match id:
 		"overcharge":
-			Icons.draw(ci, "damage", r.position, h / 64.0, false)
+			Icons.draw(ci, "sk_overcharge", r.position, h / 64.0, false)
 			var glow := 0.5 + 0.5 * sin(_t * 6.0)
 			if base.boost_time > 0.0:
 				ci.draw_rect(r, Color(1.0, 0.6, 0.15, 0.18 + 0.18 * glow))
@@ -1185,41 +1211,35 @@ func _draw_skill_icon(id: String, r: Rect2) -> void:
 		"dash":
 			Icons.draw(ci, "speed", r.position, h / 64.0, false)
 		"push":
-			Icons.draw(ci, "shield", r.position, h / 64.0, false)
+			Icons.draw(ci, "sk_push", r.position, h / 64.0, false)
 		"warden":
-			Icons.draw(ci, "ally", r.position, h / 64.0, false)
+			Icons.draw(ci, "sk_warden", r.position, h / 64.0, false)
 			if base.warden_time > 0.0:
 				ci.draw_rect(r, Color(0.6, 1.0, 0.7, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
 		"fortress":
-			Icons.draw(ci, "walls", r.position, h / 64.0, false)
+			Icons.draw(ci, "sk_fortress", r.position, h / 64.0, false)
 			if base.fort_time > 0.0:
 				ci.draw_rect(r, Color(0.95, 0.75, 0.3, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
 		"phantom":
-			Icons.draw(ci, "speed", r.position, h / 64.0, false)
+			Icons.draw(ci, "sk_phantom", r.position, h / 64.0, false)
 			if base.phantom_time > 0.0:
 				ci.draw_rect(r, Color(0.5, 0.9, 1.0, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
 		"rainfire":
-			Icons.draw(ci, "gunner", r.position, h / 64.0, false)
+			Icons.draw(ci, "sk_rain", r.position, h / 64.0, false)
 			if base.rain_time > 0.0:
 				ci.draw_rect(r, Color(1.0, 0.5, 0.2, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
 		"aegis":
-			Icons.draw(ci, "walls", r.position, h / 64.0, false)
+			Icons.draw(ci, "sk_aegis", r.position, h / 64.0, false)
 			if base.aegis_time > 0.0:
 				ci.draw_rect(r, Color(1.0, 0.85, 0.3, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
 		"barrier":
-			var pts := PackedVector2Array([
-				c + Vector2(-0.30, -0.28) * h, c + Vector2(0.30, -0.28) * h,
-				c + Vector2(0.32, 0.04) * h, c + Vector2(0.0, 0.36) * h,
-				c + Vector2(-0.32, 0.04) * h,
-			])
-			ci.draw_colored_polygon(pts, Color(0.25, 0.75, 1.0))
-			var inner := PackedVector2Array()
-			for p in pts:
-				inner.append(c + (p - c) * 0.6)
-			ci.draw_colored_polygon(inner, Color(0.6, 0.92, 1.0))
-			var outline := pts.duplicate()
-			outline.append(pts[0])
-			ci.draw_polyline(outline, Color.WHITE, 2.5)
+			Icons.draw(ci, "sk_barrier", r.position, h / 64.0, false)
+			if base.barrier_time > 0.0:
+				ci.draw_rect(r, Color(0.3, 0.85, 1.0, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
+		"droneswarm":
+				Icons.draw(ci, "sk_swarm", r.position, h / 64.0, false)
+				if base.swarm_time > 0.0:
+					ci.draw_rect(r, Color(0.5, 1.0, 0.7, 0.2 + 0.18 * (0.5 + 0.5 * sin(_t * 8.0))))
 
 # Current weapon icon next to the energy and health bars.
 func _draw_weapon(pos: Vector2) -> void:

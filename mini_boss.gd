@@ -149,6 +149,11 @@ func power() -> float:
 	return Power.score(Power.castle_ehp(max_hp), dps)
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("MiniBoss.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_tick_common(delta)
 	_anim += delta
 	_shield_hit = maxf(_shield_hit - delta, 0.0)
@@ -270,6 +275,11 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 		queue_free()
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("MiniBoss.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var r := radius
 	var bob := sin(_anim * 1.5) * (3.0 + r * 0.05)
 	if _pix == null:

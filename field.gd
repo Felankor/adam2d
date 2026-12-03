@@ -13,6 +13,8 @@ static var _frame: int = -1
 static var _mobs: Array[Enemy] = []
 static var _enemies: Array[Enemy] = []
 static var _bolts: Array[Node2D] = []
+static var _guided: Array[EnemyBolt] = []
+static var _guided_grid: Dictionary = {}
 static var _shots: Array[Projectile] = []
 static var _grid: Dictionary = {}
 static var _max_radius: float = 20.0
@@ -25,6 +27,8 @@ static func _sync() -> void:
 	_mobs.clear()
 	_enemies.clear()
 	_bolts.clear()
+	_guided.clear()
+	_guided_grid.clear()
 	_shots.clear()
 	_grid.clear()
 	_max_radius = 20.0
@@ -48,6 +52,14 @@ static func _sync() -> void:
 		var b := n as Node2D
 		if b != null and not b.is_queued_for_deletion():
 			_bolts.append(b)
+			var eb := b as EnemyBolt
+			if eb != null and eb.is_guided():
+				_guided.append(eb)
+				var gk := Vector2i(floori(eb.position.x / 64.0), floori(eb.position.y / 64.0))
+				if _guided_grid.has(gk):
+					(_guided_grid[gk] as Array).append(eb)
+				else:
+					_guided_grid[gk] = [eb]
 	for n in tree.get_nodes_in_group("shots"):
 		var p := n as Projectile
 		if p != null and not p.is_queued_for_deletion():
@@ -67,6 +79,26 @@ static func enemies() -> Array[Enemy]:
 static func bolts() -> Array[Node2D]:
 	_sync()
 	return _bolts
+
+# The guided bolts within about 64 px of a point (a shot only needs to look at its own surroundings).
+static func guided_near(pos: Vector2) -> Array:
+	_sync()
+	var out: Array = []
+	if _guided.is_empty():
+		return out
+	var cx := floori(pos.x / 64.0)
+	var cy := floori(pos.y / 64.0)
+	for x in range(cx - 1, cx + 2):
+		for y in range(cy - 1, cy + 2):
+			var k := Vector2i(x, y)
+			if _guided_grid.has(k):
+				out.append_array(_guided_grid[k] as Array)
+	return out
+
+# Only the enemy bolts that our shots can shoot down (guided ones): a short list, so a shot does not have to look at every bolt.
+static func guided_bolts() -> Array[EnemyBolt]:
+	_sync()
+	return _guided
 
 # Our own projectiles in flight.
 static func shots() -> Array[Projectile]:

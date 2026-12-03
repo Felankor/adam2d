@@ -737,7 +737,7 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 	_dim("%s %d" % [Loc.t("Repair cost"), b.repair_cost()], "Repair and skills", "What the Repair skill costs right now (it grows with your level and the health it would restore), and the cooldowns of your skills.", "repair")
 	if b.skill_slots.size() > 3 and Cards.ult_of(b.cards) != "":
 		var uid := Cards.ult_of(b.cards)
-		_dim("%s: %s  (%s)   %d s" % [Loc.t("Ultimate"), Loc.t(Cards.name_of(uid)), Loc.t("key 4"), int(Cards.ult_cd(uid))], Cards.name_of(uid), Loc.t(Cards.desc_of(uid)), Cards.icon_of(uid))
+		_dim("%s: %s  (%s)   %d s" % [Loc.t("Ultimate"), Loc.t(Cards.name_of(uid)), Keybinds.key_text("skill_4"), int(Cards.ult_cd(uid))], Cards.name_of(uid), Loc.t(Cards.desc_of(uid)), Cards.icon_of(uid))
 	_dim("%s %d s / %d s" % [Loc.t("Skills"), int(Base.BOOST_COOLDOWN), int(Base.REPAIR_COOLDOWN)], "Repair and skills", "What the Repair skill costs right now (it grows with your level and the health it would restore), and the cooldowns of your skills.", "repair")
 	_dim(str(ctx.get("stats", "")))
 	_dim("%s %d" % [Loc.t("Power"), int(ctx.get("power", 0))], "Power", "One number for how strong your castle is. Mobs have a power too, so you can compare.", "damage")

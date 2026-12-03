@@ -23,7 +23,7 @@ const OVERFLOW_FILL := 0.9
 const SHATTER_RADIUS := 500.0      # Shatter: when the shield breaks, mobs this close take shield-capacity x 0.6 per stack and are thrown back
 const SHATTER_MULT := 0.6
 const SHATTER_PUSH := 700.0
-# Aegis Overload (ultimate, skill key 4): invulnerable for a few seconds, then the shield refills and blasts the mobs around
+# Sanctuary (ultimate): invulnerable for a few seconds, then the shield refills and blasts the mobs around
 const AEGIS_TIME := 4.0
 const AEGIS_CD := 45.0
 const AEGIS_RADIUS := 650.0
@@ -38,7 +38,7 @@ const BREAK_PEN := 8.0             # Armor Breaker: +8 armor penetration per sta
 const STREAK_PCT := 0.04           # Kill Streak: +4% damage per kill in the streak, per stack
 const STREAK_MAX := 10
 const STREAK_TIME := 5.0           # the streak ends this long after the last kill
-# Rain of Fire (ultimate, skill key 4): shells fall on the mobs around the castle
+# Rain of Fire (ultimate): shells fall on the mobs around the castle
 const RAIN_TIME := 5.0
 const RAIN_CD := 45.0
 const RAIN_RATE := 18.0            # impacts per second
@@ -52,7 +52,7 @@ const AFTER_MAX := 0.5
 const MOVING_PCT := 0.10           # Moving Target: +10% damage per stack while you are moving
 const SLIP_RADIUS := 200.0         # Slipstream: mobs this close are slowed while you move (+100 per extra stack)
 const SLIP_STEP := 100.0
-# Phantom Storm (ultimate, skill key 4): fast, hard to hurt, and a storm around the castle
+# Phantom Storm (ultimate): fast, hard to hurt, and a storm around the castle
 const PHANTOM_TIME := 5.0
 const PHANTOM_CD := 40.0
 const PHANTOM_SPEED := 1.6
@@ -68,7 +68,7 @@ const STILL_TIME := 1.0            # Fortify: standing still this long ...
 const STILL_TAKEN := 0.85          # ... takes 15% less damage per stack ...
 const STILL_HEAL := 0.005          # ... and heals 0.5% of max health per second per stack
 const FIST_PCT := 0.01             # Iron Fist: +1% damage per 4 armor, per stack
-# Fortress Mode (ultimate, skill key 4): a rooted bastion
+# Fortress Mode (ultimate): a rooted bastion
 const FORT_TIME := 8.0
 const FORT_CD := 50.0
 const FORT_ARMOR := 25.0
@@ -84,7 +84,7 @@ const HOSPITAL_PER := 0.0012       # Field Hospital: heals this share of max hea
 const HOSPITAL_MAX := 0.04
 const RALLY_PER := 0.005           # Rally Cry: +0.5% damage per refugee, per stack (at most RALLY_MAX per stack)
 const RALLY_MAX := 0.2
-# Warden Swarm (ultimate, skill key 4): the refugees charge the mobs
+# Warden Swarm (ultimate): the refugees charge the mobs
 const WARDEN_TIME := 10.0
 const WARDEN_CD := 45.0
 const WARDEN_DPS := 0.25           # each warden deals this share of the castle's damage per second
@@ -109,7 +109,7 @@ const MISSILE_SPLASH := 110.0
 const ARC_N := 2                   # Arc Link: each shot arcs to 2 more mobs ...
 const ARC_PCT := 0.4               # ... for 40% damage per stack
 const ARC_RANGE := 280.0
-# Swarm Strike (ultimate, skill key 4): the drones go wild
+# Swarm Strike (ultimate): the drones go wild
 const SWARM_TIME := 8.0
 const SWARM_CD := 45.0
 const SWARM_RATE := 2.5
@@ -145,20 +145,20 @@ const DATA := {
 	"hotbarrels": {"kind": "rule", "rar": 2, "tags": ["Fire-rate"], "max": 3, "req": {"Fire-rate": 2}, "w": 1.5, "icon": "atkspeed", "name": "Hot Barrels", "val": "Heat up: +10%", "text": "The longer you keep firing, the faster you shoot: up to +10% attack speed after 3 s of fire. The heat drains when you stop."},
 	"armorbreaker": {"kind": "rule", "rar": 2, "tags": ["Fire-rate"], "max": 3, "req": {"Fire-rate": 2}, "w": 1.5, "icon": "damage", "name": "Armor Breaker", "val": "Pen +8", "text": "Your shots cancel 8 more points of enemy armor."},
 	"killstreak": {"kind": "rule", "rar": 2, "tags": ["Fire-rate"], "max": 2, "req": {"Fire-rate": 3}, "w": 1.4, "icon": "star", "name": "Kill Streak", "val": "+4% per kill", "text": "Every kill adds +4% damage for 5 s, up to 10 kills in a row."},
-	"rainfire": {"kind": "rule", "rar": 3, "tags": ["Fire-rate"], "max": 1, "ult": true, "req": {"Fire-rate": 4}, "w": 1.2, "icon": "gunner", "name": "Rain of Fire", "val": "Ultimate: key 4", "text": "ACTIVE, skill key 4: for 5 s shells rain on the mobs around you. Cooldown 45 s. Only one ultimate per castle."},
+	"rainfire": {"kind": "rule", "rar": 3, "tags": ["Fire-rate"], "max": 1, "ult": true, "req": {"Fire-rate": 4}, "w": 1.2, "icon": "sk_rain", "name": "Rain of Fire", "val": "Ultimate", "text": "ULTIMATE: for 5 s shells rain on the mobs around you. Cooldown 45 s. Only one ultimate per castle."},
 	"afterimage": {"kind": "rule", "rar": 2, "tags": ["Speed"], "max": 3, "req": {"Speed": 2}, "w": 1.5, "icon": "speed", "name": "Afterimage", "val": "Dodge 10%", "text": "While you are moving, 10% of the hits aimed at you miss (at most 50%)."},
 	"movingtarget": {"kind": "rule", "rar": 2, "tags": ["Speed", "Fire-rate"], "max": 3, "req": {"Speed": 2}, "w": 1.5, "icon": "damage", "name": "Moving Target", "val": "Damage +10%", "text": "Weapon damage +10% while you are moving."},
 	"slipstream": {"kind": "rule", "rar": 2, "tags": ["Speed"], "max": 2, "req": {"Speed": 3}, "w": 1.4, "icon": "star", "name": "Slipstream", "val": "Slow nearby", "text": "While you move, mobs close to the castle are slowed. More stacks, bigger area."},
-	"phantom": {"kind": "rule", "rar": 3, "tags": ["Speed"], "max": 1, "ult": true, "req": {"Speed": 4}, "w": 1.2, "icon": "speed", "name": "Phantom Storm", "val": "Ultimate: key 4", "text": "ACTIVE, skill key 4: for 5 s you are 60% faster and take 60% less damage, and a storm around the castle tears at every mob in it. Cooldown 40 s. Only one ultimate per castle."},
+	"phantom": {"kind": "rule", "rar": 3, "tags": ["Speed"], "max": 1, "ult": true, "req": {"Speed": 4}, "w": 1.2, "icon": "sk_phantom", "name": "Phantom Storm", "val": "Ultimate", "text": "ULTIMATE: for 5 s you are 60% faster and take 60% less damage, and a storm around the castle tears at every mob in it. Cooldown 40 s. Only one ultimate per castle."},
 	"reactive": {"kind": "rule", "rar": 2, "tags": ["Armor"], "max": 3, "req": {"Armor": 2}, "w": 1.5, "icon": "b_armor", "name": "Reactive Plating", "val": "+1 armor per hit", "text": "Every hit you take adds +1 armor for 4 s (up to 6 per stack)."},
 	"fortify": {"kind": "rule", "rar": 2, "tags": ["Armor"], "max": 2, "req": {"Armor": 3}, "w": 1.4, "icon": "b_health", "name": "Fortify", "val": "Hold: -15% damage", "text": "After standing still for 1 s you take 15% less damage and heal 0.5% of your health per second."},
 	"ironfist": {"kind": "rule", "rar": 2, "tags": ["Armor", "Fire-rate"], "max": 3, "req": {"Armor": 2}, "w": 1.4, "icon": "damage", "name": "Iron Fist", "val": "Armor > damage", "text": "Weapon damage +1% for every 4 points of armor."},
-	"fortress": {"kind": "rule", "rar": 3, "tags": ["Armor"], "max": 1, "ult": true, "req": {"Armor": 4}, "w": 1.2, "icon": "walls", "name": "Fortress Mode", "val": "Ultimate: key 4", "text": "ACTIVE, skill key 4: for 8 s you gain +25 armor, take 30% less damage and reflect much more with Thorns, but fly at half speed. Cooldown 50 s. Only one ultimate per castle."},
+	"fortress": {"kind": "rule", "rar": 3, "tags": ["Armor"], "max": 1, "ult": true, "req": {"Armor": 4}, "w": 1.2, "icon": "sk_fortress", "name": "Fortress Mode", "val": "Ultimate", "text": "ULTIMATE: for 8 s you gain +25 armor, take 30% less damage and reflect much more with Thorns, but fly at half speed. Cooldown 50 s. Only one ultimate per castle."},
 	"gates": {"kind": "rule", "rar": 1, "tags": ["Refugee"], "max": 6, "req": {}, "w": 1.6, "icon": "ally", "name": "Open Gates", "val": "+3 refugees", "text": "Three refugees move into the castle."},
 	"barracks": {"kind": "rule", "rar": 2, "tags": ["Refugee"], "max": 3, "req": {"Refugee": 2}, "w": 1.5, "icon": "gunner", "name": "Barracks", "val": "5 refugees = 1 turret", "text": "Refugees man turrets: one per 5 refugees (4, then 3 with more copies), as far as your castle has room."},
 	"hospital": {"kind": "rule", "rar": 2, "tags": ["Refugee"], "max": 3, "req": {"Refugee": 2}, "w": 1.5, "icon": "repair", "name": "Field Hospital", "val": "Refugees heal", "text": "Refugees repair the castle: the more of them, the faster (up to 4% of your health per second per copy)."},
 	"rally": {"kind": "rule", "rar": 2, "tags": ["Refugee", "Fire-rate"], "max": 3, "req": {"Refugee": 2}, "w": 1.5, "icon": "damage", "name": "Rally Cry", "val": "+0.5% per refugee", "text": "Weapon damage +0.5% for every refugee (at most +20% per copy)."},
-	"warden": {"kind": "rule", "rar": 3, "tags": ["Refugee"], "max": 1, "ult": true, "req": {"Refugee": 4}, "w": 1.2, "icon": "ally", "name": "Warden Swarm", "val": "Ultimate: key 4", "text": "ACTIVE, skill key 4: for 10 s your refugees pour out and charge the nearest mobs. Cooldown 45 s. Only one ultimate per castle."},
+	"warden": {"kind": "rule", "rar": 3, "tags": ["Refugee"], "max": 1, "ult": true, "req": {"Refugee": 4}, "w": 1.2, "icon": "sk_warden", "name": "Warden Swarm", "val": "Ultimate", "text": "ULTIMATE: for 10 s your refugees pour out and charge the nearest mobs. Cooldown 45 s. Only one ultimate per castle."},
 	# ---- Shield Castle (Energy Tower) ----
 	"coil": {"kind": "rule", "rar": 1, "tags": ["Shield"], "only": "shield", "max": 3, "req": {"Shield": 1}, "w": 2.4, "icon": "star", "core": true, "name": "Tesla Coil", "val": "+1 bolt", "text": "The Energy Tower strikes one more mob with every bolt."},
 	"conduit": {"kind": "rule", "rar": 2, "tags": ["Shield"], "only": "shield", "max": 3, "req": {"Shield": 2}, "w": 1.8, "icon": "damage", "name": "Conduit", "val": "Bolts +20%", "text": "Tower bolts deal 20% more damage and cancel 6 points of armor."},
@@ -168,7 +168,7 @@ const DATA := {
 	"lance": {"kind": "rule", "rar": 2, "tags": ["Drone"], "only": "drone", "max": 3, "req": {"Drone": 2}, "w": 1.6, "icon": "damage", "name": "Piercing Lances", "val": "Pierce +1", "text": "Drone shots pass through one more mob."},
 	"missiles": {"kind": "rule", "rar": 2, "tags": ["Drone"], "only": "drone", "max": 3, "req": {"Drone": 2}, "w": 1.6, "icon": "star", "name": "Missile Pods", "val": "Rocket every 5th", "text": "Every 5th drone shot is a rocket with a blast (4th, 3rd, 2nd with more copies)."},
 	"arclink": {"kind": "rule", "rar": 2, "tags": ["Drone"], "only": "drone", "max": 3, "req": {"Drone": 3}, "w": 1.4, "icon": "star", "name": "Arc Link", "val": "Arc to 2 mobs", "text": "Each drone hit arcs to 2 more mobs nearby for 40% damage."},
-	"droneswarm": {"kind": "rule", "rar": 3, "tags": ["Drone"], "only": "drone", "max": 1, "ult": true, "req": {"Drone": 4}, "w": 1.2, "icon": "gunner", "name": "Swarm Strike", "val": "Ultimate: key 4", "text": "ACTIVE, skill key 4: for 8 s every drone fires 2.5x as fast and hits 25% harder. Cooldown 45 s. Only one ultimate per castle."},
+	"droneswarm": {"kind": "rule", "rar": 3, "tags": ["Drone"], "only": "drone", "max": 1, "ult": true, "req": {"Drone": 4}, "w": 1.2, "icon": "sk_swarm", "name": "Swarm Strike", "val": "Ultimate", "text": "ULTIMATE: for 8 s every drone fires 2.5x as fast and hits 25% harder. Cooldown 45 s. Only one ultimate per castle."},
 	# ---- Special ammo (every castle that shoots; see Ammo). The two elements exclude each other, their upgrades need them. ----
 	"ap_pierce": {"kind": "rule", "rar": 1, "tags": ["Ammo"], "ammo": true, "max": 3, "req": {}, "w": 2.2, "icon": "pierce", "name": "Piercing Rounds", "val": "Pierce +1", "text": "Your shots pass through one more mob."},
 	"ap_split": {"kind": "rule", "rar": 2, "tags": ["Ammo"], "ammo": true, "max": 3, "req": {"Ammo": 1}, "w": 1.8, "icon": "split", "name": "Splinter Rounds", "val": "Splits in 3", "text": "A hit breaks into 3 splinters (4, then 5 with more copies) that ricochet to nearby mobs for 40% damage."},
@@ -204,7 +204,7 @@ const DATA := {
 	# ---- Drone Castle ----
 	"stormdrone": {"kind": "rule", "rar": 3, "tags": ["Drone"], "only": "drone", "max": 2, "req": {"Drone": 3}, "w": 1.2, "icon": "star", "name": "Storm Drones", "val": "15% lightning strike", "text": "Each drone shot has a 15% chance (30% with a second copy) to call lightning that arcs through 3 mobs around the target."},
 	"repairdrone": {"kind": "rule", "rar": 2, "tags": ["Drone"], "only": "drone", "max": 3, "req": {"Drone": 2}, "w": 1.5, "icon": "repair", "name": "Repair Drone", "val": "Heal 1.5% / 6 s", "text": "Every 6 s a drone patches the castle for 1.5% of its health (more per copy)."},
-	"aegis": {"kind": "rule", "rar": 3, "tags": ["Shield"], "max": 1, "ult": true, "req": {"Shield": 4}, "w": 1.2, "icon": "walls", "name": "Aegis Overload", "val": "Ultimate: key 4", "text": "ACTIVE, skill key 4: for 4 s nothing can hurt the castle. Then the shield refills and blasts nearby mobs. Cooldown 45 s. Only one ultimate per castle."},
+	"aegis": {"kind": "rule", "rar": 3, "tags": ["Shield"], "max": 1, "ult": true, "req": {"Shield": 4}, "w": 1.2, "icon": "sk_aegis", "name": "Sanctuary", "val": "Ultimate", "text": "ULTIMATE: for 4 s a holy light closes around the castle and nothing can hurt it. When it fades, the light bursts out: the shield refills and the mobs around you are blasted away. Cooldown 45 s. Only one ultimate per castle."},
 }
 
 static func ids() -> Array:
@@ -377,7 +377,7 @@ static func pool(b: Base) -> Array:
 		if not CastleType.allows(b.ctype, sid, d):
 			continue                                       # the castle type decides which cards can ever show up
 		if d.has("ult") and _has_other_ult(b.cards, sid):
-			continue                                       # one ultimate per castle: it lives on skill key 4
+			continue                                       # one ultimate per castle: it lives in the ultimate slot
 		var held := 0                                  # how much of its tags the castle already holds (offers lean that way)
 		for t in d["tags"]:
 			held = maxi(held, int(counts.get(str(t), 0)))

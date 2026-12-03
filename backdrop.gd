@@ -82,6 +82,11 @@ func refresh() -> void:
 		queue_redraw()
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("backdrop.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	if _cache.has(biome):
 		draw_texture_rect(_cache[biome] as ImageTexture, Rect2(Vector2.ZERO, SIZE), false)
 		_shown_biome = biome

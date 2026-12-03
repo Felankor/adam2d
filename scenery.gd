@@ -93,11 +93,19 @@ static func blast(pos: Vector2, r: float, dmg: float) -> void:
 
 # The piece (if any) that a shot flying from a to b touches. Skips the ones in `skip`.
 static func along(a: Vector2, b: Vector2, margin: float, skip: Array) -> Scenery:
+	var mid := (a + b) * 0.5
+	var half := a.distance_to(b) * 0.5
 	for s in all:
 		if not is_instance_valid(s):
 			continue
 		var sc := s as Scenery
-		if sc == null or sc.dead or skip.has(sc):
+		if sc == null or sc.dead:
+			continue
+		# cheap reject first: a piece far from this shot's path needs no exact test
+		var reach := half + sc.radius * 0.75 + margin
+		if mid.distance_squared_to(sc.position) > reach * reach:
+			continue
+		if skip.has(sc):
 			continue
 		var cp := Geometry2D.get_closest_point_to_segment(sc.position, a, b)
 		if cp.distance_to(sc.position) <= sc.radius * 0.75 + margin:
@@ -132,6 +140,11 @@ func _exit_tree() -> void:
 	all.erase(self)
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("Scenery.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	_flash = maxf(_flash - delta, 0.0)
 	if dead:
@@ -183,6 +196,11 @@ func _rock_pal() -> Array:
 # ---- drawing ------------------------------------------------------------------------------------------------
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("Scenery.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var out := Color(0.07, 0.06, 0.08)
 	var fl := clampf(_flash / 0.12, 0.0, 1.0)
 	var hurt := 1.0 - frac()
@@ -323,69 +341,20 @@ func _draw_barrel(out: Color, fl: float, hurt: float) -> void:
 		PixelFx.disc(self, fp, 2.5, Color(1.0, 1.0, 0.8))
 
 func _draw_building(out: Color, fl: float, hurt: float) -> void:
-	var pal := _house_pal()
-	var wl: Color = pal[0]
-	var wd: Color = pal[1]
-	var rl: Color = pal[2]
-	var rd: Color = pal[3]
-	var hw := radius * 0.82
-	if theme == 8:
-		# a space outpost module: a steel drum with a glowing viewport and a dish
-		var dh := radius * 0.95
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, SQ))
-		PixelFx.disc(self, Vector2.ZERO, hw + U, out)
-		PixelFx.disc(self, Vector2.ZERO, hw, _tint(wd, fl))
-		PixelFx.disc(self, Vector2(0.0, -dh / SQ), hw + U, out)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		_rc(-hw - U, -dh, 2.0 * hw + 2.0 * U, dh, out)
-		_rc(-hw, -dh, hw * 1.1, dh, _tint(wl, fl))
-		_rc(-hw + hw * 1.1, -dh, hw * 0.9, dh, _tint(wd, fl))
-		_rc(-hw * 0.5, -dh * 0.72, hw, dh * 0.3, Color(0.1, 0.18, 0.25))
-		_rc(-hw * 0.45, -dh * 0.68, hw * 0.9, dh * 0.22, Color(rl.r, rl.g, rl.b, 0.7 + 0.2 * sin(_t * 3.0)))
-		draw_set_transform(Vector2(0.0, -dh), 0.0, Vector2(1.0, SQ))
-		PixelFx.disc(self, Vector2.ZERO, hw, _tint(wl.lightened(0.1), fl))
-		PixelFx.disc(self, Vector2(hw * 0.35, 0.0), hw * 0.4, _tint(rl, fl))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		_rc(hw * 0.35 - U, -dh - 24.0, U * 2.0, 24.0, out)
-		_rc(hw * 0.35 - U * 4.0, -dh - 30.0, U * 8.0, U * 2.0, _tint(rl, fl))
-	else:
-		# a house in the tilted camera: the front wall, the south roof slope facing us and a thin dark strip of the far slope
-		var wh := radius * 0.66
-		var rh := radius * 0.5
-		var far := radius * 0.16
-		var over := U * 2.0
-		# outline
-		_rc(-hw - U, -wh - U, 2.0 * hw + 2.0 * U, wh + U, out)
-		_rc(-hw - over - U, -wh - rh - far - U, 2.0 * (hw + over) + 2.0 * U, rh + far + U * 2.0 + over, out)
-		# front wall: lit, a darker base row and the shadow the eave throws
-		_rc(-hw, -wh, 2.0 * hw, wh, _tint(wl, fl))
-		_rc(-hw, -U, 2.0 * hw, U, _tint(wd, fl))
-		_rc(-hw, -wh, 2.0 * hw, U * 2.0, _tint(wd, fl))
-		_rc(hw - U * 3.0, -wh, U * 3.0, wh, _tint(wl.darkened(0.12), fl))
-		# door and window
-		_rc(-hw * 0.5 - U * 2.0, -wh * 0.7, U * 5.0, wh * 0.7, Color(0.14, 0.1, 0.1))
-		_rc(-hw * 0.5 - U, -wh * 0.7 + U, U * 3.0, wh * 0.7 - U, Color(0.3, 0.2, 0.14))
-		_rc(hw * 0.25, -wh * 0.78, U * 4.0, U * 4.0, Color(0.1, 0.07, 0.12))
-		_rc(hw * 0.25 + U * 0.0, -wh * 0.78 + U, U * 3.0, U * 3.0, Color(1.0, 0.85, 0.4, 0.55 + 0.2 * sin(_t * 2.5 + _seed)))
-		# roof: the far slope (dark) behind, the near slope (lit) in front, a bright ridge line, a row of shingles
-		_rc(-hw - over, -wh - rh - far, 2.0 * (hw + over), far + U, _tint(rd.darkened(0.12), fl))
-		_rc(-hw - over, -wh - rh, 2.0 * (hw + over), rh + over, _tint(rl, fl))
-		_rc(-hw - over, -wh - rh, 2.0 * (hw + over), U, _tint(rl.lightened(0.3), fl))
-		_rc(hw * 0.3, -wh - rh, hw * 0.7 + over, rh + over, _tint(rl.darkened(0.1), fl))
-		for k in 3:
-			_rc(-hw - over, -wh - rh + U * 2.0 + float(k) * U * 3.0, 2.0 * (hw + over), U, _tint(rl.darkened(0.14), fl))
-		_rc(-hw - over, -wh + over - U, 2.0 * (hw + over), U, _tint(rd, fl))
-		if variant != 2:
-			var cx := -hw * 0.55
-			_rc(cx - U * 2.0 - U, -wh - rh - far - U * 3.0 - U, U * 4.0 + U * 2.0, U * 5.0 + U, out)
-			_rc(cx - U * 2.0, -wh - rh - far - U * 3.0, U * 4.0, U * 5.0, _tint(wd.lightened(0.1), fl))
-			_rc(cx - U * 2.0, -wh - rh - far - U * 3.0, U * 4.0, U, _tint(wd.darkened(0.3), fl))
+	# a lit 3D house in the tilted camera (see HouseArt): painted once per chapter look and variant, here only placed
+	var tex := HouseArt.tex(theme, variant)
+	var k := HouseArt.PIXEL
+	var tw := float(tex.get_width())
+	var th := float(tex.get_height())
+	var mod := Color(1, 1, 1).lerp(Color(1.7, 1.7, 1.7), fl)
+	draw_texture_rect(tex, Rect2(Vector2(-tw * k * 0.5, -HouseArt.GY * k), Vector2(tw, th) * k), false, mod)
+	var hw := 42.0
 	if hurt > 0.3:
 		for i in 3:
-			var cp := Vector2(-hw * 0.6 + float(i) * hw * 0.55, -radius * 0.3 + float(i % 2) * 8.0)
+			var cp := Vector2(-hw * 0.6 + float(i) * hw * 0.55, -radius * 0.55 + float(i % 2) * 8.0)
 			PixelFx.line(self, cp, cp + Vector2(5.0, 12.0), out, 3.0)
 	if hurt > 0.45:
-		_draw_smoke(Vector2(hw * 0.2, -radius * 1.1), hurt)
+		_draw_smoke(Vector2(hw * 0.2, -radius * 1.3), hurt)
 
 func _draw_rock(out: Color, fl: float, hurt: float) -> void:
 	var pal := _rock_pal()

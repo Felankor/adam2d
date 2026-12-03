@@ -26,6 +26,11 @@ func _ready() -> void:
 		(list[0] as Node).queue_free()                  # the oldest one dries up first
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("poison_puddle.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	if _t >= LIFE:
 		queue_free()
@@ -40,6 +45,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("poison_puddle.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var grow := clampf(_t / 0.35, 0.0, 1.0)
 	var fade := clampf((LIFE - _t) / 1.5, 0.0, 1.0)
 	var r := radius * ease(grow, 0.4)

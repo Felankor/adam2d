@@ -89,6 +89,11 @@ func push(text: String, icon: String = "", color: Color = Color.WHITE, key: Stri
 	_toasts.append({"node": panel, "label": label, "age": 0.0, "key": key, "count": 1})
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("notifier.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	pivot_offset = Vector2(0.0, size.y)      # scale from the bottom-left corner (HUD editor)
 	var i := 0
 	while i < _toasts.size():

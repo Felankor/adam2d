@@ -14,6 +14,11 @@ func _ready() -> void:
 	z_index = 4
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("BeamFx.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	life -= delta
 	if life <= 0.0:
 		queue_free()
@@ -21,6 +26,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("BeamFx.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var a := clampf(life / _max, 0.0, 1.0)
 	if golden:
 		PixelFx.line(self, start, finish, Color(1.0, 0.7, 0.1, 0.3 * a), 15.0 * thick)

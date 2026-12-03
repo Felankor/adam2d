@@ -38,6 +38,11 @@ func _ready() -> void:
 	z_index = 3
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("EnemyBolt.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	if homing > 0.0 and base_ref != null and is_instance_valid(base_ref):
 		var want := (base_ref.position - position).angle()
@@ -88,6 +93,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("EnemyBolt.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var dir := direction
 	match style:
 		"shell":

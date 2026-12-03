@@ -29,6 +29,11 @@ func _ready() -> void:
 	add_to_group("shots")
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("Projectile.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	if kind == "void" and gen > 0:
 		var k := clampf(_t / _travel, 0.0, 1.0)
@@ -85,11 +90,8 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	# Enemy shells and boss orbs can be shot down.
-	for b in Field.bolts():
+	for b in Field.guided_near(position):
 		if b.is_queued_for_deletion():
-			continue
-		var eb := b as EnemyBolt
-		if eb == null or not eb.is_guided():
 			continue
 		if position.distance_to(b.position) <= 20.0:
 			Fx.spawn(get_parent(), "spark", b.position, Color(0.8, 0.4, 1.0), "", 1.1, 0.35)
@@ -144,6 +146,11 @@ func _split(par: Node, _hit: Enemy) -> void:
 		par.add_child(p)
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("Projectile.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var dir := velocity.normalized()
 	var sc := 1.0
 	if big > 1.0 and (kind == "bullet" or kind == "shell"):
@@ -161,17 +168,51 @@ func _draw() -> void:
 	if fire or ice or pois or zap:       # an elemental shot glows in its own colour
 		var gc := Color(1.0, 0.5, 0.12) if fire else (Color(0.5, 0.85, 1.0) if ice else (Color(0.5, 1.0, 0.35) if pois else Color(1.0, 0.95, 0.45)))
 		var fl := 0.75 + 0.25 * sin(_t * 45.0)
-		PixelFx.line(self, Vector2.ZERO, -dir * 30.0 * fl, Color(gc.r, gc.g, gc.b, 0.4), 9.0)
-		PixelFx.disc(self, Vector2.ZERO, 14.0, Color(gc.r, gc.g, gc.b, 0.22))
-		PixelFx.disc(self, Vector2.ZERO, 10.0, Color(gc.r, gc.g, gc.b, 0.45))
-		var ang := _t * 14.0
-		for i in 3:
-			var a := ang + float(i) * TAU / 3.0
-			var off := Vector2(cos(a), sin(a)) * (11.0 + 2.0 * sin(_t * 30.0 + float(i)))
-			if fire:
-				PixelFx.square(self, off - dir * 4.0, 4.0, Color(1.0, 0.85, 0.3, 0.9))
-			else:
-				PixelFx.square(self, off, 3.0, Color(0.9, 1.0, 1.0, 0.9))
+		var nrm := dir.orthogonal()
+		PixelFx.disc(self, Vector2.ZERO, 17.0, Color(gc.r, gc.g, gc.b, 0.16))
+		if fire:
+			# a comet of flame: tongues stream back from a white-hot head, embers fall off
+			for i in 4:
+				var u := float(i) / 3.0
+				var w := 7.0 * (1.0 - u * 0.6)
+				var len := (30.0 + 16.0 * float(i % 2)) * fl
+				var side := nrm * sin(_t * 30.0 + float(i) * 1.7) * 4.0 * u
+				draw_colored_polygon(PackedVector2Array([nrm * w, -dir * len + side, -nrm * w]), Color(1.0, 0.35 + 0.2 * u, 0.08, 0.8 - 0.15 * u))
+			draw_colored_polygon(PackedVector2Array([nrm * 5.0, -dir * 20.0 * fl, -nrm * 5.0]), Color(1.0, 0.85, 0.3, 0.95))
+			PixelFx.disc(self, Vector2.ZERO, 8.0, Color(1.0, 0.55, 0.12))
+			PixelFx.disc(self, Vector2.ZERO, 5.0, Color(1.0, 0.97, 0.75))
+			for i in 3:
+				var ph := fposmod(_t * 6.0 + float(i) * 0.33, 1.0)
+				PixelFx.square(self, -dir * (10.0 + 30.0 * ph) + nrm * (float(i) - 1.0) * 6.0 * ph + Vector2(0.0, 8.0 * ph), 3.0 * (1.0 - ph), Color(1.0, 0.7, 0.2, 1.0 - ph))
+		elif ice:
+			# a spinning ice crystal with a glittering trail
+			for i in 4:
+				var ph := fposmod(_t * 5.0 + float(i) * 0.25, 1.0)
+				PixelFx.square(self, -dir * (8.0 + 30.0 * ph) + nrm * sin(float(i) * 3.0 + _t * 10.0) * 5.0, 3.5 * (1.0 - ph), Color(0.8, 0.96, 1.0, 1.0 - ph))
+			PixelFx.line(self, Vector2.ZERO, -dir * 24.0 * fl, Color(0.6, 0.88, 1.0, 0.45), 7.0)
+			var sa := _t * 8.0
+			for k in 2:
+				var d := Vector2.RIGHT.rotated(sa + float(k) * PI * 0.5)
+				var o := d.orthogonal()
+				draw_colored_polygon(PackedVector2Array([d * 12.0, o * 4.0, -d * 12.0, -o * 4.0]), Color(0.7, 0.93, 1.0) if k == 0 else Color(0.9, 0.99, 1.0))
+			PixelFx.disc(self, Vector2.ZERO, 3.5, Color.WHITE)
+		elif pois:
+			# a glob of poison: bubbles inside, drops that fall off behind
+			PixelFx.line(self, Vector2.ZERO, -dir * 22.0 * fl, Color(0.4, 0.9, 0.2, 0.45), 8.0)
+			PixelFx.disc(self, Vector2.ZERO, 10.0, Color(0.05, 0.12, 0.03, 0.8))
+			PixelFx.disc(self, Vector2.ZERO, 8.0, Color(0.4, 0.9, 0.2))
+			PixelFx.disc(self, nrm * 2.0 + dir * 1.0, 4.0, Color(0.6, 1.0, 0.4))
+			PixelFx.square(self, Vector2(-3.0, -3.0), 3.0, Color(0.95, 1.0, 0.85))
+			for i in 3:
+				var ph := fposmod(_t * 4.0 + float(i) * 0.33, 1.0)
+				PixelFx.disc(self, -dir * (8.0 + 22.0 * ph) + Vector2(0.0, 10.0 * ph * ph) + nrm * (float(i) - 1.0) * 4.0, 3.0 * (1.0 - ph), Color(0.45, 1.0, 0.25, 1.0 - ph))
+		else:
+			PixelFx.line(self, Vector2.ZERO, -dir * 28.0 * fl, Color(gc.r, gc.g, gc.b, 0.5), 7.0)
+			PixelFx.disc(self, Vector2.ZERO, 9.0, Color(gc.r, gc.g, gc.b, 0.55))
+			var ang := _t * 14.0
+			for i in 3:
+				var a := ang + float(i) * TAU / 3.0
+				PixelFx.square(self, Vector2(cos(a), sin(a)) * (11.0 + 2.0 * sin(_t * 30.0 + float(i))), 3.0, Color(0.9, 1.0, 1.0, 0.9))
 	match kind:
 		"bullet":
 			PixelFx.line(self, Vector2.ZERO, -dir * 15.0, Color(1.0, 0.9, 0.4, 0.55), 3.0)

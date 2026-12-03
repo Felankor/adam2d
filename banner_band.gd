@@ -20,6 +20,11 @@ func _rules_color() -> Color:
 	return GOLD.lerp(Color(1.0, 0.3, 0.25), clampf((1.0 - tint.g) * 1.3, 0.0, 1.0))
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("banner_band.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var w := size.x
 	var top := 0.0
 	var bot := size.y

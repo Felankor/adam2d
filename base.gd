@@ -119,7 +119,7 @@ var _slip_t: float = 0.0
 var rain_time: float = 0.0         # Rain of Fire (ultimate): seconds left
 var _rain_acc: float = 0.0
 var _rain_n: int = 0
-var aegis_time: float = 0.0         # Aegis Overload (ultimate): seconds of invulnerability left
+var aegis_time: float = 0.0         # Sanctuary (ultimate): seconds of invulnerability left
 var _thorn_cd: float = 0.0
 
 var max_energy: float = 100.0
@@ -369,7 +369,7 @@ func grant_card(id: String, pts: int, rar: int) -> void:
 	if id == "gates":
 		add_refugees(Cards.GATES_N)
 	if (Cards.DATA[id] as Dictionary).has("ult"):
-		skill_slots[3] = id                            # the ultimate goes on skill key 4
+		skill_slots[3] = id                            # the ultimate has its own (4th) slot
 		skill_cd_max[3] = Cards.ult_cd(id)
 		skill_cd[3] = 0.0
 	card_log.append([id, xp_level, rar])
@@ -608,7 +608,7 @@ func _thorns(d: float) -> void:
 				if tp > 0:
 					e.poison(dmg * 0.4 * float(tp), 5.0)
 
-# Aegis Overload ends: the shield is full again and blasts the mobs around the castle.
+# Sanctuary ends: the shield is full again and blasts the mobs around the castle.
 func _aegis_end() -> void:
 	shield = shield_cap()
 	_sh_hit = 1.0
@@ -1326,7 +1326,7 @@ func from_dict(d: Dictionary) -> void:
 	cards = {}
 	var saved_cards := d.get("cards", {}) as Dictionary
 	for k in saved_cards:
-		var ck := "aegis" if str(k) == "keep" else str(k)         # Immortal Keep (v0.247) became Aegis Overload
+		var ck := "aegis" if str(k) == "keep" else str(k)         # Immortal Keep (v0.247) became Sanctuary
 		if Cards.valid(ck):
 			cards[ck] = clampi(int(saved_cards[k]), 0, 99)
 	card_log = []
@@ -1385,6 +1385,11 @@ func from_dict(d: Dictionary) -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("Base.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_anim += delta
 	_hurt = maxf(_hurt - delta, 0.0)
 	_sh_hit = maxf(_sh_hit - delta * 3.0, 0.0)
@@ -1694,10 +1699,20 @@ func _rain_impact(targets: Array) -> void:
 	var pos := position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(120.0, 800.0)
 	if not targets.is_empty() and randf() < 0.7:
 		pos = (targets[randi() % targets.size()] as Node2D).position
+	# the shell has to fall first: the blast and the damage come when it touches the ground (_rain_land)
+	var sh := RainShell.new()
+	sh.target = pos
+	sh.from_off = Vector2(randf_range(-260.0, 260.0), -randf_range(850.0, 1100.0))
+	sh.dur = randf_range(0.55, 0.75)
+	sh.on_land = _rain_land.bind(pos)
+	get_parent().add_child(sh)
+
+func _rain_land(pos: Vector2) -> void:
 	var sps := atk_total() / float(Weapons.INTERVAL[weapon_tier])
 	var dmg := float(Weapons.DAMAGE[weapon_tier]) * dmg_factor() * sps * Cards.RAIN_MULT
 	var par := get_parent()
-	Fx.spawn(par, "explosion", pos, Color(1.0, 0.65, 0.25), "", 0.7, 0.4)
+	Fx.spawn(par, "explosion", pos, Color(1.0, 0.65, 0.25), "", 0.9, 0.5)
+	Fx.spawn(par, "scorch", pos, Color.WHITE, "", 1.0, 3.0)
 	_rain_n += 1
 	if _rain_n % 3 == 0:
 		Sfx.play("rocket_boom", -9.0)
@@ -1787,6 +1802,11 @@ func _laser_length() -> float:
 	return best
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("Base.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var rb := body_radius()
 	var r := hit_radius()
 	var tint := clampf(_hurt / 0.25, 0.0, 1.0)
@@ -1803,18 +1823,10 @@ func _draw() -> void:
 		BaseArt.draw_all(self, tier, rb, _anim, tint)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_set_transform(Vector2(0.0, bob), 0.0, Vector2.ONE)
-	if boost_time > 0.0:
-		var flick := 0.5 + 0.5 * sin(_anim * 14.0)
-		PixelFx.ring(self, Vector2.ZERO, r * 1.25, Color(1.0, 0.6, 0.15, 0.35 + 0.3 * flick), 4.0)
-		PixelFx.arc(self, Vector2.ZERO, r * 1.4, _anim * 3.0, _anim * 3.0 + 4.0, Color(1.0, 0.85, 0.3, 0.7), 3.0)
 	if push_fx > 0.0:
 		var pk := 1.0 - push_fx
 		PixelFx.ring(self, Vector2.ZERO, PUSH_RADIUS * pk + r, Color(0.7, 0.9, 1.0, 0.7 * push_fx), 8.0 * push_fx + 2.0)
 		PixelFx.ring(self, Vector2.ZERO, (PUSH_RADIUS * pk + r) * 0.8, Color(1, 1, 1, 0.5 * push_fx), 3.0)
-	if aegis_time > 0.0:
-		var ap := 1.0 + 0.06 * sin(_anim * 12.0)
-		PixelFx.ring(self, Vector2.ZERO, r * 1.9 * ap, Color(1.0, 0.85, 0.4, 0.85), 6.0)
-		PixelFx.ring(self, Vector2.ZERO, r * 1.6 * ap, Color(0.5, 0.9, 1.0, 0.55), 3.0)
 	if dash_time > 0.0:
 		for k in 4:
 			PixelFx.ring(self, -_dash_dir * float(k + 1) * 26.0, r * (1.0 - 0.12 * float(k)), Color(0.5, 0.9, 1.0, 0.35 - 0.07 * float(k)), 4.0)
@@ -1858,13 +1870,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0.0, bob), 0.0, Vector2.ONE)
 	_draw_energy_shield(r)
 	CastleStatus.draw_fx(self, self, r, _anim)
-	if barrier_time > 0.0:
-		var blink := 1.0
-		if barrier_time < 1.0:
-			blink = 0.5 + 0.5 * sin(_anim * 24.0)
-		var pulse := 0.5 + 0.5 * sin(_anim * 8.0)
-		PixelFx.disc(self, Vector2.ZERO, r * 1.75, Color(0.3, 0.8, 1.0, (0.16 + 0.08 * pulse) * blink))
-		PixelFx.ring(self, Vector2.ZERO, r * 1.75, Color(0.5, 0.95, 1.0, 0.9 * blink), 4.0)
+	SkillFx.draw(self, self, r, _anim, bob)               # what the active skills look like (Aegis, Overcharge, Barrier ...)
 	if _lvlfx > 0.0:
 		var k := 1.0 - _lvlfx / LEVELUP_FX
 		PixelFx.disc(self, Vector2.ZERO, r * 1.3, Color(1.0, 0.9, 0.4, 0.2 * (1.0 - k)))
@@ -1934,8 +1940,6 @@ func _draw_drones() -> void:
 		if i == 0 and _hg_k > 0.0:
 			shadow = lerpf(70.0, 16.0, smoothstep(0.0, 1.0, _hg_k))     # on the pad the drone's shadow is right under it
 		CastleParts.drone(self, _dr_pos(i), k, _anim + float(i), _dr_aim[i], _dr_flash[i], shadow)
-	if swarm_time > 0.0:
-		PixelFx.ring(self, Vector2.ZERO, hit_radius() * 1.7 + 6.0 * sin(_anim * 10.0), Color(0.6, 1.0, 0.7, 0.35), 3.0)
 
 # The hangar pad, flat on the island (squashed like the tilted camera): a dark metal plate with a ring, an H and four
 # lights that run green while the drone sits on it.

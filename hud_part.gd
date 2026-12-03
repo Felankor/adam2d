@@ -10,5 +10,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("hud_part.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	if hud != null:
 		hud.draw_part(id, self)

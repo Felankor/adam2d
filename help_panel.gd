@@ -253,7 +253,7 @@ func refresh() -> void:
 	_icon_row("st_poison", Loc.t("Poison and Burning: health loss every second that ignores armor and the Energy Shield."), 36)
 	_icon_row("st_slow", Loc.t("Slow and Frozen: the castle moves slower or not at all. High Mountains hits can freeze you."), 36)
 	_icon_row("st_stun", Loc.t("Stun: you cannot move or shoot for a moment. Heavy Dark Continent blows can stun you."), 36)
-	_icon_row("st_shock", Loc.t("Shocked: you take 25% more damage. The Forgotten Realm and Space can shock you. The Barrier and Aegis Overload protect you from these effects."), 36)
+	_icon_row("st_shock", Loc.t("Shocked: you take 25% more damage. The Forgotten Realm and Space can shock you. The Barrier and Sanctuary protect you from these effects."), 36)
 
 	_heading("Wave objectives")
 	_text(Loc.t("From Chapter II on, waves bring objectives: survive a timer, destroy enemy nests (an orange arrow points to them), escort a convoy of refugees, or guard the Stronghold. Winning gives gold, refugees and sometimes a relic of your build. Scenery (trees, barrels, buildings, rocks) can be shot: barrels explode and trees crush mobs."))

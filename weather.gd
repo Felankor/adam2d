@@ -100,6 +100,11 @@ func _add_particle() -> void:
 	_ph.append(randf() * TAU)
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("weather.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	_fade = minf(_fade + delta * 0.5, 1.0)
 	modulate.a = _fade
@@ -248,6 +253,11 @@ func _draw_sea() -> void:
 			draw_circle(gp + Vector2(5.0, 0.0), 0.9, Color(1.0, 0.7, 0.2))
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("weather.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var w := Settings.WORLD_SIZE
 	var full := Rect2(Vector2.ZERO, w)
 	match biome:

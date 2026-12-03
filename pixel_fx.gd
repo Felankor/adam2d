@@ -57,20 +57,27 @@ static func square(ci: CanvasItem, c: Vector2, size: float, col: Color) -> void:
 	var s := maxf(roundf(size / U), 1.0) * U
 	ci.draw_rect(Rect2(Vector2(roundf((c.x - s * 0.5) / U) * U, roundf((c.y - s * 0.5) / U) * U), Vector2(s, s)), col)
 
+# One draw call each (they used to be one call per 3 px square, which made a busy fight cost thousands of draw calls).
+# The ends are snapped to the pixel grid and the line is a little longer at both ends, like a row of squares would be.
 static func line(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, width: float = 3.0) -> void:
 	var s := maxf(roundf(width / U), 1.0) * U
-	var n := maxi(int(a.distance_to(b) / U), 1)
-	for i in n + 1:
-		var p := a.lerp(b, float(i) / float(n))
-		ci.draw_rect(Rect2(Vector2(roundf(p.x / U) * U - s * 0.5, roundf(p.y / U) * U - s * 0.5), Vector2(s, s)), col)
+	var pa := Vector2(roundf(a.x / U) * U, roundf(a.y / U) * U)
+	var pb := Vector2(roundf(b.x / U) * U, roundf(b.y / U) * U)
+	var d := pb - pa
+	var len := d.length()
+	if len > 0.01:
+		var dn := d / len
+		pa -= dn * s * 0.5
+		pb += dn * s * 0.5
+	else:
+		pb += Vector2(s * 0.5, 0.0)
+		pa -= Vector2(s * 0.5, 0.0)
+	ci.draw_line(pa, pb, col, s, false)
 
 static func arc(ci: CanvasItem, c: Vector2, r: float, a0: float, a1: float, col: Color, width: float = 3.0) -> void:
 	var s := maxf(roundf(width / U), 1.0) * U
-	var n := maxi(int(r * absf(a1 - a0) / U), 2)
-	for i in n + 1:
-		var p := c + Vector2.RIGHT.rotated(lerpf(a0, a1, float(i) / float(n))) * r
-		ci.draw_rect(Rect2(Vector2(roundf(p.x / U) * U - s * 0.5, roundf(p.y / U) * U - s * 0.5), Vector2(s, s)), col)
-
+	var n := clampi(int(r * absf(a1 - a0) / U), 4, 96)
+	ci.draw_arc(c, r, a0, a1, n, col, s, false)
 static func polyline_colors(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray) -> void:
 	for i in pts.size() - 1:
 		line(ci, pts[i], pts[i + 1], cols[i], 3.0)

@@ -152,6 +152,29 @@ static func draw_raw(ci: CanvasItem, kind: String, origin: Vector2, k: float, wi
 			_pierce(ci)
 		"split":
 			_split(ci)
+		# skills and the status strip above the castle
+		"sk_overcharge":
+			_sk_overcharge(ci)
+		"sk_barrier":
+			_sk_barrier(ci)
+		"sk_push":
+			_sk_push(ci)
+		"sk_warden":
+			_sk_warden(ci)
+		"sk_fortress":
+			_sk_fortress(ci)
+		"sk_phantom":
+			_sk_phantom(ci)
+		"sk_rain":
+			_sk_rain(ci)
+		"sk_aegis":
+			_sk_aegis(ci)
+		"sk_swarm":
+			_sk_swarm(ci)
+		"sk_storm":
+			_sk_storm(ci)
+		"sk_streak":
+			_sk_streak(ci)
 		# loot
 		"shard":
 			_shard(ci)
@@ -162,6 +185,169 @@ static func draw_raw(ci: CanvasItem, kind: String, origin: Vector2, k: float, wi
 		"sigil":
 			_sigil(ci)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# ---- skills and statuses: bold silhouettes that say what the effect does ----------------------------------------
+
+static func _outl(ci: CanvasItem, pts: PackedVector2Array, fill: Color, line: Color = Color(0.06, 0.05, 0.1), w: float = 2.5) -> void:
+	ci.draw_colored_polygon(pts, fill)
+	var cl := pts.duplicate()
+	cl.append(pts[0])
+	ci.draw_polyline(cl, line, w)
+
+# Overcharge (weapon damage +30%): a brass bullet with a red tip, glowing and shedding sparks.
+static func _sk_overcharge(ci: CanvasItem) -> void:
+	ci.draw_circle(Vector2(32, 34), 27.0, Color(1.0, 0.55, 0.1, 0.28))
+	ci.draw_circle(Vector2(32, 34), 19.0, Color(1.0, 0.7, 0.2, 0.25))
+	for sx: float in [-1.0, 1.0]:
+		_outl(ci, PackedVector2Array([Vector2(32 + sx * 11, 50), Vector2(32 + sx * 18, 36), Vector2(32 + sx * 15, 54)]), Color(1.0, 0.55, 0.1))
+	_outl(ci, PackedVector2Array([Vector2(22, 24), Vector2(26, 11), Vector2(32, 6), Vector2(38, 11), Vector2(42, 24)]), Color(0.9, 0.22, 0.14))
+	_outl(ci, PackedVector2Array([Vector2(22, 24), Vector2(42, 24), Vector2(42, 50), Vector2(22, 50)]), Color(0.95, 0.76, 0.26))
+	ci.draw_rect(Rect2(24, 26, 5, 22), Color(1.0, 0.92, 0.55))
+	ci.draw_rect(Rect2(36, 26, 5, 22), Color(0.72, 0.5, 0.14))
+	ci.draw_rect(Rect2(20, 49, 24, 6), Color(0.45, 0.3, 0.12))
+	ci.draw_rect(Rect2(20, 49, 24, 2), Color(0.8, 0.6, 0.25))
+	ci.draw_rect(Rect2(8, 14, 4, 4), Color(1.0, 0.9, 0.4))
+	ci.draw_rect(Rect2(52, 22, 4, 4), Color(1.0, 0.9, 0.4))
+	ci.draw_rect(Rect2(50, 8, 3, 3), Color(1.0, 0.75, 0.3))
+
+# Barrier: a bubble with the castle inside.
+static func _sk_barrier(ci: CanvasItem) -> void:
+	ci.draw_circle(Vector2(32, 32), 26.0, Color(0.25, 0.7, 1.0, 0.55))
+	ci.draw_circle(Vector2(32, 32), 20.0, Color(0.5, 0.85, 1.0, 0.25))
+	ci.draw_arc(Vector2(32, 32), 26.0, 0.0, TAU, 28, Color(0.06, 0.05, 0.1), 5.0)
+	ci.draw_arc(Vector2(32, 32), 26.0, 0.0, TAU, 28, Color(0.75, 0.95, 1.0), 3.0)
+	ci.draw_arc(Vector2(32, 32), 20.0, PI * 1.05, PI * 1.5, 8, Color(1, 1, 1, 0.9), 3.0)
+	# the castle
+	ci.draw_rect(Rect2(25, 34, 14, 14), Color(0.16, 0.2, 0.42))
+	for x: float in [22.0, 38.0]:
+		ci.draw_rect(Rect2(x, 28, 5, 20), Color(0.2, 0.26, 0.52))
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(x - 1, 28), Vector2(x + 2.5, 20), Vector2(x + 6, 28)]), Color(0.82, 0.25, 0.22))
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(28, 34), Vector2(32, 25), Vector2(36, 34)]), Color(0.82, 0.25, 0.22))
+	ci.draw_rect(Rect2(30, 40, 4, 8), Color(1.0, 0.85, 0.4))
+
+# Mob Push: a shockwave leaving the castle in every direction.
+static func _sk_push(ci: CanvasItem) -> void:
+	ci.draw_arc(Vector2(32, 32), 15.0, 0.0, TAU, 20, Color(0.7, 0.92, 1.0, 0.9), 3.0)
+	ci.draw_arc(Vector2(32, 32), 24.0, -0.4, 0.4, 6, Color(0.5, 0.8, 1.0, 0.8), 3.0)
+	ci.draw_arc(Vector2(32, 32), 24.0, PI - 0.4, PI + 0.4, 6, Color(0.5, 0.8, 1.0, 0.8), 3.0)
+	ci.draw_arc(Vector2(32, 32), 24.0, PI * 0.5 - 0.4, PI * 0.5 + 0.4, 6, Color(0.5, 0.8, 1.0, 0.8), 3.0)
+	ci.draw_arc(Vector2(32, 32), 24.0, PI * 1.5 - 0.4, PI * 1.5 + 0.4, 6, Color(0.5, 0.8, 1.0, 0.8), 3.0)
+	for a in 4:
+		var d := Vector2.RIGHT.rotated(float(a) * PI * 0.5 + PI * 0.25)
+		var n := d.orthogonal()
+		var tip := Vector2(32, 32) + d * 30.0
+		var root := Vector2(32, 32) + d * 18.0
+		_outl(ci, PackedVector2Array([tip, root + n * 8.0, root + d * 3.0 + n * 3.0, root + d * 3.0 - n * 3.0, root - n * 8.0]), Color(1.0, 0.72, 0.25))
+	ci.draw_circle(Vector2(32, 32), 9.0, Color(0.06, 0.05, 0.1))
+	ci.draw_circle(Vector2(32, 32), 7.0, Color(0.95, 0.8, 0.35))
+	ci.draw_circle(Vector2(30, 30), 3.0, Color(1.0, 0.97, 0.75))
+
+# Warden Swarm: a raised spear with a green war banner.
+static func _sk_warden(ci: CanvasItem) -> void:
+	ci.draw_line(Vector2(14, 56), Vector2(48, 14), Color(0.06, 0.05, 0.1), 7.0)
+	ci.draw_line(Vector2(14, 56), Vector2(48, 14), Color(0.55, 0.38, 0.2), 4.0)
+	ci.draw_line(Vector2(15, 55), Vector2(45, 18), Color(0.8, 0.62, 0.38), 1.5)
+	_outl(ci, PackedVector2Array([Vector2(56, 4), Vector2(50, 22), Vector2(42, 20), Vector2(40, 10)]), Color(0.82, 0.86, 0.92))
+	ci.draw_line(Vector2(54, 7), Vector2(46, 17), Color(1, 1, 1), 2.0)
+	# the banner hangs under the spear head
+	_outl(ci, PackedVector2Array([Vector2(36, 24), Vector2(8, 26), Vector2(14, 34), Vector2(8, 42), Vector2(30, 38)]), Color(0.3, 0.78, 0.4))
+	ci.draw_line(Vector2(14, 30), Vector2(28, 29), Color(0.7, 1.0, 0.7), 2.0)
+	ci.draw_line(Vector2(15, 36), Vector2(26, 34), Color(0.15, 0.5, 0.25), 2.0)
+	ci.draw_rect(Rect2(50, 46, 8, 8), Color(0.3, 0.78, 0.4))
+	ci.draw_rect(Rect2(52, 44, 4, 4), Color(0.85, 1.0, 0.85))
+
+# Fortress Mode: a heavy bastion with a gate.
+static func _sk_fortress(ci: CanvasItem) -> void:
+	var st := Color(0.5, 0.54, 0.64)
+	for x: float in [8.0, 24.0, 40.0]:
+		_outl(ci, PackedVector2Array([Vector2(x, 12), Vector2(x + 14, 12), Vector2(x + 14, 24), Vector2(x, 24)]), st)
+	_outl(ci, PackedVector2Array([Vector2(8, 22), Vector2(56, 22), Vector2(56, 56), Vector2(8, 56)]), Color(0.42, 0.46, 0.56))
+	ci.draw_rect(Rect2(10, 24, 44, 4), Color(0.68, 0.72, 0.82))
+	ci.draw_rect(Rect2(46, 28, 8, 26), Color(0.3, 0.33, 0.42))
+	# the gate
+	ci.draw_rect(Rect2(24, 36, 16, 20), Color(0.08, 0.07, 0.1))
+	ci.draw_circle(Vector2(32, 36), 8.0, Color(0.08, 0.07, 0.1))
+	for x: float in [27.0, 32.0, 37.0]:
+		ci.draw_line(Vector2(x, 34), Vector2(x, 56), Color(0.55, 0.5, 0.35), 2.0)
+	ci.draw_line(Vector2(24, 44), Vector2(40, 44), Color(0.55, 0.5, 0.35), 2.0)
+	ci.draw_rect(Rect2(13, 33, 3, 3), Color(0.9, 0.75, 0.3))
+	ci.draw_rect(Rect2(13, 46, 3, 3), Color(0.9, 0.75, 0.3))
+
+# Phantom Storm: a ghost racing along.
+static func _sk_phantom(ci: CanvasItem) -> void:
+	for y: float in [20.0, 31.0, 42.0]:
+		ci.draw_line(Vector2(4, y), Vector2(18, y), Color(0.6, 0.95, 1.0, 0.75), 3.0)
+	var body := PackedVector2Array([Vector2(24, 52), Vector2(28, 46), Vector2(32, 52), Vector2(36, 46), Vector2(40, 52), Vector2(46, 46), Vector2(52, 52), Vector2(54, 26), Vector2(46, 12), Vector2(36, 8), Vector2(26, 12), Vector2(22, 26)])
+	_outl(ci, body, Color(0.78, 0.96, 1.0))
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(46, 46), Vector2(52, 52), Vector2(54, 26), Vector2(46, 12), Vector2(48, 28)]), Color(0.55, 0.8, 0.95))
+	ci.draw_circle(Vector2(31, 26), 4.0, Color(0.06, 0.05, 0.14))
+	ci.draw_circle(Vector2(43, 26), 4.0, Color(0.06, 0.05, 0.14))
+	ci.draw_rect(Rect2(34, 35, 6, 4), Color(0.06, 0.05, 0.14))
+
+# Rain of Fire: three shells falling in flames onto the ground.
+static func _sk_rain(ci: CanvasItem) -> void:
+	ci.draw_rect(Rect2(6, 54, 52, 4), Color(0.12, 0.08, 0.06))
+	ci.draw_rect(Rect2(10, 52, 8, 2), Color(1.0, 0.55, 0.15))
+	ci.draw_rect(Rect2(44, 52, 8, 2), Color(1.0, 0.55, 0.15))
+	for p: Vector2 in [Vector2(16, 20), Vector2(32, 34), Vector2(48, 14)]:
+		_outl(ci, PackedVector2Array([p + Vector2(-6, -2), p + Vector2(0, -22), p + Vector2(6, -2)]), Color(1.0, 0.55, 0.1))
+		_outl(ci, PackedVector2Array([p + Vector2(-3, -2), p + Vector2(0, -13), p + Vector2(3, -2)]), Color(1.0, 0.9, 0.4), Color(1.0, 0.9, 0.4), 1.0)
+		_outl(ci, PackedVector2Array([p + Vector2(-6, -2), p + Vector2(6, -2), p + Vector2(6, 10), p + Vector2(0, 17), p + Vector2(-6, 10)]), Color(0.5, 0.54, 0.62))
+		ci.draw_rect(Rect2(p.x - 6, p.y + 3, 12, 3), Color(0.9, 0.7, 0.25))
+		ci.draw_rect(Rect2(p.x - 5, p.y - 1, 3, 11), Color(0.8, 0.84, 0.92))
+
+# Sanctuary (Aegis): a golden shield in a sunburst.
+static func _sk_aegis(ci: CanvasItem) -> void:
+	for i in 12:
+		var d := Vector2.RIGHT.rotated(TAU * float(i) / 12.0)
+		ci.draw_line(Vector2(32, 32) + d * 25.0, Vector2(32, 32) + d * (31.0 if i % 2 == 0 else 28.0), Color(1.0, 0.9, 0.5), 3.0)
+	_outl(ci, PackedVector2Array([Vector2(32, 8), Vector2(52, 15), Vector2(50, 38), Vector2(32, 57), Vector2(14, 38), Vector2(12, 15)]), Color(0.9, 0.68, 0.18))
+	_outl(ci, PackedVector2Array([Vector2(32, 15), Vector2(45, 20), Vector2(43, 36), Vector2(32, 49), Vector2(21, 36), Vector2(19, 20)]), Color(1.0, 0.9, 0.5), Color(0.55, 0.38, 0.08), 2.0)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(32, 15), Vector2(45, 20), Vector2(43, 36), Vector2(32, 49)]), Color(0.95, 0.78, 0.3))
+	ci.draw_line(Vector2(32, 21), Vector2(32, 43), Color(0.45, 0.3, 0.06), 4.0)
+	ci.draw_line(Vector2(24, 28), Vector2(40, 28), Color(0.45, 0.3, 0.06), 4.0)
+
+# Swarm Strike: a combat drone with spinning rotors.
+static func _sk_swarm(ci: CanvasItem) -> void:
+	var arms := [Vector2(14, 18), Vector2(50, 18), Vector2(14, 46), Vector2(50, 46)]
+	for a: Vector2 in arms:
+		ci.draw_line(Vector2(32, 32), a, Color(0.06, 0.05, 0.1), 6.0)
+		ci.draw_line(Vector2(32, 32), a, Color(0.36, 0.42, 0.5), 3.0)
+	for a: Vector2 in arms:
+		ci.draw_circle(a, 9.0, Color(0.06, 0.05, 0.1))
+		ci.draw_circle(a, 7.5, Color(0.75, 0.9, 1.0, 0.9))
+		ci.draw_circle(a, 3.0, Color(0.3, 0.35, 0.42))
+	ci.draw_circle(Vector2(32, 32), 11.0, Color(0.06, 0.05, 0.1))
+	ci.draw_circle(Vector2(32, 32), 9.0, Color(0.32, 0.72, 0.5))
+	ci.draw_circle(Vector2(32, 34), 5.0, Color(0.06, 0.1, 0.12))
+	ci.draw_circle(Vector2(32, 34), 3.0, Color(0.5, 1.0, 1.0))
+	ci.draw_rect(Rect2(28, 22, 5, 3), Color(0.7, 1.0, 0.8))
+
+# Storm Field: a target ring with a bolt striking its middle.
+static func _sk_storm(ci: CanvasItem) -> void:
+	ci.draw_circle(Vector2(32, 36), 25.0, Color(0.3, 0.6, 1.0, 0.18))
+	ci.draw_arc(Vector2(32, 36), 25.0, 0.0, TAU, 28, Color(0.06, 0.05, 0.1), 5.0)
+	ci.draw_arc(Vector2(32, 36), 25.0, 0.0, TAU, 28, Color(0.5, 0.82, 1.0), 3.0)
+	for i in 4:
+		var d := Vector2.RIGHT.rotated(TAU * float(i) / 4.0)
+		ci.draw_line(Vector2(32, 36) + d * 20.0, Vector2(32, 36) + d * 30.0, Color(0.8, 0.95, 1.0), 3.0)
+	_outl(ci, PackedVector2Array([Vector2(38, 4), Vector2(21, 34), Vector2(31, 34), Vector2(25, 60), Vector2(45, 28), Vector2(34, 28), Vector2(43, 4)]), Color(1.0, 0.92, 0.35), Color(0.35, 0.25, 0.05))
+
+# Kill Streak: two crossed swords.
+static func _sk_streak(ci: CanvasItem) -> void:
+	for m: float in [1.0, -1.0]:
+		var top := Vector2(32.0 - m * 22.0, 8.0)
+		var low := Vector2(32.0 + m * 12.0, 44.0)
+		ci.draw_line(top, low, Color(0.06, 0.05, 0.1), 8.0)
+		ci.draw_line(top, low, Color(0.82, 0.86, 0.94), 5.0)
+		ci.draw_line(top + Vector2(m * 1.0, 1.0), low - Vector2(m * 1.0, 3.0), Color(1, 1, 1), 1.5)
+		var d := (low - top).normalized()
+		var n := d.orthogonal()
+		ci.draw_line(low + n * 9.0, low - n * 9.0, Color(0.06, 0.05, 0.1), 7.0)
+		ci.draw_line(low + n * 8.0, low - n * 8.0, Color(0.95, 0.75, 0.25), 4.0)
+		ci.draw_line(low, low + d * 12.0, Color(0.06, 0.05, 0.1), 7.0)
+		ci.draw_line(low, low + d * 12.0, Color(0.5, 0.3, 0.16), 4.0)
+		ci.draw_circle(low + d * 14.0, 3.5, Color(0.95, 0.75, 0.25))
 
 static func _st_poison(ci: CanvasItem) -> void:
 	var drop := PackedVector2Array([Vector2(32, 6), Vector2(48, 32), Vector2(50, 42), Vector2(42, 54), Vector2(32, 58), Vector2(22, 54), Vector2(14, 42), Vector2(16, 32)])
@@ -227,12 +413,20 @@ static func _split(ci: CanvasItem) -> void:
 		ci.draw_circle(Vector2(24, 32) + d * 36.0, 4.0, Color(1.0, 0.97, 0.7))
 
 static func _speed(ci: CanvasItem) -> void:
-	for y in [18.0, 32.0, 46.0]:
-		ci.draw_line(Vector2(6, y), Vector2(22, y), Color(0.6, 0.9, 1.0, 0.7), 3.0)
-	for i in 2:
-		var x := 26.0 + i * 16.0
-		var pts := PackedVector2Array([Vector2(x, 14), Vector2(x + 14, 32), Vector2(x, 50), Vector2(x + 7, 32)])
-		ci.draw_colored_polygon(pts, Color(0.35, 0.85, 1.0) if i == 0 else Color(0.7, 0.95, 1.0))
+	# a winged boot running to the right, with wind lines behind it
+	for ly: Array in [[16.0, 2.0, 16.0], [28.0, 0.0, 12.0], [44.0, 4.0, 14.0]]:
+		ci.draw_line(Vector2(float(ly[1]), float(ly[0])), Vector2(float(ly[1]) + float(ly[2]), float(ly[0])), Color(0.6, 0.9, 1.0, 0.8), 3.0)
+	# wing
+	for k in 3:
+		var y0 := 20.0 + 6.0 * float(k)
+		_outl(ci, PackedVector2Array([Vector2(24, y0 + 4.0), Vector2(8.0 + 3.0 * float(k), y0 - 6.0), Vector2(14.0 + 3.0 * float(k), y0 + 6.0), Vector2(26, y0 + 10.0)]), Color(0.95, 0.97, 1.0) if k != 1 else Color(0.78, 0.9, 1.0), Color(0.06, 0.05, 0.1), 2.0)
+	# boot: shaft, foot, sole, cuff
+	_outl(ci, PackedVector2Array([Vector2(28, 14), Vector2(44, 14), Vector2(45, 40), Vector2(60, 44), Vector2(61, 54), Vector2(26, 54)]), Color(0.72, 0.42, 0.2))
+	ci.draw_rect(Rect2(30, 16, 5, 24), Color(0.92, 0.62, 0.34))
+	ci.draw_rect(Rect2(26, 52, 36, 5), Color(0.2, 0.14, 0.1))
+	ci.draw_rect(Rect2(27, 11, 19, 7), Color(0.95, 0.8, 0.3))
+	ci.draw_rect(Rect2(27, 11, 19, 7), Color(0.06, 0.05, 0.1), false, 2.0)
+	ci.draw_line(Vector2(46, 40), Vector2(58, 46), Color(0.92, 0.62, 0.34), 3.0)
 
 # ---------- weapons ----------
 
@@ -378,19 +572,17 @@ static func _battery(ci: CanvasItem) -> void:
 
 # Attack speed: a stopwatch with speed chevrons.
 static func _stopwatch(ci: CanvasItem) -> void:
-	var steel := Color(0.8, 0.85, 0.92)
-	ci.draw_rect(Rect2(28, 6, 8, 7), steel)
-	ci.draw_line(Vector2(44, 14), Vector2(50, 9), steel, 5.0)
-	ci.draw_circle(Vector2(32, 36), 21.0, steel)
-	ci.draw_circle(Vector2(32, 36), 17.0, Color(0.12, 0.14, 0.2))
-	for i in 12:
-		var a := TAU * float(i) / 12.0
-		ci.draw_line(Vector2(32, 36) + Vector2.UP.rotated(a) * 13.0, Vector2(32, 36) + Vector2.UP.rotated(a) * 16.0, steel, 2.0)
-	ci.draw_line(Vector2(32, 36), Vector2(42, 27), Color(1.0, 0.75, 0.2), 4.0)
-	ci.draw_circle(Vector2(32, 36), 3.0, Color(1.0, 0.75, 0.2))
+	# rapid fire: three bullets flying right, one behind the other, each with a muzzle-bright trail
 	var cyan := Color(0.3, 0.9, 1.0)
-	ci.draw_polyline(PackedVector2Array([Vector2(2, 28), Vector2(8, 34), Vector2(2, 40)]), cyan, 3.0)
-	ci.draw_polyline(PackedVector2Array([Vector2(2, 42), Vector2(8, 48), Vector2(2, 54)]), cyan, 3.0)
+	for k in 3:
+		var y := 14.0 + 18.0 * float(k)
+		var x := 14.0 + 8.0 * float(2 - k)
+		ci.draw_line(Vector2(2, y), Vector2(x, y), Color(cyan.r, cyan.g, cyan.b, 0.8), 3.0)
+		ci.draw_line(Vector2(4, y + 5.0), Vector2(x - 4.0, y + 5.0), Color(cyan.r, cyan.g, cyan.b, 0.4), 2.0)
+		_outl(ci, PackedVector2Array([Vector2(x, y - 6), Vector2(x + 22, y - 6), Vector2(x + 34, y), Vector2(x + 22, y + 6), Vector2(x, y + 6)]), Color(0.95, 0.76, 0.26), Color(0.06, 0.05, 0.1), 2.0)
+		_outl(ci, PackedVector2Array([Vector2(x + 22, y - 6), Vector2(x + 34, y), Vector2(x + 22, y + 6)]), Color(0.9, 0.3, 0.16), Color(0.06, 0.05, 0.1), 2.0)
+		ci.draw_rect(Rect2(x + 2, y - 4, 18, 2), Color(1.0, 0.95, 0.65))
+		ci.draw_rect(Rect2(x, y - 6, 4, 12), Color(0.55, 0.38, 0.12))
 
 static func _chevrons(ci: CanvasItem) -> void:
 	var cyan := Color(0.3, 0.9, 1.0)
@@ -405,18 +597,26 @@ static func _wrench_plus(ci: CanvasItem) -> void:
 	ci.draw_line(Vector2(8, 20), Vector2(20, 20), Color.LIME_GREEN, 5.0)
 
 static func _walls(ci: CanvasItem) -> void:
-	var brick := Color(0.72, 0.38, 0.28)
-	var mortar := Color(0.85, 0.8, 0.7)
+	# a stone rampart with battlements and a small tower, lit from the left
+	var stone := Color(0.62, 0.64, 0.7)
+	var lit := Color(0.82, 0.84, 0.9)
+	var shade := Color(0.4, 0.42, 0.5)
+	var ol := Color(0.06, 0.05, 0.1)
+	_outl(ci, PackedVector2Array([Vector2(2, 28), Vector2(2, 22), Vector2(10, 22), Vector2(10, 28), Vector2(18, 28), Vector2(18, 22), Vector2(26, 22), Vector2(26, 30), Vector2(26, 58), Vector2(2, 58)]), stone, ol, 2.0)
+	_outl(ci, PackedVector2Array([Vector2(26, 8), Vector2(26, 2), Vector2(34, 2), Vector2(34, 8), Vector2(42, 8), Vector2(42, 2), Vector2(50, 2), Vector2(50, 8), Vector2(56, 8), Vector2(56, 58), Vector2(26, 58)]), shade, ol, 2.0)
+	ci.draw_rect(Rect2(4, 30, 4, 26), lit)
+	ci.draw_rect(Rect2(28, 10, 4, 46), stone)
 	for row in 4:
-		var y := 12.0 + row * 11.0
-		var shift := 0.0 if row % 2 == 0 else 8.0
-		for col in 4:
-			var x := 6.0 + col * 16.0 - shift
-			ci.draw_rect(Rect2(x, y, 14, 9), brick)
-			ci.draw_rect(Rect2(x, y, 14, 9), mortar, false, 1.5)
-	ci.draw_rect(Rect2(0, 0, 64, 10), BG)
-	ci.draw_rect(Rect2(0, 54, 64, 10), BG)
-	ci.draw_rect(Rect2(1, 1, 62, 62), Color(1, 1, 1, 0.18), false, 2.0)
+		var y := 36.0 + 6.0 * float(row)
+		ci.draw_line(Vector2(3, y), Vector2(25, y), ol, 1.5)
+		ci.draw_line(Vector2(27, y - 20.0), Vector2(55, y - 20.0), ol, 1.5)
+		var o := 0.0 if row % 2 == 0 else 6.0
+		ci.draw_line(Vector2(9 + o, y), Vector2(9 + o, y + 6.0), ol, 1.5)
+		ci.draw_line(Vector2(38 + o, y - 20.0), Vector2(38 + o, y - 14.0), ol, 1.5)
+	ci.draw_rect(Rect2(36, 34, 10, 24), Color(0.12, 0.09, 0.14))
+	ci.draw_circle(Vector2(41, 34), 5.0, Color(0.12, 0.09, 0.14))
+	ci.draw_rect(Rect2(36, 34, 10, 24), ol, false, 2.0)
+	ci.draw_rect(Rect2(2, 56, 54, 4), Color(0.28, 0.3, 0.2))
 
 # Max health: a red heart with a white cross.
 static func _health_heart(ci: CanvasItem) -> void:

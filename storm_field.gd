@@ -17,6 +17,11 @@ func _ready() -> void:
 	z_index = 3
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("storm_field.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	if aiming:
 		position = get_global_mouse_position()
@@ -80,6 +85,11 @@ func _star(r: float, n: int, k: int, spin: float, col: Color, w: float) -> void:
 		PixelFx.line(self, _pt(r, spin + TAU * float(i) / float(n)), _pt(r, spin + TAU * float((i + k) % n) / float(n)), col, w)
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("storm_field.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var fade := 1.0 if aiming else clampf(life / 0.8, 0.0, 1.0)
 	var col := Color(1.0, 0.95, 0.45) if aiming else Color(0.55, 0.85, 1.0)
 	var hot := Color(1.0, 1.0, 1.0)

@@ -44,6 +44,11 @@ func _ease_out(k: float) -> float:
 	return 1.0 - pow(1.0 - k, 3.0)
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("CastleBlast.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	var par := get_parent()
 	if not _boom:
@@ -134,6 +139,11 @@ func _step(delta: float) -> void:
 		_smoke.append(_new_smoke(Vector2(randf_range(-radius, radius) * 0.5, randf_range(-radius * 0.3, radius * 0.3)), randf_range(24.0, 48.0), true))
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("CastleBlast.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	# smoke (behind the fire)
 	for s: Dictionary in _smoke:
 		var k: float = 1.0 - float(s["life"]) / float(s["max"])

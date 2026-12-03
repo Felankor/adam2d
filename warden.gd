@@ -22,6 +22,11 @@ func _ready() -> void:
 	_cd = randf() * HIT_EVERY
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("Warden.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	life -= delta
 	_cd -= delta
@@ -72,6 +77,11 @@ func _nearest() -> Enemy:
 	return best
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("Warden.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var bob := absf(sin(_t * 14.0)) * 3.0
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.58))
 	PixelFx.disc(self, Vector2(0.0, 4.0), 12.0, Color(0, 0, 0, 0.25))

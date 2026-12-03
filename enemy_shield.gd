@@ -20,6 +20,11 @@ func setup(r: float, f: float, g: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("enemy_shield.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var rr := radius * 1.3
 	var c := Vector2(0.0, -radius * 0.2)
 	var t := float(Time.get_ticks_msec()) / 1000.0

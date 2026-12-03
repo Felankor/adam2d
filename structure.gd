@@ -57,11 +57,21 @@ func _ready() -> void:
 	z_index = -1
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("structure.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	_flash = maxf(_flash - delta, 0.0)
 	queue_redraw()
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("structure.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var r := radius
 	var fl := clampf(_flash / 0.15, 0.0, 1.0)
 	var hurt := 1.0 - frac()

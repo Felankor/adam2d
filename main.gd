@@ -497,6 +497,7 @@ func _start_level() -> void:
 		_stronghold.queue_free()
 	_stronghold = null
 	Scenery.clear_all()
+	Settlement.clear_all()
 	_nests_left = 0
 	_nest_t = 0.0
 	_convoy_total = 0
@@ -905,6 +906,11 @@ func _show_banner(text: String, important: bool = false) -> void:
 		_banner_tween.tween_property(banner, "modulate:a", 0.0, 1.0)
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("main.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_update_cursor()
 	_plog_tick(delta)
 	if bool(_dbg.get("god", false)) and base != null and not game_over:
@@ -1007,11 +1013,12 @@ func _plog_tick(delta: float) -> void:
 	if base == null or game_over or get_tree().paused:
 		return
 	_plog_t += delta
+	Prof.tick()
 	_plog_fps_t = maxf(_plog_fps_t - delta, 0.0)
 	var fps := Engine.get_frames_per_second()
 	if fps > 0.0 and fps < 40.0 and _plog_fps_t <= 0.0:
 		_plog_fps_t = 3.0
-		PlayLog.event("FPS_DIP", "fps=%d  mobs=%d scenery=%d nodes=%d" % [int(fps), _count_hostiles(), Scenery.all.size(), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
+		PlayLog.event("FPS_DIP", "fps=%d  mobs=%d scenery=%d nodes=%d  fx=%d shots=%d drones=%d firepatches=%d draw_calls=%d frame_ms=%.1f process_ms=%.1f" % [int(fps), _count_hostiles(), Scenery.all.size(), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), Fx.live, Field.shots().size(), base.drone_count(), get_tree().get_nodes_in_group("firepatches").size(), int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)), 1000.0 / fps, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0] + " | script ms/frame(calls):" + Prof.report())
 	if _plog_t < 5.0:
 		return
 	_plog_t = 0.0
@@ -1091,35 +1098,57 @@ func _on_card_proc(id: String) -> void:
 		PlayLog.event("CARD_PROC", id)
 	match id:
 		"aegis_start":
-			_notify(Loc.t("Aegis Overload!  Nothing can hurt you"), "walls", Color(1.0, 0.85, 0.4), "eshield")
+			_skill_burst(Color(1.0, 0.85, 0.4), 1.6, Color(1.0, 0.8, 0.3), 0.5)
+			_notify(Loc.t("Sanctuary!  Nothing can hurt you"), "sk_aegis", Color(1.0, 0.85, 0.4), "eshield")
 		"aegis_end":
 			Sfx.play("explode", -3.0)
 			_add_shake(16.0)
+			_skill_nova(Color(1.0, 0.85, 0.4), Cards.AEGIS_RADIUS + base.hit_radius())
+			_skill_nova(Color(1.0, 1.0, 0.85), (Cards.AEGIS_RADIUS + base.hit_radius()) * 0.55)
+			vignette.flash(0.8, Color(1.0, 0.85, 0.35))
 			_notify(Loc.t("Aegis blast!  The shield is back"), "walls", Color(1.0, 0.75, 0.3), "eshield")
 		"swarm_start":
 			_add_shake(6.0)
+			_skill_burst(Color(0.5, 1.0, 0.7), 1.3, Color(0.4, 1.0, 0.6), 0.3)
 			_notify(Loc.t("Swarm Strike!  The drones go wild"), "gunner", Color(0.6, 1.0, 0.7), "eshield")
 		"warden_start":
 			_add_shake(6.0)
+			_skill_burst(Color(0.55, 1.0, 0.65), 1.4, Color(0.4, 1.0, 0.5), 0.3)
+			_skill_nova(Color(0.55, 1.0, 0.65), 260.0)
 			_notify(Loc.t("Warden Swarm!  The refugees charge"), "ally", Color(0.7, 1.0, 0.75), "eshield")
 		"pop_lost":
 			_notify(Loc.t("A refugee was lost!"), "ally", Color(1.0, 0.45, 0.4), "poplost")
 		"fort_start":
 			_add_shake(10.0)
+			_skill_burst(Color(0.95, 0.75, 0.35), 1.4, Color(1.0, 0.7, 0.3), 0.35)
+			_skill_nova(Color(0.95, 0.75, 0.35), 320.0)
 			_notify(Loc.t("Fortress Mode!  Hold the line"), "walls", Color(0.95, 0.75, 0.35), "eshield")
 		"phantom_start":
 			_add_shake(6.0)
+			_skill_burst(Color(0.6, 0.92, 1.0), 1.3, Color(0.5, 0.85, 1.0), 0.35)
+			_skill_nova(Color(0.6, 0.92, 1.0), Cards.PHANTOM_RADIUS)
 			_notify(Loc.t("Phantom Storm!"), "speed", Color(0.6, 0.9, 1.0), "eshield")
 		"dodge":
 			Sfx.play("block", -12.0)
 			_notify(Loc.t("Dodged!"), "speed", Color(0.6, 1.0, 0.7), "dodge")
 		"rain_start":
 			_add_shake(8.0)
+			_skill_burst(Color(1.0, 0.5, 0.2), 1.4, Color(1.0, 0.4, 0.1), 0.4)
 			_notify(Loc.t("Rain of Fire!"), "gunner", Color(1.0, 0.6, 0.25), "eshield")
 		"shatter":
 			Sfx.play("explode", -4.0)
 			_add_shake(14.0)
+			_skill_nova(Color(1.0, 0.6, 0.3), Cards.SHATTER_RADIUS + base.hit_radius())
 			_notify(Loc.t("Shatter!  The shield exploded"), "star", Color(1.0, 0.6, 0.3), "eshield")
+
+# A skill starts: the ring springs open under the castle, pixels shoot up, and the screen edge flashes in its colour.
+func _skill_burst(col: Color, k: float, flash_col: Color, flash_amt: float) -> void:
+	Fx.spawn(self, "cast", base.position + Vector2(0.0, base.hit_radius() * 0.36), col, "", base.hit_radius() * k, 0.7, true)
+	vignette.flash(flash_amt, flash_col)
+
+# A wave that rolls out of the castle and across the ground.
+func _skill_nova(col: Color, radius: float) -> void:
+	Fx.spawn(self, "nova", base.position + Vector2(0.0, base.hit_radius() * 0.36), col, "", radius, 0.7, true)
 
 func _on_base_shield_broken() -> void:
 	PlayLog.event("SHIELD_DOWN", "hp=%.0f/%.0f mobs=%d" % [base.hp, base.max_hp, _count_hostiles()])
@@ -1685,6 +1714,9 @@ func _spawn_bolt(origin: Vector2, aim: Vector2, dmg: float, style: String, spd: 
 			if not m.dead and not m.is_ally and md < nd:
 				nd = md
 				shooter = m
+	# the hit handlers below must not hold the shooter itself: if it dies while the shot is in the air, Godot drops the
+	# whole call (the damage included) and logs an error. A weak reference is safe.
+	var shooter_ref: WeakRef = weakref(shooter) if shooter != null else null
 	var b := EnemyBolt.new()
 	b.style = style
 	b.speed = spd
@@ -1702,24 +1734,30 @@ func _spawn_bolt(origin: Vector2, aim: Vector2, dmg: float, style: String, spd: 
 		b.pierce = true
 		b.hit_base.connect(func(d: float) -> void:
 			base.take_damage(d, pen)
-			base.super_shock(shooter, d)
+			base.super_shock(_shooter_of(shooter_ref), d)
 			base.apply_burn(maxf(1.0, d * 0.35), 5.0))
 	elif style == "web":
 		b.hit_base.connect(func(d: float) -> void:
 			base.take_damage(d, pen)
-			base.super_shock(shooter, d)
+			base.super_shock(_shooter_of(shooter_ref), d)
 			base.apply_slow(0.45, 3.5))                    # the web cripples the castle's movement
 	elif style == "webarrow":
 		b.hit_base.connect(func(d: float) -> void:
 			base.take_damage(d, pen)
-			base.super_shock(shooter, d)
+			base.super_shock(_shooter_of(shooter_ref), d)
 			base.apply_poison(maxf(1.0, d * 0.5), 6.0))    # every arrow poisons
 	else:
 		b.hit_base.connect(func(d: float) -> void:
 			base.take_damage(d, pen)
-			base.super_shock(shooter, d)
+			base.super_shock(_shooter_of(shooter_ref), d)
 			_elem_hit(d))
 	add_child(b)
+
+func _shooter_of(r: WeakRef) -> Enemy:
+	if r == null:
+		return null
+	var o: Object = r.get_ref()
+	return o as Enemy if o != null and is_instance_valid(o) else null
 
 # The elemental chapters hit back with their element: Mountains freeze the castle, the Dark Continent trolls stun it with
 # heavy blows, the Forgotten Realm and Space shock it (+25% damage taken). Heavy hits proc far more often.   Mudland slows, Cursed Garden poisons, Hell burns (v0.322).
@@ -2010,7 +2048,8 @@ func _spawn_scenery() -> void:
 	var th: int = CONTENT[biome]
 	var kinds := Scenery.kinds_for(th)
 	var placed: Array = []
-	for i in 13:
+	_spawn_settlements(th, placed)
+	for i in 9:
 		for attempt in 24:
 			var p := base.position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(300.0, 1100.0)
 			if th != 6 and Backdrop.liquid_at(th, p):
@@ -2028,6 +2067,39 @@ func _spawn_scenery() -> void:
 			sc.position = p
 			sc.broke.connect(_on_scenery_broke)
 			add_child(sc)
+			placed.append(p)
+			break
+
+# One or two small settlements (a track, fields, a fence, haystacks, sacks ...) with two houses and a barrel standing in
+# them, each chapter in its own look. Not on the open sea. Their middles go into `placed` so single pieces keep away.
+func _spawn_settlements(th: int, placed: Array) -> void:
+	if th == 6:
+		return
+	var n := 2 if randf() < 0.55 else 1
+	for i in n:
+		for attempt in 30:
+			var p := base.position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(560.0, 1050.0)
+			if Backdrop.liquid_at(th, p):
+				continue
+			var ok := true
+			for q in placed:
+				if p.distance_to(q) < 520.0:
+					ok = false
+					break
+			if ok and _stronghold != null and is_instance_valid(_stronghold) and p.distance_to(_stronghold.position) < 400.0:
+				ok = false
+			if not ok:
+				continue
+			var st := Settlement.new()
+			st.theme = th
+			st.seed_v = randi()
+			st.position = p
+			add_child(st)
+			for sp: Array in st.house_spots():
+				var sc := Scenery.make(str(sp[0]), th, level)
+				sc.position = p + (sp[1] as Vector2)
+				sc.broke.connect(_on_scenery_broke)
+				add_child(sc)
 			placed.append(p)
 			break
 
@@ -2553,6 +2625,36 @@ func _debug_key(k: int) -> bool:
 			coins += 100000
 			_update_label()
 			return true
+		KEY_DELETE:
+			# the element cards for testing (fire, frost, poison, static, blast, splinter)
+			for cid in ["ap_fire", "ap_ember", "ap_frost", "ap_shatter", "ap_poison", "ap_plague", "ap_static", "ap_blast", "ap_split"]:
+				base.cards[cid] = maxi(int(base.cards.get(cid, 0)), 1)
+			name = "ammo cards"
+		KEY_HOME:
+			# shows the next skill effect for 20 s (Sanctuary, Overcharge, Barrier, Fortress, Phantom, Warden, Rain, Swarm)
+			var fx_ids := ["aegis", "boost", "barrier", "fort", "phantom", "warden", "rain", "swarm"]
+			var fi := int(_dbg.get("fx", -1)) + 1
+			if fi >= fx_ids.size():
+				fi = 0
+			_dbg["fx"] = fi
+			base.aegis_time = 0.0
+			base.boost_time = 0.0
+			base.barrier_time = 0.0
+			base.fort_time = 0.0
+			base.phantom_time = 0.0
+			base.warden_time = 0.0
+			base.rain_time = 0.0
+			base.swarm_time = 0.0
+			match fx_ids[fi]:
+				"aegis": base.aegis_time = 20.0
+				"boost": base.boost_time = 20.0
+				"barrier": base.barrier_time = 20.0
+				"fort": base.fort_time = 20.0
+				"phantom": base.phantom_time = 20.0
+				"warden": base.warden_time = 20.0
+				"rain": base.rain_time = 20.0
+				"swarm": base.swarm_time = 20.0
+			name = "fx " + str(fx_ids[fi])
 		KEY_END:
 			_dbg["god"] = not bool(_dbg.get("god", false))                  # the castle cannot die
 			name = "god"
@@ -2658,10 +2760,11 @@ func _input(event: InputEvent) -> void:
 				elif base.use_skill(i):
 					if used == "dash":
 						Sfx.play("powerup", -4.0)
-					elif used == "aegis" or used == "rainfire" or used == "phantom" or used == "fortress" or used == "warden":
+					elif used == "aegis" or used == "rainfire" or used == "phantom" or used == "fortress" or used == "warden" or used == "droneswarm":
 						Sfx.play("weapon_up")
 					elif used == "overcharge":
 						Sfx.play("weapon_up")
+						_skill_burst(Color(1.0, 0.6, 0.2), 1.2, Color(1.0, 0.5, 0.1), 0.3)
 						_notify(Loc.t("Overcharge!  Damage +30%% for %d s") % int(Base.BOOST_DURATION), "damage", Color(1.0, 0.6, 0.2), "boost")
 			return
 

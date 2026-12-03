@@ -90,6 +90,18 @@ static func apply_scaling() -> void:
 	win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 
 static func apply() -> void:
+	if DevData.active():
+		# test runs (--dev) open in a small window, never full screen, so they do not take over the monitor
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		if not _window_sized:
+			_window_sized = true
+			var scr := DisplayServer.screen_get_size()
+			var sz := Vector2i(1600, 900)
+			DisplayServer.window_set_size(sz)
+			DisplayServer.window_set_position(DisplayServer.screen_get_position() + (scr - sz) / 2)
+		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+		AudioServer.set_bus_mute(0, muted)
+		return
 	if fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:

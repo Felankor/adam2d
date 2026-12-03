@@ -288,6 +288,11 @@ func _pick_wander() -> void:
 	_wander_timer = randf_range(1.0, 2.2)
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("Boss.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_tick_common(delta)
 	_t += delta
 	_update_boss_sprites()
@@ -845,6 +850,11 @@ func _grow_phase() -> void:
 # ---------- drawing ----------
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("Boss.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var s := 1.0 + _scale_pop * 2.0
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s * MobArt.GROUND_SQUASH))       # circles on the ground look squashed in the tilted view
 	PixelFx.disc(self, Vector2(6, 8), radius + 3.0, Color(0, 0, 0, 0.35))

@@ -70,6 +70,11 @@ func _hurt(amount: float) -> void:
 	base_ref.take_damage(amount, Weapons.TRUE_PEN if true_damage else pen)
 
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	_process_impl(delta)
+	Prof.add("Hazard.process", Time.get_ticks_usec() - _pt)
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	if style == "ring":
 		var r := ring_speed * _t
@@ -135,6 +140,11 @@ func _blast() -> void:
 			base_ref.apply_slow(slow_factor, slow_time)
 
 func _draw() -> void:
+	var _pt := Time.get_ticks_usec()
+	_draw_impl()
+	Prof.add("Hazard.draw", Time.get_ticks_usec() - _pt)
+
+func _draw_impl() -> void:
 	var col := _col()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, MobArt.GROUND_SQUASH))
 	if style == "ring":
