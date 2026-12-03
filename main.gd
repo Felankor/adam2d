@@ -41,6 +41,8 @@ var boss_timer: float = 0.0
 
 var base: Base
 var backdrop: BackdropGrid
+var _world_made: int = -1                 # the biome whose big map already has its scenery standing
+var _keep_world: bool = false
 var weather: Weather
 var _mini_pending: bool = false
 # Wave objectives: some waves ask for more than "kill everything".
@@ -174,7 +176,8 @@ func _ready() -> void:
 		biome = 0
 	elif GameState.map_mode:
 		biome = MapRun.region_of(GameState.map_id)
-	backdrop.setup(CONTENT[biome])
+	backdrop.setup(CONTENT[biome], not (GameState.hub_mode or GameState.map_mode or GameState.dungeon_mode))
+	MapProps.load_for(CONTENT[biome] if MapWorld.active >= 0 else -1)
 	add_child(backdrop)
 	add_child(base)
 	base.destroyed.connect(_on_base_destroyed)
@@ -496,8 +499,12 @@ func _start_level() -> void:
 	if _stronghold != null and is_instance_valid(_stronghold):
 		_stronghold.queue_free()
 	_stronghold = null
-	Scenery.clear_all()
-	Settlement.clear_all()
+	# On the big map the world stays as it is between waves (what was cut down or burnt stays that way); everywhere else it is built again.
+	_keep_world = MapWorld.active >= 0 and _world_made == biome
+	if not _keep_world:
+		Scenery.clear_all()
+		MapProps.reset()
+		Settlement.clear_all()
 	_nests_left = 0
 	_nest_t = 0.0
 	_convoy_total = 0
@@ -545,7 +552,11 @@ func _start_level() -> void:
 	elif _obj == "convoy":
 		_spawn_convoy()
 	if not GameState.dungeon_mode:
-		_spawn_scenery()
+		if _keep_world:
+			pass                                  # the big map keeps its houses, trees and rocks from wave to wave
+		else:
+			_spawn_scenery()
+			_world_made = biome
 	_clear_timer = -1.0
 	PlayLog.event("WAVE_START", "wave=%d obj=%s boss=%s mobs_to_spawn=%d scenery=%d" % [level, _obj if _obj != "" else "-", str(_boss_level), to_spawn, Scenery.all.size()])
 	# The big banner is only for waves that are different (a boss, a duel, an objective). An ordinary wave just goes on:
@@ -807,7 +818,7 @@ func _on_zone_woke(z: Dictionary) -> void:
 				p = centre + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(60.0, 300.0)
 			e.position = p
 			e.target = base.position
-			e.reach = base.hit_radius()
+			e.reach = base.hurt_radius()
 			alive += 1
 			_register_mob(e)
 			mobs.append(e)
@@ -862,9 +873,11 @@ func _show_map_summary() -> void:
 
 func _change_biome(new_biome: int) -> void:
 	biome = new_biome
+	_world_made = -1
 	var old := backdrop
 	var fresh := BackdropGrid.new()
 	fresh.setup(CONTENT[new_biome])
+	MapProps.load_for(CONTENT[new_biome] if MapWorld.active >= 0 else -1)
 	fresh.follow(camera.position)
 	weather.set_biome(CONTENT[new_biome])
 	fresh.modulate.a = 0.0
@@ -952,7 +965,7 @@ func _process_impl(delta: float) -> void:
 		else:
 			if m.raider:
 				m.raider = false
-				m.reach = base.hit_radius()
+				m.reach = base.hurt_radius()
 			m.target = bpos
 	if _msg_time > 0.0:
 		_msg_time -= delta
@@ -1059,8 +1072,11 @@ func _update_cursor() -> void:
 func _update_camera(delta: float) -> void:
 	_zoom = lerpf(_zoom, _zoom_target, 1.0 - exp(-10.0 * delta))
 	camera.zoom = Vector2(_zoom, _zoom)
-	camera.position = base.position
 	var vs := get_viewport_rect().size / maxf(_zoom, 0.05)
+	if MapWorld.active >= 0:                         # the big map has an edge: the screen may reach it, never pass it
+		base.position = MapWorld.limit(base.position, vs * 0.5)
+		MapProps.tick(self, base.position, CONTENT[biome], level, _on_scenery_broke, delta)
+	camera.position = base.position
 	Enemy.view_rect = Rect2(camera.position - vs * 0.5, vs).grow(800.0)
 	var moved := camera.position - _cam_prev
 	_cam_prev = camera.position
@@ -1099,9 +1115,11 @@ func _on_card_proc(id: String) -> void:
 	match id:
 		"aegis_start":
 			_skill_burst(Color(1.0, 0.85, 0.4), 1.6, Color(1.0, 0.8, 0.3), 0.5)
+			Sfx.play("sk_aegis")
 			_notify(Loc.t("Sanctuary!  Nothing can hurt you"), "sk_aegis", Color(1.0, 0.85, 0.4), "eshield")
 		"aegis_end":
-			Sfx.play("explode", -3.0)
+			Sfx.play("sk_aegis_end")
+			Sfx.play("explode", -4.0)
 			_add_shake(16.0)
 			_skill_nova(Color(1.0, 0.85, 0.4), Cards.AEGIS_RADIUS + base.hit_radius())
 			_skill_nova(Color(1.0, 1.0, 0.85), (Cards.AEGIS_RADIUS + base.hit_radius()) * 0.55)
@@ -1110,10 +1128,12 @@ func _on_card_proc(id: String) -> void:
 		"swarm_start":
 			_add_shake(6.0)
 			_skill_burst(Color(0.5, 1.0, 0.7), 1.3, Color(0.4, 1.0, 0.6), 0.3)
+			Sfx.play("sk_swarm")
 			_notify(Loc.t("Swarm Strike!  The drones go wild"), "gunner", Color(0.6, 1.0, 0.7), "eshield")
 		"warden_start":
 			_add_shake(6.0)
 			_skill_burst(Color(0.55, 1.0, 0.65), 1.4, Color(0.4, 1.0, 0.5), 0.3)
+			Sfx.play("sk_warden")
 			_skill_nova(Color(0.55, 1.0, 0.65), 260.0)
 			_notify(Loc.t("Warden Swarm!  The refugees charge"), "ally", Color(0.7, 1.0, 0.75), "eshield")
 		"pop_lost":
@@ -1121,11 +1141,13 @@ func _on_card_proc(id: String) -> void:
 		"fort_start":
 			_add_shake(10.0)
 			_skill_burst(Color(0.95, 0.75, 0.35), 1.4, Color(1.0, 0.7, 0.3), 0.35)
+			Sfx.play("sk_fort")
 			_skill_nova(Color(0.95, 0.75, 0.35), 320.0)
 			_notify(Loc.t("Fortress Mode!  Hold the line"), "walls", Color(0.95, 0.75, 0.35), "eshield")
 		"phantom_start":
 			_add_shake(6.0)
 			_skill_burst(Color(0.6, 0.92, 1.0), 1.3, Color(0.5, 0.85, 1.0), 0.35)
+			Sfx.play("sk_phantom")
 			_skill_nova(Color(0.6, 0.92, 1.0), Cards.PHANTOM_RADIUS)
 			_notify(Loc.t("Phantom Storm!"), "speed", Color(0.6, 0.9, 1.0), "eshield")
 		"dodge":
@@ -1134,6 +1156,7 @@ func _on_card_proc(id: String) -> void:
 		"rain_start":
 			_add_shake(8.0)
 			_skill_burst(Color(1.0, 0.5, 0.2), 1.4, Color(1.0, 0.4, 0.1), 0.4)
+			Sfx.play("sk_rain")
 			_notify(Loc.t("Rain of Fire!"), "gunner", Color(1.0, 0.6, 0.25), "eshield")
 		"shatter":
 			Sfx.play("explode", -4.0)
@@ -1234,9 +1257,11 @@ func _on_dock_buy(kind: String, i: int) -> void:
 	if bool(o["sold"]):
 		return
 	coins -= cost
-	base.grant_card(str(o["id"]), int(o["pts"]), int(o["rar"]))
-	Sfx.play("powerup", -4.0)
-	_notify("%s  %s" % [Loc.t(Cards.name_of(str(o["id"]))), Cards.value_text(o)], Cards.icon_of(str(o["id"])), Color(0.5, 1.0, 0.6), "buff")
+	base.add_construct(str(o["id"]))
+	base.construct_fx = 1.0                              # the castle shows it: a flash and the new part appears
+	Sfx.play("weapon_up", -3.0)
+	Fx.spawn(self, "cast", base.position + Vector2(0.0, base.hit_radius() * 0.36), Color(1.0, 0.85, 0.4), "", base.hit_radius() * 1.3, 0.7, true)
+	_notify("%s: %s" % [Loc.t(Constructs.cat_of(str(o["id"]))), Loc.t(Constructs.name_of(str(o["id"])))], Constructs.icon_of(str(o["id"])), Color(1.0, 0.85, 0.4), "buff")
 	dockyard.coins = coins
 	dockyard.mark_sold(kind, i)
 	_update_label()
@@ -1284,7 +1309,14 @@ func _gain_xp(amount: int) -> void:
 
 # A point at a fixed distance (min..max) from the castle, in a random direction.
 func _edge_spawn_pos() -> Vector2:
-	return base.position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(SPAWN_DIST_MIN, SPAWN_DIST_MAX)
+	var p := base.position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(SPAWN_DIST_MIN, SPAWN_DIST_MAX)
+	if MapWorld.active >= 0:                         # never outside the map: try other directions, then pull it in
+		for i in 12:
+			if MapWorld.contains(p, 120.0):
+				return p
+			p = base.position + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(SPAWN_DIST_MIN, SPAWN_DIST_MAX)
+		p = MapWorld.limit(p, Vector2(120.0, 120.0))
+	return p
 
 # A spawn point that is not in water or lava (walking units start on dry land).
 func _ground_spawn_pos() -> Vector2:
@@ -1462,7 +1494,7 @@ func _spawn_mob() -> void:
 			_notify(Loc.t("An Aircraft Carrier approaches!  Shoot down its jets!"), "skull", Color(0.6, 0.85, 1.0))
 	e.position = _ground_spawn_pos()
 	e.target = base.position
-	e.reach = base.hit_radius()
+	e.reach = base.hurt_radius()
 	if not e.is_ally and _obj == "" and not _boss_level and not _duel_level:
 		e.linger_t = randf_range(3.0, 8.0)                # an ordinary mob loiters first (see Enemy.linger_t)
 	_register_mob(e)
@@ -1484,7 +1516,7 @@ func _spawn_hunters() -> void:
 		var h := Enemy.make("hunter", level)
 		h.position = center + Vector2.RIGHT.rotated(TAU * float(i) / 5.0) * 50.0
 		h.target = base.position
-		h.reach = base.hit_radius()
+		h.reach = base.hurt_radius()
 		alive += 1
 		_register_mob(h)
 
@@ -1492,7 +1524,7 @@ func _spawn_soldier_at(pos: Vector2) -> void:
 	var s := Enemy.make("soldier", level)
 	s.position = pos
 	s.target = base.position
-	s.reach = base.hit_radius()
+	s.reach = base.hurt_radius()
 	alive += 1
 	_register_mob(s, true)
 
@@ -1505,7 +1537,7 @@ func _spawn_minions(pos: Vector2, count: int) -> void:
 		var a := randf() * TAU
 		m.position = pos + Vector2.RIGHT.rotated(a) * randf_range(50.0, 120.0)
 		m.target = base.position
-		m.reach = base.hit_radius()
+		m.reach = base.hurt_radius()
 		alive += 1
 		_register_mob(m, true)
 
@@ -1523,7 +1555,7 @@ func _spawn_mud_golems(center: Vector2, count: int) -> void:
 		var m := Enemy.make_mud_golem(level)
 		m.position = center + Vector2.RIGHT.rotated(a0 + TAU * float(i) / float(count)) * randf_range(280.0, 360.0)
 		m.target = base.position
-		m.reach = base.hit_radius()
+		m.reach = base.hurt_radius()
 		m._scale_pop = 0.25
 		alive += 1
 		_register_mob(m, true)
@@ -1537,7 +1569,7 @@ func _spawn_bees(pos: Vector2, count: int) -> void:
 		var m := Enemy.make_bee(level)
 		m.position = pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(40.0, 110.0)
 		m.target = base.position
-		m.reach = base.hit_radius()
+		m.reach = base.hurt_radius()
 		alive += 1
 		_register_mob(m, true)
 
@@ -1562,7 +1594,7 @@ func _spawn_boss_trolls(pos: Vector2, count: int) -> void:
 		m.is_minion = true
 		m.position = pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(80.0, 170.0)
 		m.target = base.position
-		m.reach = base.hit_radius()
+		m.reach = base.hurt_radius()
 		alive += 1
 		_register_mob(m, true)
 
@@ -1594,7 +1626,7 @@ func _spawn_stalkers(pos: Vector2, count: int) -> void:
 		var m := Enemy.make_stalker_minion(level)
 		m.position = pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(60.0, 140.0)
 		m.target = base.position
-		m.reach = base.hit_radius()
+		m.reach = base.hurt_radius()
 		alive += 1
 		_register_mob(m, true)
 
@@ -1606,7 +1638,7 @@ func _spawn_heralds(pos: Vector2, count: int) -> void:
 		var m := Enemy.make_herald_minion(level)
 		m.position = pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(60.0, 140.0)
 		m.target = base.position
-		m.reach = base.hit_radius()
+		m.reach = base.hurt_radius()
 		alive += 1
 		_register_mob(m, true)
 
@@ -1618,7 +1650,7 @@ func _spawn_thornlings(pos: Vector2, count: int) -> void:
 		var m := Enemy.make_thornling_minion(level)
 		m.position = pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(60.0, 140.0)
 		m.target = base.position
-		m.reach = base.hit_radius()
+		m.reach = base.hurt_radius()
 		alive += 1
 		_register_mob(m, true)
 
@@ -1630,7 +1662,7 @@ func _spawn_anglers(pos: Vector2, count: int) -> void:
 		var m := Enemy.make_angler_minion(level)
 		m.position = pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(60.0, 140.0)
 		m.target = base.position
-		m.reach = base.hit_radius()
+		m.reach = base.hurt_radius()
 		alive += 1
 		_register_mob(m, true)
 
@@ -1677,7 +1709,7 @@ func _on_boss_lesser(pos: Vector2, hp: float, dmg: float, spd: float) -> void:
 	var e := Enemy.make_void_lesser(hp, dmg, spd)
 	e.position = pos
 	e.target = base.position
-	e.reach = base.hit_radius()
+	e.reach = base.hurt_radius()
 	alive += 1
 	_register_mob(e, true)
 
@@ -1724,7 +1756,7 @@ func _spawn_bolt(origin: Vector2, aim: Vector2, dmg: float, style: String, spd: 
 	b.direction = (aim - origin).normalized()
 	b.base_ref = base
 	b.damage = dmg
-	b.reach = base.hit_radius()
+	b.reach = base.hurt_radius()
 	b.homing = float(opts.get("homing", 0.0))
 	if bool(opts.get("dest", false)):
 		b.dest_mode = true
@@ -1869,6 +1901,15 @@ func _on_enemy_request(what: String, src: Enemy, count: int) -> void:
 	if what == "pin":                    # a Titan Pillar holds the castle in place
 		base.apply_slow(0.22, 0.6)
 		return
+	if what == "mechsoldiers":           # a mechanized vehicle stops at range and unloads its soldiers
+		if src != null and is_instance_valid(src):
+			var fwd := (base.position - src.position).normalized()
+			var sd := fwd.orthogonal()
+			for off in [-58.0, 0.0, 58.0]:
+				_spawn_soldier_at(src.position + sd * off + fwd * 40.0)
+			Fx.spawn(self, "spark", src.position + fwd * 30.0, Color(0.85, 0.95, 0.65), "", 1.4, 0.4)
+			_add_shake(4.0)
+		return
 	for i in count:
 		var e: Enemy
 		var pos := Vector2.ZERO
@@ -1966,7 +2007,7 @@ func _on_enemy_request(what: String, src: Enemy, count: int) -> void:
 				return
 		e.position = pos
 		e.target = base.position
-		e.reach = base.hit_radius()
+		e.reach = base.hurt_radius()
 		alive += 1
 		_register_mob(e, true)
 
@@ -2059,6 +2100,10 @@ func _spawn_scenery() -> void:
 				if p.distance_to(q) < 230.0:
 					ok = false
 					break
+			for o: Scenery in Scenery.near_pieces(p):
+				if p.distance_to(o.position) < o.radius + 70.0:
+					ok = false
+					break
 			if ok and _stronghold != null and is_instance_valid(_stronghold) and p.distance_to(_stronghold.position) < 300.0:
 				ok = false
 			if not ok:
@@ -2096,6 +2141,8 @@ func _spawn_settlements(th: int, placed: Array) -> void:
 			st.position = p
 			add_child(st)
 			for sp: Array in st.house_spots():
+				if Backdrop.liquid_at(th, p + (sp[1] as Vector2)):
+					continue
 				var sc := Scenery.make(str(sp[0]), th, level)
 				sc.position = p + (sp[1] as Vector2)
 				sc.broke.connect(_on_scenery_broke)
@@ -2156,10 +2203,14 @@ func _on_scenery_broke(sc: Scenery) -> void:
 			_crush_mobs(p, 190.0, dmg)
 			Scenery.blast(p, 190.0, dmg * 2.0)            # barrels next to it go off too
 		"tree":
-			_add_shake(3.0)
+			_add_shake(4.0)
 			Sfx.play("tree_fall")
-			Fx.spawn(self, "spark", p + Vector2(sc.fall_dir * sc.radius, 0.0), Color(0.8, 0.7, 0.4), "", 1.2, 0.35)
-			_crush_mobs(p + Vector2(sc.fall_dir * sc.radius * 1.2, 0.0), 100.0, 30.0 + 6.0 * float(sc.lvl))
+			if sc.theme == 0:                                  # Greenland: the tree bursts apart (it does not fall)
+				Fx.spawn(self, "wood_burst", p + Vector2(0.0, -sc.radius * 1.1), TreeArt.leaf_color(sc.variant), "burn" if sc._burning else "", sc.radius / 30.0, 1.0, true)
+				_crush_mobs(p, 120.0, 30.0 + 6.0 * float(sc.lvl))
+			else:
+				Fx.spawn(self, "spark", p + Vector2(sc.fall_dir * sc.radius, 0.0), Color(0.8, 0.7, 0.4), "", 1.2, 0.35)
+				_crush_mobs(p + Vector2(sc.fall_dir * sc.radius * 1.2, 0.0), 100.0, 30.0 + 6.0 * float(sc.lvl))
 		"rock":
 			_add_shake(4.0)
 			Sfx.play("rock_crumble")
@@ -2175,6 +2226,9 @@ func _on_scenery_broke(sc: Scenery) -> void:
 			stat_gold += gold
 			ch_gold += gold
 			Fx.spawn(self, "coin", p, Color(1.0, 0.85, 0.3), "", clampf(1.0 + float(gold) / 8.0, 1.0, 6.0), 1.1)
+		"bush":
+			Sfx.play("plant_burst", -8.0)
+			Fx.spawn(self, "wood_burst", p + Vector2(0.0, -14.0), TreeArt.leaf_color(5) if sc.theme == 0 else Color(0.45, 0.8, 0.3), "", 0.6, 0.8, true)
 		"plant":
 			Sfx.play("plant_burst")
 			Fx.spawn(self, "spark", p, Color(0.5, 1.0, 0.3), "", 1.4, 0.4)
@@ -2263,7 +2317,7 @@ func _spawn_convoy() -> void:
 		r.speed = 62.0
 		r.position = base.position + dir * 1500.0 + side * (float(i) - 2.5) * 60.0
 		r.target = base.position
-		r.reach = base.hit_radius()
+		r.reach = base.hurt_radius()
 		_register_mob(r)
 	_notify(Loc.t("A refugee convoy is coming!  Keep the mobs away from them."), "ally", Color(0.5, 1.0, 0.6))
 
@@ -2276,7 +2330,7 @@ func _on_nest_hatch(pos: Vector2) -> void:
 	var e := Enemy.make(k, level)
 	e.position = pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(40.0, 90.0)
 	e.target = base.position
-	e.reach = base.hit_radius()
+	e.reach = base.hurt_radius()
 	alive += 1
 	_register_mob(e, true)
 
@@ -2431,8 +2485,8 @@ func _on_enemy_died(e: Enemy) -> void:
 	if map_run != null or GameState.dungeon_mode:
 		_roll_loot(e)
 	alive -= 1
-	if e.kind == "mech":
-		# The vehicle explodes and leaves 3 soldiers spread to its sides.
+	if e.kind == "mech" and (e.space or not e.mech_deployed):
+		# Destroyed before it could unload (and the old space corvette): it leaves 3 soldiers spread to its sides.
 		_add_shake(7.0)
 		var side := (base.position - e.position).normalized().orthogonal()
 		for off in [-55.0, 0.0, 55.0]:
@@ -2444,7 +2498,7 @@ func _on_enemy_died(e: Enemy) -> void:
 			var sg := Enemy.make_small_golem(e)
 			sg.position = e.position + Vector2(off, 0.0)
 			sg.target = base.position
-			sg.reach = base.hit_radius()
+			sg.reach = base.hurt_radius()
 			alive += 1
 			_register_mob(sg, true)
 	elif e.kind == "nest":
@@ -2493,6 +2547,12 @@ func _on_mob_arrived(e: Enemy) -> void:
 		alive -= 1
 		base.take_damage(e.damage, e.armor_pen)
 		_elem_hit(e.damage)
+		if e.kind == "mech" and e.c4 and not e.space:         # the C4 car blows itself up on the castle
+			_add_shake(18.0)
+			Sfx.play("explode")
+			Fx.spawn(self, "explosion", e.position, Color.WHITE, "", 2.4, 0.8, true)
+			Fx.spawn(self, "nova", e.position, Color(1.0, 0.6, 0.2), "", 230.0, 0.6, true)
+			vignette.flash(0.6, Color(1.0, 0.5, 0.15))
 		if e.kind == "bee":
 			base.apply_poison(2.0, 4.0)        # the sting poisons (blocked by the Barrier)
 		elif e.kind == "arachne":
@@ -2625,6 +2685,92 @@ func _debug_key(k: int) -> bool:
 			coins += 100000
 			_update_label()
 			return true
+		KEY_KP_PERIOD:
+			base._fire(base.aim_angle, 40.0 * base.dmg_factor(), false)           # one shot of the held weapon at the mouse (testing: the test tool cannot hold the button)
+			name = "test shot"
+		KEY_KP_0:
+			# builds the next Construction / Upgrade on the castle (for testing the look)
+			for cid3 in Constructs.DATA.keys():
+				if not base.constructs.has(cid3):
+					base.add_construct(str(cid3))
+					base.construct_fx = 1.0
+					name = "built " + str(cid3)
+					break
+		KEY_KP_DIVIDE:
+			# Rocket Launcher <-> Void Gun, with all of that weapon's cards (for testing)
+			base.weapon_tier = 3 if base.weapon_tier != 3 else 5
+			for cid in ["rocket_area", "rocket_dmg", "rocket_burn", "rocket_napalm", "void_area", "void_split", "void_count", "void_well"]:
+				base.cards.erase(cid)
+			var wl := ["rocket_area", "rocket_dmg", "rocket_burn", "rocket_napalm"] if base.weapon_tier == 3 else ["void_area", "void_split", "void_count", "void_well"]
+			for cid2 in wl:
+				base.cards[cid2] = 1
+			name = "weapon " + str(base.weapon_tier)
+		KEY_KP_MULTIPLY:
+			# every piece of scenery near the castle: 50% health (a tree catches fire), 20% (it burns fiercely), then break
+			var sc_levels := [0.5, 0.2, 0.0]
+			var si2 := (int(_dbg.get("scn", -1)) + 1) % sc_levels.size()
+			_dbg["scn"] = si2
+			for sn in Scenery.all.duplicate():
+				var sc2 := sn as Scenery
+				if sc2 == null or not is_instance_valid(sc2) or sc2.dead or sc2.position.distance_to(base.position) > 1100.0:
+					continue
+				if float(sc_levels[si2]) <= 0.0:
+					sc2.hit(1000000.0)
+				else:
+					sc2.hp = minf(sc2.hp, sc2.max_hp * float(sc_levels[si2]))
+			name = "scenery health"
+		KEY_KP_SUBTRACT:
+			Engine.time_scale = 0.12 if Engine.time_scale > 0.5 else 1.0         # slow motion, to look at the effects
+			name = "slow motion"
+		KEY_KP_ADD:
+			# kills every mob in view in the next way: bullet (gore), lightning, ice, fire, poison (to see the death effects)
+			var die_types := ["gore", "elec", "ice", "fire", "poison"]
+			var di := (int(_dbg.get("die", -1)) + 1) % die_types.size()
+			_dbg["die"] = di
+			for dn in get_tree().get_nodes_in_group("enemies"):
+				var de := dn as Enemy
+				if de == null or de.dead or de.kind == "boss" or de.kind == "minicastle":
+					continue
+				match die_types[di]:
+					"gore":
+						de.take_damage(1000000.0, 100.0)
+					"elec":
+						de.elec_t = 0.5
+						de.take_damage(1000000.0, 100.0)
+					"ice":
+						de._frozen_t = 2.0
+						de.take_damage(1000000.0, 100.0)
+					"fire":
+						de._dot(1000000.0, Color(1.0, 0.5, 0.1), "fire")
+					"poison":
+						de._dot(1000000.0, Color(0.5, 1.0, 0.35), "poison")
+			name = "death " + str(die_types[di])
+		KEY_BACKSLASH:
+			# one machine-gun carrier, one C4 car and three soldiers, for testing the new infantry and vehicles
+			for mi in 2:
+				var m := Enemy.make("mech", level)
+				var tries := 0
+				while m.c4 != (mi == 1) and tries < 40:
+					m.free()
+					m = Enemy.make("mech", level)
+					tries += 1
+				m.position = base.position + Vector2(-900.0, -220.0 + 440.0 * float(mi))
+				m.target = base.position
+				m.reach = base.hurt_radius()
+				alive += 1
+				_register_mob(m, true)
+			for si in 3:
+				_spawn_soldier_at(base.position + Vector2(900.0, -160.0 + 160.0 * float(si)))
+			name = "mech test"
+		KEY_F5:
+			if MapWorld.active >= 0:
+				# teleports around the big map: the corner (the camera limit pulls it in), a grove, the start
+				var tps := [MapWorld.rect().position, MapWorld.rect().position + Vector2(0.88 * 1920.0, 0.3 * 1080.0) * MapWorld.WORLD_PX, MapWorld.CENTER]
+				var ti := (int(_dbg.get("tp", -1)) + 1) % tps.size()
+				_dbg["tp"] = ti
+				base.position = tps[ti]
+			PlayLog.event("MAPDBG", "active=%d list=%d alive=%d scenery=%d" % [MapWorld.active, MapProps._pos.size(), MapProps._alive.size(), Scenery.all.size()])
+			name = "map corner"
 		KEY_DELETE:
 			# the element cards for testing (fire, frost, poison, static, blast, splinter)
 			for cid in ["ap_fire", "ap_ember", "ap_frost", "ap_shatter", "ap_poison", "ap_plague", "ap_static", "ap_blast", "ap_split"]:
@@ -2761,10 +2907,11 @@ func _input(event: InputEvent) -> void:
 					if used == "dash":
 						Sfx.play("powerup", -4.0)
 					elif used == "aegis" or used == "rainfire" or used == "phantom" or used == "fortress" or used == "warden" or used == "droneswarm":
-						Sfx.play("weapon_up")
+						pass                                    # each one plays its own sound (see _on_card_proc)
 					elif used == "overcharge":
-						Sfx.play("weapon_up")
+						pass
 						_skill_burst(Color(1.0, 0.6, 0.2), 1.2, Color(1.0, 0.5, 0.1), 0.3)
+						Sfx.play("sk_boost")
 						_notify(Loc.t("Overcharge!  Damage +30%% for %d s") % int(Base.BOOST_DURATION), "damage", Color(1.0, 0.6, 0.2), "boost")
 			return
 

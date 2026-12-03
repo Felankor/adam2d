@@ -151,6 +151,8 @@ func power() -> float:
 func _process(delta: float) -> void:
 	var _pt := Time.get_ticks_usec()
 	_process_impl(delta)
+	if MapWorld.active >= 0 and not is_ally:
+		position = MapWorld.clamp_mob(position)
 	Prof.add("MiniBoss.process", Time.get_ticks_usec() - _pt)
 
 func _process_impl(delta: float) -> void:

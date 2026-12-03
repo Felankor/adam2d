@@ -274,11 +274,11 @@ func refresh() -> void:
 
 	# ---------------- enemies ----------------
 	_heading("Enemies")
-	_enemy_row(["soldier"], Loc.t("Soldier: the standard foe. No armor."))
+	_enemy_row(["soldier"], Loc.t("Soldier: the standard foe. No armor. It stops at a distance and shoots."))
 	_enemy_row(["tank"], Loc.t("Tank (armor 40): slow; stops at a distance and shells your castle. Shoot the shells down."))
 	_enemy_row(["heavytank"], Loc.t("Heavy Tank (from wave 8): a grey Tank that is 30% bigger, stronger and more armored, with a double barrel."))
 	_enemy_row(["apoctank"], Loc.t("Apocalypse Tank (from wave 14): darker and bigger still, with 50% more health than a Heavy Tank and a launcher that fires guided anti-air missiles. Shoot the missiles down!"))
-	_enemy_row(["mech"], Loc.t("Mechanized vehicle: very fast, dodges shots, and explodes into 3 soldiers."))
+	_enemy_row(["mech"], Loc.t("Mechanized vehicle: stops at a distance and unloads 3 soldiers. The machine-gun version keeps firing and follows you; the C4 version rushes the castle and blows itself up on it."))
 	_enemy_row(["medic"], Loc.t("Medic (from wave 6): heals the enemies around it. Kill it first!"))
 	_enemy_row(["chopper"], Loc.t("Chopper (from wave 9): an attack helicopter. It keeps its distance, rakes you with a machine gun and fires pairs of small rockets. Shoot the rockets down!"))
 	_enemy_row(["aegis"], Loc.t("Space - Aegis: a big, armoured starship. An energy shield soaks damage first and recharges if you stop hitting it. Burst it down."), true)

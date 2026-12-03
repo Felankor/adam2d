@@ -122,10 +122,16 @@ func _option_row(label_text: String, items: Array, selected: int, handler: Calla
 	opt.item_selected.connect(handler)
 	return _row(label_text, opt, tip)
 
+var _res_opt: HBoxContainer
+
 func _build_game_page() -> VBoxContainer:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 12)
 	page.add_child(_toggle_row("Fullscreen", Settings.fullscreen, _on_fullscreen))
+	_res_opt = _option_row("Resolution", Settings.RES_NAMES, Settings.resolution, func(idx: int) -> void:
+		Settings.set_resolution(idx)
+		Sfx.play("click"), "The size of the game window (720p, 1080p, 1440p, 4K). Picking one leaves fullscreen. A size bigger than your screen is shrunk to fit. If the text is hard to read, raise HUD size and Menu size below.")
+	page.add_child(_res_opt)
 	page.add_child(_toggle_row("Autosave", Settings.autosave, func(on: bool) -> void:
 		Settings.autosave = on
 		Settings.save(), "Saves the game automatically at the start of every wave."))
@@ -268,6 +274,8 @@ func _on_language(index: int) -> void:
 
 func _on_fullscreen(on: bool) -> void:
 	Settings.fullscreen = on
+	if not on:
+		Settings._res_dirty = true
 	Settings.apply()
 	Settings.save()
 

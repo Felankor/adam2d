@@ -113,7 +113,7 @@ func house_spots() -> Array:
 	var p := _path[_path.size() - 3]
 	var tang := (_path[_path.size() - 2] - p).normalized()
 	var perp := tang.orthogonal()
-	return [["building", p + perp * 58.0 - tang * 8.0], ["building", p - perp * 62.0 + tang * 22.0], ["barrel", p + tang * -58.0 + perp * 22.0]]
+	return [["building", p + perp * 125.0 - tang * 10.0], ["building", p - perp * 130.0 + tang * 30.0], ["barrel", p + tang * -150.0 + perp * 12.0]]      # houses are about 200 wide: far enough apart not to touch, the barrel clear of both
 
 func _near_path(p: Vector2, d: float) -> bool:
 	for i in _path.size() - 1:

@@ -1,0 +1,43 @@
+SUMMARY (first line):
+Big bounded maps for Greenland, Mudland and Rocky Mountain, Constructions, Void/Rocket weapon cards, Radiation, slower weapon evolution
+
+DESCRIPTION:
+
+Big bounded maps (one map per chapter)
+- New pipeline: tools/bake_maps.gd bakes a 4800x2700 picture, a water class mask and a props list into maps/ (map_<biome>.png, _solid.png, _props.json). Run: Godot --headless --path . --script res://tools/bake_maps.gd -- <biome>
+- Backdrop.build_map / _hi_render: smooth hills with ramps and trails (no cliff walls), lakes, a flat clearing for the castle, roads, ground fields, tufts, flowers. Per-biome look in Backdrop._look() (palettes, path, grass, herbs, water ramp).
+- Greenland (0), Mudland (1: moss, murky bogs, many pools) and Rocky Mountain (2: stone, snow on the heights, cold tarns, many rocks, few pines) are baked. Biomes 3-8 still use the endless tile.
+- MapWorld: world size, bounds, clamp for mobs and bosses (nobody can leave the map), liquid and wade queries. BackdropGrid draws the map with NEAREST filter.
+- MapProps: trees, bushes and rocks are streamed in as real Scenery near the castle, destroyed pieces stay gone until the next wave, no respawn of the whole world per wave. Pieces that would overlap a house are skipped.
+- Water standard (water.gd): puddle / pond / lake by area, depth classes SHALLOW (wadeable at 45% speed), MID and DEEP (blocked), one painter for all maps (foam, ripples, glints), murky ramp for Mudland. Mobs read only the mask byte.
+- TreeArt and RockArt: baked 3D-looking sprites, five tree kinds in three shapes, rocks per theme. Trees, bushes and rocks all take damage, fall and burn; no invisible pieces, houses no longer overlap.
+- Enemies: walk around scenery and lakes, wade slows them, big-map lake fallback no longer crosses water.
+
+Weapons and cards
+- Void Gun cards (Event Horizon, Fragmenting Core, Shard Swarm, Gravity Well) and Rocket Launcher cards (Wide Warhead, Heavy Payload, Incendiary Warhead, Napalm), shown only while that weapon is in your hands ("wt" gate in Cards.pool).
+- Void Well (void_well.gd), napalm fire fields, rocket burn.
+- Rocket now flies to the marked target and bursts there (the marker no longer stays on the ground).
+- Poison renamed Radiation and made Void Gun only: Radiation Rounds and Fallout (formerly Plague Spread), new trefoil icon, Ammo.of ignores them for other weapons. Fortress "Venomous Thorns" removed. Poison on the castle (Petek Bomb, Arachne, Cursed Garden) is unchanged.
+- Card percentages lowered across the board (Shell 10, Wind 12, Thorns 15, Surge 8, Hot Barrels 6, Moving Target 6, Afterimage 5, Quicksilver 8/3, Fortify 8, Insulated Hull / Antidote / Mud Treads 20 (40 for two), Event Horizon 12, Wide Warhead 10, Heavy Payload 10, Conduit 10, Rotor Tuning 10, Surge Cells 10, Capacitor 8, Wide Field 15, Fast Recharge 10, tower range 5/8/10). Stat card rarities are 1 / 2 / 5 / 8 / 12 percent. Attack speed capped at +200% (ATK_CAP).
+- Slower weapon evolution: EVO_NEED 6 / 8 / 12 / 22 / 28 (Machinegun, Rocket, Gatling, Laser, Void), Void needs 2 relics, and weapons open by chapter (Gatling ch.2, Laser ch.3, Void ch.4, shown in the Castle window).
+
+Constructions (end of chapter Dockyard)
+- constructs.gd: 20 Constructions and Upgrades made for the castle types, each with a trade-off, bought once. construct_icons.gd draws their icons; they show up on the castle and in the Dockyard cards (gains green, costs red).
+- Base hooks: armor, health, shield, recharge, thorns, damage, speed, damage taken.
+
+Combat and effects
+- Soldier ranged attack, mech machine gun and C4 rework, organic death effects by damage type (gore, electric, ice, fire, poison), status effects (StatusFx), skill effects (SkillFx), rain shell, new Fx kinds, sound fixes, castle hit sound, wood and stone crumble sounds.
+- Castle hitbox enlarged (hurt_radius / HURT_K).
+- Performance: profiler (prof.gd), fewer allocations in effects, FPS dip logging with Prof breakdown.
+
+UI and settings
+- Settings > Game: Resolution (Auto, 720p, 1080p, 1440p, 4K window sizes; picking one leaves fullscreen).
+- XP bar shows "Current XP: 56%" on hover instead of an extra bar.
+- Hades-style card slots, more HUD detail, Turkish strings for everything new (loc.gd).
+
+Debug keys (dev only)
+- End god mode, F5 map teleport, Home skill FX, Delete ammo cards, \ mech test, Num+ death types, Num- slow motion, Num* scenery health, Num/ weapon switch, Num0 build next construction, Num. test shot.
+
+Notes
+- New class_name scripts need a one-time: Godot --headless --path . --import
+- maps/ holds large PNGs (about 9-10 MB each).

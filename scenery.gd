@@ -14,7 +14,9 @@ const U := 3.0                                    # one pixel of the sprites; ev
 const RUBBLE_LIFE := 26.0
 const FALL_TIME := 0.5
 
-static var all: Array = []                        # every piece standing or lying on the field (cheap to loop)
+static var all: Array = []
+static var _grid: Dictionary = {}                      # cell -> Array of standing pieces (for mobs asking what is in their way)
+const GCELL := 160.0                        # every piece standing or lying on the field (cheap to loop)
 
 var kind: String = "tree"                         # tree, barrel, building, rock, plant
 var theme: int = 0                                # chapter look id (Main.CONTENT)
@@ -29,6 +31,13 @@ var _dead_t: float = 0.0
 var _flash: float = 0.0
 var _t: float = 0.0
 var _seed: float = 0.0
+var _rd_t: float = 0.0
+var szc: int = 1                          # size class of a tree (see TreeArt.SIZES)
+var shape: int = 0                        # which of a tree kind's three shapes (see TreeArt)
+var _burning: bool = false               # a tree below 60% health has caught fire and burns on by itself
+const IGNITE_AT := 0.6                    # a tree catches fire below this share of its health ...
+const BURN_AT := 0.3                      # ... burns fiercely (and chars black) below this one, and bursts apart at zero
+var prop_id: int = -1                     # >= 0: a piece of the big map's scenery (see MapProps), the number says which one
 var _fuse_on: bool = false
 
 # HP is a share of the Stronghold's, so it grows with the level the same way.
@@ -54,8 +63,22 @@ static func make(k: String, th: int, level: int) -> Scenery:
 		"plant":
 			s.radius = 40.0
 			s.max_hp = base_hp * 0.22
+		"bush":
+			s.radius = 22.0
+			s.max_hp = base_hp * 0.07
 	s.hp = s.max_hp
 	s.variant = randi() % 3
+	if th == 0 and (k == "tree" or k == "bush"):          # Greenland: five kinds of tree and the bush, each in three shapes (see TreeArt)
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var sp := TreeArt.pick(rng) if k == "tree" else 5
+		s.variant = sp
+		s.shape = rng.randi() % 3
+		var rs := rng.randf()
+		s.szc = 0 if rs < 0.3 else (1 if rs < 0.75 else 2)
+		if k == "bush":
+			s.szc = mini(s.szc, 1)
+		s.radius = TreeArt.radius_of(sp, s.szc)
 	s.fall_dir = 1.0 if randf() < 0.5 else -1.0
 	s._seed = randf() * 20.0
 	return s
@@ -74,6 +97,7 @@ static func kinds_for(th: int) -> Array:
 	return ["tree", "tree", "building", "barrel", "rock"]
 
 static func clear_all() -> void:
+	_grid.clear()
 	for s in all.duplicate():
 		if is_instance_valid(s):
 			(s as Node).queue_free()
@@ -129,15 +153,51 @@ func hit(amount: float) -> void:
 		hp = 0.0
 		dead = true
 		_dead_t = 0.0
+		_grid_remove()
 		broke.emit(self)
+
+# How wide the solid part is: a tree is only its trunk, a rock and a house are nearly their whole size.
+func body_radius() -> float:
+	match kind:
+		"tree": return radius * 0.3
+		"bush": return radius * 0.55
+		"rock": return radius * 0.8
+		"building": return radius * 0.85
+		"barrel": return radius * 0.8
+		"plant": return radius * 0.5
+	return radius * 0.6
+
+var _cell: Vector2i = Vector2i(1000000, 1000000)
+
+static func near_pieces(p: Vector2) -> Array:
+	var out: Array = []
+	var c := Vector2i(floori(p.x / GCELL), floori(p.y / GCELL))
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var k := Vector2i(c.x + dx, c.y + dy)
+			if _grid.has(k):
+				out.append_array(_grid[k] as Array)
+	return out
+
+func _grid_add() -> void:
+	_cell = Vector2i(floori(position.x / GCELL), floori(position.y / GCELL))
+	if not _grid.has(_cell):
+		_grid[_cell] = []
+	(_grid[_cell] as Array).append(self)
+
+func _grid_remove() -> void:
+	if _grid.has(_cell):
+		(_grid[_cell] as Array).erase(self)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	z_index = -1
 	all.append(self)
+	_grid_add()
 
 func _exit_tree() -> void:
 	all.erase(self)
+	_grid_remove()
 
 func _process(delta: float) -> void:
 	var _pt := Time.get_ticks_usec()
@@ -152,7 +212,26 @@ func _process_impl(delta: float) -> void:
 		if _dead_t >= RUBBLE_LIFE:
 			queue_free()
 			return
-	queue_redraw()
+	if kind == "tree" and theme == 0 and not dead:                 # a tree that is low on health catches fire and burns away
+		if not _burning and hp < max_hp * IGNITE_AT:
+			_burning = true
+			Sfx.play("ignite", -6.0)
+		if _burning:
+			hp -= max_hp * (0.035 if hp > max_hp * BURN_AT else 0.06) * delta
+			if hp <= 0.0:
+				hp = 0.0
+				dead = true
+				_dead_t = 0.0
+				_grid_remove()
+				broke.emit(self)
+	# a hundred trees stand on the big map: one that is off the screen is not redrawn, and a quiet one is redrawn ten times a second
+	# (its sway), at once when it is hit, burning or falling
+	_rd_t += delta
+	if Enemy.view_rect.size.x > 0.0 and not Enemy.view_rect.has_point(position):
+		return
+	if _flash > 0.0 or dead or _fuse_on or _burning or _rd_t >= 0.1:
+		_rd_t = 0.0
+		queue_redraw()
 
 # ---- colours ------------------------------------------------------------------------------------------------
 
@@ -225,6 +304,8 @@ func _draw_impl() -> void:
 			_draw_rock(out, fl, hurt)
 		"plant":
 			_draw_plant(out, fl, hurt)
+		"bush":
+			_draw_bush(out, fl, hurt)
 	if hurt > 0.02:
 		_draw_bar()
 
@@ -242,6 +323,9 @@ func _tint(c: Color, fl: float) -> Color:
 	return c.lerp(Color.WHITE, fl * 0.5)
 
 func _draw_tree(out: Color, fl: float, hurt: float) -> void:
+	if theme == 0:
+		_draw_tree_art(fl, hurt)
+		return
 	var pal := _tree_pal()
 	var trunk: Color = pal[0]
 	var lit: Color = pal[1]
@@ -290,6 +374,65 @@ func _draw_tree(out: Color, fl: float, hurt: float) -> void:
 				PixelFx.disc(self, Vector2(sway + float(i - 1) * 20.0, cy + 6.0 + float(i % 2) * 14.0), 4.0, Color(0.5, 1.0, 0.4, 0.5 + 0.3 * sin(_t * 2.0 + float(i))))
 	if hurt > 0.5:
 		_draw_smoke(Vector2(0.0, -th * 0.8), hurt)
+
+# A Greenland tree: the baked model of its kind. Below 60% health it has caught fire (a few flames and smoke) and burns on by
+# itself; below 30% it burns fiercely and is charred black; at zero it bursts apart (see Main._on_scenery_broke).
+func _draw_tree_art(fl: float, hurt: float) -> void:
+	var f := frac()
+	var tint := Color.WHITE
+	if f < IGNITE_AT:
+		var ch := clampf((IGNITE_AT - f) / (IGNITE_AT - 0.05), 0.0, 1.0)
+		tint = Color.WHITE.lerp(Color(0.42, 0.3, 0.24), ch * 0.85)        # it chars: from green towards brown-black
+	tint = tint.lerp(Color.WHITE, fl * 0.5)
+	# no two trees alike: some are mirrored, and each has its own slight leaning of colour
+	var jt := Color(1.0 + (fposmod(_seed * 1.7, 1.0) - 0.5) * 0.18, 1.0 + (fposmod(_seed * 2.9, 1.0) - 0.5) * 0.12, 1.0 + (fposmod(_seed * 4.3, 1.0) - 0.5) * 0.18)
+	var flip := -1.0 if fall_dir < 0.0 else 1.0
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(flip, 1.0))
+	draw_texture_rect(TreeArt.tex(variant, shape, szc), Rect2(Vector2(-TreeArt.W * 0.5 * TreeArt.PIXEL, -TreeArt.GY * TreeArt.PIXEL), Vector2(TreeArt.W, TreeArt.H) * TreeArt.PIXEL), false, tint * jt)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if f < IGNITE_AT:
+		_draw_tree_fire(f < BURN_AT)
+
+func _draw_tree_fire(fierce: bool) -> void:
+	var n := 9 if fierce else 4
+	var cy := TreeArt.crown_y(variant, szc)
+	var spread := radius * 0.9
+	for i in n:
+		var u := float(i) / float(maxi(n - 1, 1))
+		var b := Vector2((u - 0.5) * 2.0 * spread + sin(float(i) * 2.7 + _seed) * 6.0, cy * (0.3 + 0.45 * fposmod(float(i) * 0.37 + _seed, 1.0)))
+		var fl2 := 0.5 + 0.5 * sin(_t * (9.0 + float(i % 3) * 2.0) + float(i) * 1.9)
+		var h := (20.0 + 22.0 * fl2) * (1.6 if fierce else 1.0)
+		var w := 11.0 if fierce else 7.0
+		var sw := sin(_t * 6.0 + float(i)) * 3.0
+		draw_colored_polygon(PackedVector2Array([b + Vector2(-w, 0), b + Vector2(-w * 0.5, -h * 0.5), b + Vector2(sw, -h), b + Vector2(w * 0.5, -h * 0.5), b + Vector2(w, 0)]), Color(0.95, 0.3, 0.06, 0.92))
+		draw_colored_polygon(PackedVector2Array([b + Vector2(-w * 0.55, 0), b + Vector2(sw * 0.7, -h * 0.72), b + Vector2(w * 0.55, 0)]), Color(1.0, 0.62, 0.12, 0.95))
+		draw_colored_polygon(PackedVector2Array([b + Vector2(-w * 0.25, 0), b + Vector2(sw * 0.4, -h * 0.4), b + Vector2(w * 0.25, 0)]), Color(1.0, 0.95, 0.6, 0.95))
+	for k in (7 if fierce else 3):
+		var ph := fposmod(_t * 0.8 + float(k) * 0.14 + _seed, 1.0)
+		PixelFx.square(self, Vector2(sin(float(k) * 3.1 + _seed) * spread, cy * 0.8 - ph * 60.0), 3.0 * (1.0 - ph * 0.5), Color(1.0, 0.65 - 0.3 * ph, 0.15, 1.0 - ph))
+	_draw_smoke(Vector2(0.0, cy * 0.75), 0.95 if fierce else 0.55)
+
+# A low round bush: three leafy balls, lit from the upper left, with a dark outline.
+func _draw_bush(out: Color, fl: float, hurt: float) -> void:
+	if theme == 0:
+		var bt := Color.WHITE.lerp(Color(0.55, 0.45, 0.35), hurt * 0.6).lerp(Color.WHITE, fl * 0.5)
+		var bflip := -1.0 if fall_dir < 0.0 else 1.0
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(bflip, 1.0))
+		draw_texture_rect(TreeArt.tex(5, shape, szc), Rect2(Vector2(-TreeArt.W * 0.5 * TreeArt.PIXEL, -TreeArt.GY * TreeArt.PIXEL), Vector2(TreeArt.W, TreeArt.H) * TreeArt.PIXEL), false, bt)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	var pal := _tree_pal()
+	var lit: Color = pal[1]
+	var dk: Color = pal[2]
+	var r := radius * (1.0 - hurt * 0.3)
+	var sway := sin(_t * 1.6 + _seed) * 1.0
+	for b: Array in [[-0.55, 0.1, 0.62], [0.5, 0.15, 0.58], [0.0, -0.3, 0.78]]:
+		var c := Vector2(float(b[0]) * r + sway * float(b[2]), float(b[1]) * r - r * 0.45)
+		var br := float(b[2]) * r
+		PixelFx.disc(self, c + Vector2(1.5, 1.5), br + 3.0, out)
+		PixelFx.disc(self, c, br, _tint(dk, fl))
+		PixelFx.disc(self, c + Vector2(-br * 0.18, -br * 0.2), br * 0.72, _tint(dk.lerp(lit, 0.5), fl))
+		PixelFx.disc(self, c + Vector2(-br * 0.3, -br * 0.34), br * 0.38, _tint(lit, fl))
 
 func _draw_barrel(out: Color, fl: float, hurt: float) -> void:
 	var body := Color(0.8, 0.22, 0.18)
@@ -360,6 +503,14 @@ func _draw_rock(out: Color, fl: float, hurt: float) -> void:
 	var pal := _rock_pal()
 	var lit: Color = pal[0]
 	var dk: Color = pal[1]
+	var rt := Color.WHITE.lerp(Color(0.7, 0.66, 0.62), hurt * 0.5).lerp(Color.WHITE, fl * 0.5)
+	var rflip := -1.0 if fall_dir < 0.0 else 1.0
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(rflip, 1.0))
+	draw_texture_rect(RockArt.tex(theme, variant, lit, dk), Rect2(Vector2(-RockArt.W * 0.5 * RockArt.PIXEL, -RockArt.GY * RockArt.PIXEL), Vector2(RockArt.W, RockArt.H) * RockArt.PIXEL), false, rt)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if hurt > 0.5:
+		_draw_smoke(Vector2(0.0, -radius * 0.6), hurt * 0.6)
+	return
 	var r := radius
 	var h := r * (0.85 + 0.22 * float(variant))
 	# three faces lit from the upper left: the flat top (brightest), the left facet and the dark front / right side
@@ -469,7 +620,7 @@ func _draw_smoke(at: Vector2, hurt: float) -> void:
 # What is left after a piece breaks: a falling tree, then a stump and logs; scorch marks; rubble. It fades away.
 func _draw_rubble(out: Color) -> void:
 	var fade := clampf(1.0 - (_dead_t - RUBBLE_LIFE * 0.6) / (RUBBLE_LIFE * 0.4), 0.0, 1.0)
-	if kind == "tree" and _dead_t < FALL_TIME:
+	if kind == "tree" and theme != 0 and _dead_t < FALL_TIME:
 		var k := _dead_t / FALL_TIME
 		var rot := fall_dir * k * k * 1.45
 		draw_set_transform(Vector2.ZERO, rot, Vector2.ONE)
@@ -499,6 +650,10 @@ func _draw_rubble(out: Color) -> void:
 				var lx := float(i * 2 - 1) * radius * 0.7
 				draw_rect(Rect2(Vector2(lx - 16.0, -6.0 + float(i) * 6.0), Vector2(32.0, 8.0)), oc)
 				draw_rect(Rect2(Vector2(lx - 14.0, -5.0 + float(i) * 6.0), Vector2(28.0, 5.0)), tc)
+		"bush":
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, SQ))
+			PixelFx.disc(self, Vector2.ZERO, radius * 0.9, Color(0.08, 0.12, 0.06, 0.5 * fade))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"barrel":
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, SQ))
 			PixelFx.disc(self, Vector2.ZERO, radius * 1.3, Color(0.05, 0.04, 0.05, 0.55 * fade))

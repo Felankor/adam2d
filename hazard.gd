@@ -62,7 +62,7 @@ func _tn(c: Color) -> Color:
 	return Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a)
 
 func _inside(extra: float = 0.0) -> bool:
-	return base_ref != null and is_instance_valid(base_ref) and base_ref.hp > 0.0 and base_ref.position.distance_to(position) <= radius + base_ref.hit_radius() * 0.6 + extra
+	return base_ref != null and is_instance_valid(base_ref) and base_ref.hp > 0.0 and base_ref.position.distance_to(position) <= radius + base_ref.hurt_radius() * 0.6 + extra
 
 func _hurt(amount: float) -> void:
 	if base_ref == null or not is_instance_valid(base_ref):
@@ -80,7 +80,7 @@ func _process_impl(delta: float) -> void:
 		var r := ring_speed * _t
 		if not _hit and base_ref != null and is_instance_valid(base_ref):
 			var d := base_ref.position.distance_to(position)
-			if absf(d - r) <= 40.0 + base_ref.hit_radius() * 0.7:
+			if absf(d - r) <= 40.0 + base_ref.hurt_radius() * 0.7:
 				_hit = true
 				_hurt(damage)
 				if slow_time > 0.0:

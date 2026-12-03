@@ -17,6 +17,8 @@ const MAX_SPARKS := 90
 const MAX_NUMBERS := 140
 const MAX_ALL := 220
 const VITAL_EXTRA := 80
+const MAX_DECALS := 36                     # marks left on the ground (blood, ash, goo): the oldest keep until they fade, new ones wait
+static var decals: int = 0
 
 static func spawn(parent: Node, k: String, pos: Vector2, col: Color = Color.WHITE, txt: String = "", pw: float = 1.0, duration: float = 0.4, vital: bool = false) -> void:
 	if parent == null:
@@ -26,6 +28,8 @@ static func spawn(parent: Node, k: String, pos: Vector2, col: Color = Color.WHIT
 		if live >= MAX_ALL + VITAL_EXTRA:
 			return
 	elif live >= MAX_ALL or (k == "spark" and live >= MAX_SPARKS) or ((k == "number" or k == "coin") and live >= MAX_NUMBERS):
+		return
+	if k == "decal" and decals >= MAX_DECALS:
 		return
 	var f := Fx.new()
 	f.kind = k
@@ -57,6 +61,29 @@ func _ready() -> void:
 			var ea := TAU * float(i) / 12.0 + randf() * 0.4
 			var es := randf_range(90.0, 230.0) * power
 			_parts.append([Vector2.ZERO, Vector2.RIGHT.rotated(ea) * es + Vector2(0.0, -60.0 if kind != "elem_freeze" else 0.0), randf_range(3.0, 6.0)])
+	if kind == "wood_burst":
+		# a tree bursts apart: chunks of wood, leaves (the color of the kind) and, when it was burning (	ext = burn), embers
+		# [position, velocity, size, kind 0 wood / 1 leaf / 2 ember, shade]
+		for i in 8:
+			_parts.append([Vector2(randf_range(-8.0, 8.0), randf_range(-6.0, 6.0)) * power, Vector2.RIGHT.rotated(randf() * TAU) * randf_range(90.0, 230.0) * power, randf_range(5.0, 8.0), 0, randf()])
+		for i in 18:
+			_parts.append([Vector2(randf_range(-14.0, 14.0), randf_range(-12.0, 8.0)) * power, Vector2.RIGHT.rotated(randf() * TAU) * randf_range(60.0, 220.0) * power, randf_range(3.0, 6.0), 1, randf()])
+		if text == "burn":
+			for i in 9:
+				_parts.append([Vector2(randf_range(-10.0, 10.0), randf_range(-8.0, 6.0)) * power, Vector2(randf_range(-40.0, 40.0), -randf_range(60.0, 170.0)), randf_range(3.0, 5.0), 2, randf()])
+	if kind == "decal":
+		decals += 1
+	if kind.begins_with("death_"):
+		# bits flying out of the body: [position, velocity, size, colour index]; fire and charring rise instead, goo drifts
+		var dn := 16 if kind == "death_gore" else (12 if kind == "death_ice" else 14)
+		for i in dn:
+			var da := randf() * TAU
+			var dv := Vector2.RIGHT.rotated(da) * randf_range(110.0, 320.0) * power
+			if kind == "death_fire" or kind == "death_elec":
+				dv = Vector2(randf_range(-40.0, 40.0), -randf_range(40.0, 140.0)) * (0.7 + 0.3 * power)
+			elif kind == "death_poison":
+				dv = Vector2(randf_range(-25.0, 25.0), -randf_range(20.0, 70.0))
+			_parts.append([Vector2(randf_range(-6.0, 6.0) * power, randf_range(-4.0, 4.0) * power), dv, randf_range(3.0, 6.0), randi() % 3])
 	if kind == "cast":
 		# pixels that start on the ring and shoot up: [start, velocity, size]
 		for i in 22:
@@ -108,6 +135,8 @@ static func _crit_icon_cells() -> Array:
 
 func _exit_tree() -> void:
 	live = maxi(live - 1, 0)
+	if kind == "decal":
+		decals = maxi(decals - 1, 0)
 
 func _process(delta: float) -> void:
 	var _pt := Time.get_ticks_usec()
@@ -241,6 +270,124 @@ func _draw_impl() -> void:
 				var o := Vector2(-d.y, d.x) * s * 0.4
 				draw_colored_polygon(PackedVector2Array([q + d * s * 1.6, q + o, q - d * s, q - o]), Color(0.72, 0.93, 1.0, a))
 				draw_colored_polygon(PackedVector2Array([q + d * s * 1.6, q + o, q]), Color(1.0, 1.0, 1.0, a))
+		"death_gore":
+			# hit by a bullet or a rocket: a red mist, drops of blood and a few chunks fly out
+			var bl := [Color(0.55, 0.04, 0.06), Color(0.82, 0.1, 0.1), Color(0.32, 0.02, 0.04)]
+			PixelFx.disc(self, Vector2.ZERO, 18.0 * power * (0.5 + t), Color(0.5, 0.03, 0.05, 0.3 * a))
+			if t < 0.12:
+				PixelFx.disc(self, Vector2.ZERO, 14.0 * power, Color(1.0, 0.85, 0.8, 1.0 - t / 0.12))
+			for gi in _parts.size():
+				var gp: Array = _parts[gi]
+				var gc: Color = bl[int(gp[3])]
+				if gi < 5:
+					var gs: float = float(gp[2]) * 1.7 * (0.5 + 0.5 * a)               # chunks of flesh
+					PixelFx.square(self, gp[0], gs, Color(0.4, 0.06, 0.07, a))
+					PixelFx.square(self, gp[0] + Vector2(-1.0, -1.0), gs * 0.55, Color(0.75, 0.2, 0.2, a))
+				else:
+					PixelFx.line(self, gp[0], (gp[0] as Vector2) - (gp[1] as Vector2) * 0.05, Color(gc.r, gc.g, gc.b, a), maxf(float(gp[2]) * a, 2.0))
+		"death_fire":
+			# burned: flames climb off the body, which chars black and falls to ash
+			var fr := 14.0 * power
+			if t > 0.25:
+				draw_set_transform(Vector2(0.0, 6.0 * power), 0.0, Vector2(1.0, 0.8))
+				PixelFx.disc(self, Vector2.ZERO, fr * (1.0 - 0.3 * t), Color(0.05, 0.035, 0.03, 0.8 * minf((t - 0.25) * 3.0, 1.0) * a))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			for fi in 6:
+				var fx0 := (float(fi) - 2.5) * 5.0 * power
+				var fh := (22.0 + 16.0 * sin(t * 20.0 + float(fi) * 1.7)) * power * (1.0 - t * 0.8)
+				var fb := Vector2(fx0, 4.0 * power)
+				draw_colored_polygon(PackedVector2Array([fb + Vector2(-5.0 * power, 0.0), fb + Vector2(sin(t * 14.0 + float(fi)) * 3.0, -fh), fb + Vector2(5.0 * power, 0.0)]), Color(1.0, 0.38, 0.07, 0.9 * a))
+				draw_colored_polygon(PackedVector2Array([fb + Vector2(-2.5 * power, 0.0), fb + Vector2(0.0, -fh * 0.65), fb + Vector2(2.5 * power, 0.0)]), Color(1.0, 0.85, 0.3, a))
+			for pp in _parts:
+				PixelFx.square(self, pp[0], float(pp[2]) * 0.8 * a, Color(1.0, 0.6 - 0.2 * t, 0.15, a))
+		"death_elec":
+			# electrocuted: blue-white arcs for an instant, then the body is a black cinder that glows and sheds embers
+			if t < 0.2:
+				var rng := RandomNumberGenerator.new()
+				rng.seed = int(t * 90.0) + 11
+				for ei in 3:
+					var ea := rng.randf() * TAU
+					var ep := Vector2.ZERO
+					var pts := PackedVector2Array([ep])
+					for es in 4:
+						ep += Vector2(cos(ea + rng.randf_range(-0.9, 0.9)), sin(ea + rng.randf_range(-0.9, 0.9))) * 11.0 * power
+						pts.append(ep)
+					draw_polyline(pts, Color(0.3, 0.55, 1.0, 0.6), 6.0)
+					draw_polyline(pts, Color(0.9, 0.97, 1.0), 2.5)
+				PixelFx.disc(self, Vector2.ZERO, 16.0 * power, Color(0.85, 0.93, 1.0, 1.0 - t / 0.2))
+			var glow := 0.5 + 0.5 * sin(t * 18.0)
+			draw_set_transform(Vector2(0.0, 6.0 * power), 0.0, Vector2(1.0, 0.8))
+			PixelFx.disc(self, Vector2.ZERO, 13.0 * power * (1.0 - 0.25 * t), Color(0.06, 0.05, 0.05, 0.85 * a))
+			PixelFx.ring(self, Vector2.ZERO, 12.0 * power, Color(1.0, 0.4 + 0.2 * glow, 0.08, (0.4 + 0.4 * glow) * a), 3.0)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			for ep2 in _parts:
+				var ec := Color(1.0, 0.75, 0.2) if int(ep2[3]) == 0 else (Color(1.0, 0.4, 0.1) if int(ep2[3]) == 1 else Color(0.85, 0.2, 0.06))
+				PixelFx.square(self, ep2[0], float(ep2[2]) * 0.7 * a, Color(ec.r, ec.g, ec.b, a))
+		"death_poison":
+			# poisoned: the body melts into a green puddle, bubbling
+			var melt := clampf(t / 0.7, 0.0, 1.0)
+			draw_set_transform(Vector2(0.0, 6.0 * power), 0.0, Vector2(1.0, 0.8))
+			PixelFx.disc(self, Vector2.ZERO, 8.0 * power + 14.0 * power * melt, Color(0.25, 0.65, 0.12, 0.6 * a))
+			PixelFx.disc(self, Vector2.ZERO, 4.0 * power + 8.0 * power * melt, Color(0.5, 0.95, 0.3, 0.45 * a))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if melt < 1.0:
+				var bw := 13.0 * power * (1.0 - melt)
+				PixelFx.disc(self, Vector2(0.0, 2.0 * power + 8.0 * power * melt), bw, Color(0.32, 0.5, 0.2, 0.85 * a))
+				PixelFx.disc(self, Vector2(0.0, 2.0 * power + 8.0 * power * melt), bw * 0.55, Color(0.55, 0.8, 0.3, 0.85 * a))
+			for bp in _parts:
+				var br: float = float(bp[2]) * 0.9
+				PixelFx.disc(self, bp[0], br + 1.0, Color(0.05, 0.12, 0.03, 0.4 * a))
+				PixelFx.disc(self, bp[0], br, Color(0.45, 0.95, 0.25, 0.7 * a))
+				PixelFx.square(self, (bp[0] as Vector2) + Vector2(-br * 0.35, -br * 0.35), 2.0, Color(0.95, 1.0, 0.85, a))
+		"death_ice":
+			# frozen and broken: a white flash, a frost ring on the ground and shards flying out
+			var ie := 1.0 - pow(1.0 - t, 3.0)
+			if t < 0.14:
+				PixelFx.disc(self, Vector2.ZERO, 22.0 * power, Color(0.9, 0.98, 1.0, 1.0 - t / 0.14))
+			draw_set_transform(Vector2(0.0, 8.0 * power), 0.0, Vector2(1.0, 0.8))
+			PixelFx.ring(self, Vector2.ZERO, 12.0 + 44.0 * power * ie, Color(0.7, 0.93, 1.0, 0.8 * a), 4.0 * a + 1.5)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			for ip in _parts:
+				var iq: Vector2 = ip[0]
+				var idir := (ip[1] as Vector2).normalized()
+				var isz: float = float(ip[2]) * 1.5 * (0.5 + 0.5 * a)
+				var iof := Vector2(-idir.y, idir.x) * isz * 0.4
+				draw_colored_polygon(PackedVector2Array([iq + idir * isz * 1.6, iq + iof, iq - idir * isz, iq - iof]), Color(0.72, 0.93, 1.0, a))
+				draw_colored_polygon(PackedVector2Array([iq + idir * isz * 1.6, iq + iof, iq]), Color(1.0, 1.0, 1.0, a))
+		"wood_burst":
+			# bits of a tree flying apart: wood chunks, leaves, embers, and a puff of dust
+			PixelFx.disc(self, Vector2.ZERO, 16.0 * power * (0.5 + t), Color(0.55, 0.5, 0.4, 0.28 * a))
+			if t < 0.12:
+				PixelFx.disc(self, Vector2.ZERO, 14.0 * power, Color(1.0, 0.95, 0.8, 1.0 - t / 0.12))
+			for wp in _parts:
+				var wk: int = wp[3]
+				var ws: float = float(wp[2])
+				var wq: Vector2 = wp[0]
+				if wk == 0:
+					PixelFx.square(self, wq, ws * 1.4, Color(0.2, 0.12, 0.07, a))
+					PixelFx.square(self, wq + Vector2(-1.0, -1.0), ws * 0.9, Color(0.5, 0.33, 0.18, a))
+				elif wk == 1:
+					var lc := color.lightened(float(wp[4]) * 0.25) if float(wp[4]) > 0.5 else color.darkened(float(wp[4]) * 0.3)
+					PixelFx.square(self, wq, ws * (0.5 + 0.5 * a), Color(lc.r, lc.g, lc.b, a))
+				else:
+					PixelFx.square(self, wq, ws * a, Color(1.0, 0.55 + 0.3 * float(wp[4]), 0.12, a))
+		"decal":
+			# what the dead leave on the ground: a pool of blood, a smear of ash, a puddle of goo
+			var df := 1.0 if t < 0.7 else (1.0 - t) / 0.3
+			var dg := minf(t * 9.0, 1.0)
+			draw_set_transform(Vector2(0.0, 6.0 * power), 0.0, Vector2(1.0, 0.78))
+			match text:
+				"blood":
+					PixelFx.disc(self, Vector2(-3.0, 1.0), 13.0 * power * dg, Color(0.3, 0.03, 0.05, 0.75 * df))
+					PixelFx.disc(self, Vector2(5.0, -2.0), 9.0 * power * dg, Color(0.36, 0.04, 0.06, 0.7 * df))
+					PixelFx.disc(self, Vector2(-2.0, 0.0), 6.0 * power * dg, Color(0.6, 0.07, 0.09, 0.4 * df))
+				"ash":
+					PixelFx.disc(self, Vector2.ZERO, 12.0 * power * dg, Color(0.07, 0.06, 0.06, 0.6 * df))
+					PixelFx.disc(self, Vector2(3.0, 1.0), 6.0 * power * dg, Color(0.2, 0.19, 0.19, 0.4 * df))
+				"goo":
+					PixelFx.disc(self, Vector2.ZERO, 17.0 * power * dg, Color(0.22, 0.55, 0.12, 0.55 * df))
+					PixelFx.disc(self, Vector2(2.0, -1.0), 9.0 * power * dg, Color(0.5, 0.9, 0.3, 0.3 * df))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"scorch":
 			# the burnt ground left by a blast: a dark flat spot with glowing edges that cools off
 			var sa := minf(a * 2.0, 1.0)

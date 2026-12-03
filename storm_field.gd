@@ -51,7 +51,8 @@ func _pulse() -> void:
 		var ey := off.y / SQUASH                              # the circle lies on the ground: squashed like the tilted camera
 		if sqrt(ex * ex + ey * ey) > radius + e.radius * 0.5:
 			continue
-		e._dot(tick_dmg, Color(1.0, 0.95, 0.4))
+		e.elec_t = 0.4
+		e._dot(tick_dmg, Color(1.0, 0.95, 0.4), "elec")
 		if not e.dead:
 			e._slow_time = maxf(e._slow_time, 0.25)          # about 40% slower while inside
 			hit.append(e)

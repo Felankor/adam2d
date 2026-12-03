@@ -18,6 +18,11 @@ var ammo: Dictionary = {}              # special ammo cards (see Ammo)
 var frag: bool = false             # a splinter: it carries the elements but never splits again
 var skip: Enemy = null            # a fragment ignores the mob its parent just hit
 var _t: float = 0.0
+var target: Vector2 = Vector2.INF    # Rocket Launcher: the point under the mouse; the rocket bursts there
+var rk_burn: int = 0               # Incendiary Warhead copies
+var rk_napalm: int = 0             # Napalm copies
+var vsplit: int = 0                # Void Gun: pieces of shrapnel (0 = the shot does not split)
+var vwell: int = 0                 # Void Gun: Gravity Well copies
 # Shrapnel (gen 1) flies to its own random spot and explodes after FUSE seconds, hit or no hit.
 const FUSE := 1.0
 var _from: Vector2 = Vector2.ZERO
@@ -46,6 +51,13 @@ func _process_impl(delta: float) -> void:
 		return
 	var prev := position
 	position += velocity * delta
+	if kind == "rocket" and target != Vector2.INF:
+		life = maxf(life, 0.2)
+		if (target - position).dot(velocity) <= 0.0 or position.distance_to(target) < 8.0:
+			position = target
+			_explode(null)
+			queue_free()
+			return
 	life -= delta
 	if life <= 0.0:
 		queue_free()
@@ -57,6 +69,9 @@ func _process_impl(delta: float) -> void:
 	if scn != null:
 		_sc_hit.append(scn)
 		scn.hit(damage * (0.5 if kind == "rocket" or kind == "void" else 0.4))
+	if kind == "rocket" and target != Vector2.INF:   # it flies over everything and only bursts at its mark
+		queue_redraw()
+		return
 	var best: Enemy = null
 	var best_d := INF
 	var best_pt := position
@@ -108,7 +123,7 @@ func _explode(hit: Enemy = null) -> void:
 		Fx.spawn(par, "void_blast", position, Color(0.55, 0.15, 0.95), "", splash / 110.0, 0.6)
 		Sfx.play("void_boom", -6.0 if gen > 0 else 0.0)
 	else:
-		Fx.spawn(par, "explosion", position, Color(1.0, 0.7, 0.3), "", 0.6, 0.45)
+		Fx.spawn(par, "explosion", position, Color(1.0, 0.7, 0.3), "", clampf(splash / 180.0, 0.6, 1.8), 0.45)
 		Sfx.play("rocket_boom")
 	Scenery.blast(position, maxf(splash, 40.0), damage * 0.6)
 	for e in Field.near(position, splash):
@@ -118,27 +133,34 @@ func _explode(hit: Enemy = null) -> void:
 		if gap <= splash:
 			var falloff := 1.0 - 0.5 * clampf(gap / splash, 0.0, 1.0)
 			e.take_damage(damage * falloff * Ammo.rmul(e, ammo), pen)
+			if vwell > 0 and kind == "void" and e.dead:
+				VoidWell.make(par, e.position, vwell)             # killed by void damage: a gravity well opens
+			if rk_burn > 0 and not e.dead:
+				e.ignite(damage * Ammo.BURN_DPS * float(rk_burn), Ammo.BURN_TIME)
 			if not ammo.is_empty():
 				Ammo.status(e, damage, ammo)
+	if rk_napalm > 0:
+		FirePatch.make(par, position, damage * Cards.NAPALM_DPS * float(rk_napalm), rk_napalm)
 	if not ammo.is_empty() and hit != null and not frag and gen == 0:
 		Ammo.extras(par, hit, position, damage, pen, ammo, kind)
-	if kind == "void" and gen == 0:
+	if kind == "void" and gen == 0 and vsplit > 0:
 		_split(par, hit)
 
 # The main Void shot bursts into 5 pieces of shrapnel. Each one flies to a different random spot around the
 # impact and explodes there one second after the burst.
 func _split(par: Node, _hit: Enemy) -> void:
 	var a0 := randf() * TAU
-	for i in 5:
+	for i in vsplit:
 		var p := Projectile.new()
 		p.kind = "void"
 		p.gen = 1
+		p.vwell = vwell
 		p.damage = damage * 0.5
 		p.splash = splash * 0.55
 		p.pen = pen
 		p.life = FUSE + 0.5
 		p._from = position
-		var ang := a0 + TAU * float(i) / 5.0 + randf_range(-0.55, 0.55)
+		var ang := a0 + TAU * float(i) / float(vsplit) + randf_range(-0.55, 0.55)
 		p._to = position + Vector2.RIGHT.rotated(ang) * randf_range(120.0, 400.0)
 		p._travel = randf_range(0.45, 0.8)
 		p.velocity = (p._to - position) / p._travel
@@ -151,6 +173,11 @@ func _draw() -> void:
 	Prof.add("Projectile.draw", Time.get_ticks_usec() - _pt)
 
 func _draw_impl() -> void:
+	if kind == "rocket" and target != Vector2.INF:      # the mark the rocket is flying to
+		draw_set_transform(target - position, 0.0, Vector2(1.0, 0.82))
+		PixelFx.ring(self, Vector2.ZERO, 30.0 + 5.0 * sin(_t * 12.0), Color(1.0, 0.4, 0.15, 0.6), 3.0)
+		PixelFx.ring(self, Vector2.ZERO, 11.0, Color(1.0, 0.85, 0.35, 0.8), 3.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var dir := velocity.normalized()
 	var sc := 1.0
 	if big > 1.0 and (kind == "bullet" or kind == "shell"):

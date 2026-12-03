@@ -164,6 +164,17 @@ const LEAP_SPEED := 560.0
 var _leap_t: float = 0.0
 var _leap_cd: float = 0.0
 var _leap_dir := Vector2.RIGHT
+# Organic mobs (flesh and blood) die according to what killed them: bullets and rockets tear them apart in a spray of blood, lightning
+# chars them to glowing embers, poison melts them, fire burns them and ice shatters them (see _die_fx). Machines, rock, ships and
+# bosses keep their explosion.
+const ORGANIC := ["soldier", "medic", "sinner", "earthworm", "worm", "bee", "demon", "stalker", "thornling", "angler", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antflyer", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren", "spider", "giantspider", "arachne"]
+var elec_t: float = 0.0               # > 0 for a moment after an electric hit: a kill in that moment is an electric death
+
+# Mechanized vehicle (kind "mech"): two kinds, picked at random: a machine-gun carrier and a C4 car. Both stop at mech_range from the castle and unload 3 soldiers.
+var c4: bool = false                  # the C4 version: after unloading it rushes the castle and blows itself up on it
+var mech_range: float = 520.0           # distance at which the soldiers are unloaded (and the gun carrier starts shooting)
+var mech_deployed: bool = false
+var _deploy_t: float = 0.0
 var _peel_t: float = 0.0              # jets: time left flying away after a strafing pass
 var _peel_dir := Vector2.RIGHT
 
@@ -216,15 +227,31 @@ static func make(k: String, level: int) -> Enemy:
 			e.art_scale = 1.3 * 1.2
 			e.power_mult = 1.3
 		"mech":
-			e.hp = (20.0 + lvl * 2.5) * GameState.hp_mult()
-			e.dodge_chance = 0.6
-			e.dodge_cd_time = 1.1
-			e.dodge_dash = 460.0
-			e.speed = minf(170.0 + lvl * 6.0, 320.0) * GameState.speed_mult()
-			e.damage = 2.0 * dmg_mult
-			e.armor = 8.0
-			e.reward = 3 + int(level * 0.4)
-			e.radius = 22.0
+			e.c4 = randf() < 0.4
+			e.mech_range = randf_range(480.0, 580.0)
+			if e.c4:               # the C4 car: light and fast, it rushes the castle and blows up on it
+				e.hp = (22.0 + lvl * 3.0) * GameState.hp_mult()
+				e.dodge_chance = 0.5
+				e.dodge_cd_time = 1.1
+				e.dodge_dash = 460.0
+				e.speed = minf(150.0 + lvl * 5.0, 270.0) * GameState.speed_mult()
+				e.damage = 5.0 * dmg_mult
+				e.armor = 4.0
+				e.reward = 3 + int(level * 0.4)
+				e.radius = 22.0
+			else:                  # the machine-gun carrier: tougher and slower, it holds its distance and keeps firing
+				e.hp = (44.0 + lvl * 5.0) * GameState.hp_mult()
+				e.dodge_chance = 0.2
+				e.dodge_cd_time = 1.4
+				e.dodge_dash = 300.0
+				e.speed = minf(120.0 + lvl * 4.0, 210.0) * GameState.speed_mult()
+				e.damage = 0.4 * dmg_mult
+				e.armor = 14.0
+				e.shoots = true
+				e.shoot_range = e.mech_range
+				e.shoot_interval = 0.2
+				e.reward = 4 + int(level * 0.5)
+				e.radius = 26.0
 		"earthworm":  # grey worm summoned by Golems under the castle: a Bloodworm with half the health
 			e.hp = (5.0 + lvl * 1.2) * GameState.hp_mult()
 			e.speed = minf(250.0 + lvl * 4.0, 400.0) * GameState.speed_mult()
@@ -705,9 +732,13 @@ static func make(k: String, level: int) -> Enemy:
 			e.kind = "soldier"
 			e.hp = (10.0 + lvl * 4.0) * GameState.hp_mult()
 			e.speed = minf(70.0 + lvl * 5.0, 180.0) * GameState.speed_mult()
-			e.damage = 1.0 * dmg_mult
+			e.damage = 0.45 * dmg_mult           # one rifle shot (see _do_shot); the soldier no longer runs in and dies on the castle
 			e.reward = 1 + int(level * 0.5)
 			e.radius = 15.0
+			e.shoots = true
+			e.shoot_range = randf_range(340.0, 430.0)
+			e.shoot_interval = randf_range(1.2, 1.7)
+			e._shoot_cd = randf_range(0.2, 1.2)
 	if space_mode and (e.kind == "tank" or e.kind == "heavytank" or e.kind == "apoctank" or e.kind == "mech" or e.kind == "soldier" or e.kind == "aegis"):
 		e.space = true
 		match e.kind:
@@ -719,11 +750,17 @@ static func make(k: String, level: int) -> Enemy:
 			"aegis":
 				e.speed *= 1.0
 			"mech":      # space corvette
+				e.shoots = false                       # the old fast melee mech: no unloading, no gun
+				e.c4 = false
+				e.damage = 2.0 * dmg_mult
+				e.hp = (20.0 + lvl * 2.5) * GameState.hp_mult()
 				e.speed *= 1.25
 				e.dodge_chance = 0.8
 				e.dodge_cd_time = 0.8
 				e.dodge_dash = 520.0
 			_:           # kamikaze drone
+				e.shoots = false                       # still runs in and hits
+				e.damage = 1.0 * dmg_mult
 				e.speed *= 1.6
 				e.dodge_chance = 0.5
 				e.dodge_cd_time = 1.0
@@ -768,7 +805,8 @@ static func make_minion(level: int, hp_scale: float = 0.35) -> Enemy:
 	var e := Enemy.make("soldier", level)
 	e.hp = maxf(e.hp * hp_scale, 3.0)
 	e.max_hp = e.hp
-	e.damage *= 0.5
+	e.shoots = false                         # the boss's little soldiers still run in
+	e.damage = 1.0 * (1.0 + 0.25 * float(level - 1)) * 0.5
 	e.reward = 0
 	e.is_minion = true
 	return e
@@ -864,6 +902,8 @@ func _ready() -> void:
 # Pixel-art body (see mob_art.gd). The vector drawing below is only used when no sprite exists.
 func _make_sprite() -> void:
 	_art_key = MobArt.key_for(kind, space, is_ally)
+	if kind == "mech" and c4 and _art_key == "mech":
+		_art_key = "mechc4"
 	if mud and _art_key == "golem":
 		_art_key = "mudgolem"
 	if _art_key == "" or not MobArt.INFO.has(_art_key):
@@ -994,6 +1034,10 @@ func _tick_common(delta: float) -> void:
 # Speed after the hit-slow is applied (35% speed right after a hit, recovering).
 func _move_speed() -> float:
 	var chilled := 1.0 - 0.08 * float(_chill) if _chill > 0 else 1.0
+	if MapWorld.active >= 0 and not is_ally and is_ground() and MapWorld.wade_at(position):
+		chilled *= Water.WADE_SPEED                      # wading through shallow water (see water.gd)
+	if c4 and mech_deployed:
+		chilled *= 1.45                                 # the C4 car floors it once the soldiers are out
 	if _slow_time <= 0.0:
 		return speed * chilled
 	return speed * chilled * lerpf(1.0, 0.35, clampf(_slow_time / 0.4, 0.0, 1.0))
@@ -1033,6 +1077,7 @@ func ignite(dps: float, dur: float, ember: int = 0) -> void:
 		dur *= 0.5
 	if _burn_t <= 0.0:
 		StatusFx.burst(get_parent(), "ignite", position, radius)
+		Sfx.play("ignite", -10.0)
 	_burn_dps = maxf(_burn_dps, dps)
 	_burn_t = maxf(_burn_t, dur)
 	_ember = maxi(_ember, ember)
@@ -1044,6 +1089,7 @@ func poison(dps: float, dur: float, plague: int = 0) -> void:
 		dps *= 0.6                                      # bosses shrug most of it off
 	if _poison_t <= 0.0:
 		StatusFx.burst(get_parent(), "poison", position, radius)
+		Sfx.play("poison", -9.0)
 	_poison_dps = maxf(_poison_dps, dps)
 	_poison_t = maxf(_poison_t, dur)
 	_plague = maxi(_plague, plague)
@@ -1055,6 +1101,7 @@ func shock(dur: float) -> void:
 	var big := kind in ["apoctank", "fallen", "titan", "trollking", "antking", "antqueen", "arachne", "demon", "carrier", "boss"]
 	_shock_t = maxf(_shock_t, dur * (0.25 if big else 1.0))
 	Fx.spawn(get_parent(), "spark", position, Color(1.0, 0.95, 0.45), "", 1.8, 0.4)
+	Sfx.play("shock", -8.0)
 
 func chill(n: int, shatter: int = 0) -> void:
 	if dead or is_ally or kind == "pillar":
@@ -1071,9 +1118,10 @@ func chill(n: int, shatter: int = 0) -> void:
 		var big := kind in ["apoctank", "fallen", "titan", "trollking", "antking", "antqueen", "arachne", "demon", "carrier", "pillar"]
 		_frozen_t = Ammo.FREEZE_TIME * (0.4 if big else 1.0)       # bosses and elites thaw much sooner
 		StatusFx.burst(get_parent(), "freeze", position, radius)
-		Sfx.play("shield_hit", -6.0)
+		Sfx.play("freeze", -6.0)
 
 func _status_tick(delta: float) -> void:
+	elec_t = maxf(elec_t - delta, 0.0)
 	_shock_t = maxf(_shock_t - delta, 0.0)
 	_frost_immune = maxf(_frost_immune - delta, 0.0)
 	if _frozen_t > 0.0:
@@ -1115,7 +1163,7 @@ func _status_tick(delta: float) -> void:
 			_poison_acc = 0.0
 
 # Damage over time: ignores armor and shields, no knockback and no hit sound.
-func _dot(amount: float, col: Color = Color(1.0, 0.55, 0.15)) -> void:
+func _dot(amount: float, col: Color = Color(1.0, 0.55, 0.15), how: String = "") -> void:
 	if dead or _invuln > 0.0:
 		return
 	var par := get_parent()
@@ -1129,8 +1177,10 @@ func _dot(amount: float, col: Color = Color(1.0, 0.55, 0.15)) -> void:
 		dead = true
 		_tell_master()
 		_death_elements(par)
-		Fx.spawn(par, "spark", position, Color(1.0, 0.45, 0.1), "", 1.7, 0.5, true)
-		Sfx.play("kill")
+		var dot_how := how if how != "" else ("poison" if col.g > col.r else "fire")
+		if not _die_fx(par, dot_how):
+			Fx.spawn(par, "spark", position, Color(1.0, 0.45, 0.1), "", 1.7, 0.5, true)
+			Sfx.play("kill")
 		died.emit(self)
 		queue_free()
 
@@ -1155,8 +1205,7 @@ func _death_elements(par: Node) -> void:
 		for i in 7:
 			var a := TAU * float(i) / 7.0 + randf() * 0.4
 			Fx.spawn(par, "spark", position + Vector2.RIGHT.rotated(a) * randf_range(0.4, 1.0) * r, Color(0.6, 0.88, 1.0), "", 1.2, 0.4)
-		Sfx.play("shield_hit", -2.0)
-		Sfx.play("block", -4.0)
+		Sfx.play("shatter", -3.0)
 		var me := self
 		for o in Field.near(position, r):
 			if o == me or o.dead or o.is_ally:
@@ -1313,6 +1362,12 @@ func _do_shot() -> void:
 		f = (target - position).normalized()      # guns and launchers swivel; the hull keeps its own heading
 	var origin := position + f * (radius * 1.0 if kind in WATER_KINDS else 38.0 * maxf(art_scale, 1.0))
 	match kind:
+		"soldier":                  # a rifle shot: a small fast bullet with a little spread
+			launch.emit("bullet", position + f * 16.0, target + Vector2(randf_range(-26.0, 26.0), randf_range(-26.0, 26.0)), damage)
+			Sfx.play("mg", -17.0)
+		"mech":                     # the machine gun: a stream of bullets with more spread
+			launch.emit("bullet", position + f * 26.0 + f.orthogonal() * 4.0, target + Vector2(randf_range(-46.0, 46.0), randf_range(-46.0, 46.0)), damage)
+			Sfx.play("mg", -14.0)
 		"chopper":
 			var cf := (target - position).normalized()
 			var cmuz := position + cf * 30.0
@@ -1495,6 +1550,8 @@ func _draw_armor_tag(origin: Vector2, ci: CanvasItem = null) -> void:
 func _process(delta: float) -> void:
 	var _pt := Time.get_ticks_usec()
 	_process_impl(delta)
+	if MapWorld.active >= 0 and not is_ally:
+		position = MapWorld.clamp_mob(position)
 	Prof.add("Enemy.process", Time.get_ticks_usec() - _pt)
 
 func _process_impl(delta: float) -> void:
@@ -1595,6 +1652,9 @@ func _process_impl(delta: float) -> void:
 		_ship_move(delta, to_target, dist)
 		queue_redraw()
 		return
+	if kind == "mech" and not space and not is_ally and _mech_tick(delta, to_target, dist):
+		queue_redraw()
+		return
 	# Tanks stop in range and shell the base until they are destroyed.
 	if shoots and dist <= shoot_range:
 		_heading = to_target.angle()
@@ -1635,15 +1695,62 @@ func _process_impl(delta: float) -> void:
 	var step := (dir * spd + _update_dodge(delta)) * delta
 	if is_ground():
 		step = _avoid_liquid(step, delta)
+		step = _avoid_scenery(step)
 	position += step
 	_walk += delta * spd * 0.12
 	queue_redraw()
+
+# The mechanized vehicle: at mech_range from the castle it stops for a moment and unloads 3 soldiers (once). After that the gun
+# carrier keeps firing from there (and follows the castle if it flies off, the shooting block below handles that) and the C4 car
+# charges: it is faster and it blows itself up on the castle (see Main._on_mob_arrived).
+func _mech_tick(delta: float, to_target: Vector2, dist: float) -> bool:
+	if _deploy_t > 0.0:
+		_deploy_t -= delta
+		_heading = to_target.angle()
+		_walk += delta * 2.0
+		return true
+	if not mech_deployed and dist <= mech_range:
+		mech_deployed = true
+		_deploy_t = 0.8
+		_heading = to_target.angle()
+		_scale_pop = 0.15
+		request.emit("mechsoldiers", self, 3)
+		Sfx.play("boss_summon", -8.0)
+		return true
+	return false
 
 func _swing_start(throw: bool) -> void:
 	_swing_t = SWING_TIME
 	_swing_hit = false
 	_swing_throw = throw
 	_heading = (target - position).angle()
+
+# Walking units do not walk through trees, rocks, houses or bushes either: a mob that runs into one slides round it (it keeps the
+# part of its step along the obstacle and leans a little to one side, so it never stands pushing against the middle of a trunk).
+func _avoid_scenery(step: Vector2) -> Vector2:
+	if step == Vector2.ZERO or is_ally:
+		return step
+	var np := position + step
+	for sc: Scenery in Scenery.near_pieces(np):
+		if sc.dead:
+			continue
+		var rr := sc.body_radius() + radius * 0.6
+		var off := np - sc.position
+		var dd := off.length()
+		if dd >= rr:
+			continue
+		var nrm := off / maxf(dd, 0.01)
+		var inward := step.dot(nrm)
+		if inward < 0.0:
+			step -= nrm * inward                       # no going into it
+			var side := nrm.orthogonal() * (1.0 if _side >= 0.0 else -1.0)
+			step += side * (-inward) * 0.6             # lean round it
+		np = position + step
+		var push := rr - (np - sc.position).length()
+		if push > 0.0:
+			step += nrm * push                         # and out of it, if it was already inside
+			np = position + step
+	return step
 
 # Walking units do not cross ponds and lava: they slide along the bank, and only wade through
 # (slowly) when they have been stuck for a few seconds, so a wave can never get stuck for good.
@@ -1661,7 +1768,17 @@ func _avoid_liquid(step: Vector2, delta: float) -> Vector2:
 		return Vector2.ZERO
 	_blocked_t += delta
 	if _blocked_t > 3.0:
-		return step * 0.45
+		if MapWorld.active < 0:
+			return step * 0.45
+		# the big map: lakes and deep water are never crossed. Walk along the shore, and turn round the other way now and then.
+		if _blocked_t > 6.0:
+			_blocked_t = 3.2
+			_side = -_side
+		for a2 in [1.57, 2.2, 0.9]:
+			var d3 := step.rotated(float(a2) * _side)
+			if not Backdrop.liquid_at(terrain_biome, position + d3.normalized() * look):
+				return d3
+		return -step * 0.5
 	if _side == 1.0 and randf() < 0.5:
 		_side = -1.0
 	for a in [0.7, -0.7, 1.4, -1.4]:
@@ -1803,11 +1920,40 @@ func take_damage(amount: float, pen: float = 0.0) -> void:
 		if kind == "tank" or kind == "hunter" or kind == "mech" or kind == "golem" or kind == "demon" or kind == "heavytank" or kind == "apoctank" or kind in JET_KINDS or kind == "antking" or kind == "antqueen" or kind == "trollking" or kind == "titan" or kind == "pillar" or kind == "carrier":
 			Fx.spawn(par, "explosion", position, Color.WHITE, "", 1.0, 0.6, true)
 			Sfx.play("explode")
-		else:
+		elif not _die_fx(par, "elec" if elec_t > 0.0 else ("ice" if _frozen_t > 0.0 else "gore")):
 			Fx.spawn(par, "spark", position, Color(0.9, 0.2, 0.2), "", 1.7, 0.5, true)
 			Sfx.play("kill")
 		died.emit(self)
 		queue_free()
+
+# The death of an organic mob (true when it handled the death, false for machines and bosses, which keep their explosion).
+# how: "gore" (a direct hit), "elec", "poison", "fire" or "ice".
+func _die_fx(par: Node, how: String) -> bool:
+	if not (kind in ORGANIC) or space or is_ally or kind == "boss":
+		return false
+	var pw := clampf(radius / 14.0, 0.8, 3.0)
+	match how:
+		"gore":
+			Fx.spawn(par, "death_gore", position, Color.WHITE, "", pw, 0.9, true)
+			Fx.spawn(par, "decal", position, Color.WHITE, "blood", pw, 8.0)
+			Sfx.play("kill")
+		"elec":
+			Fx.spawn(par, "death_elec", position, Color.WHITE, "", pw, 1.5, true)
+			Fx.spawn(par, "decal", position, Color.WHITE, "ash", pw, 6.0)
+			Sfx.play("arc", -6.0)
+			Sfx.play("kill", -4.0)
+		"poison":
+			Fx.spawn(par, "death_poison", position, Color.WHITE, "", pw, 1.6, true)
+			Fx.spawn(par, "decal", position, Color.WHITE, "goo", pw, 7.0)
+			Sfx.play("poison", -4.0)
+		"fire":
+			Fx.spawn(par, "death_fire", position, Color.WHITE, "", pw, 1.2, true)
+			Fx.spawn(par, "decal", position, Color.WHITE, "ash", pw, 6.0)
+			Sfx.play("ignite", -5.0)
+		"ice":
+			Fx.spawn(par, "death_ice", position, Color.WHITE, "", pw, 0.85, true)
+			Sfx.play("shatter", -4.0)
+	return true
 
 # Killed by touching the player's active Barrier: counts as a normal kill (gold and XP).
 func barrier_kill() -> void:

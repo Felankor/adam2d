@@ -18,7 +18,7 @@ const BLAST_DMG := 0.5
 const CHILL_NEEDED := 5            # chills in a row freeze a mob ...
 const FREEZE_TIME := 2.0
 const FROZEN_TAKEN := 1.25         # ... and a frozen mob takes 25% more damage
-const POISON_DPS := 0.25           # Toxic Rounds: 25% of the hit per second, per card ...
+const POISON_DPS := 0.25           # Radiation Rounds: 25% of the hit per second, per card ...
 const POISON_TIME := 5.0           # ... for 5 s (does not stack, the strongest wins)
 const STATIC_DMG := 0.35           # Static Rounds: arcs of lightning for 35% damage to 1 + cards nearby mobs
 const STATIC_RANGE := 300.0
@@ -30,6 +30,8 @@ const FIELD_TIME := 4.5
 static func of(b: Base) -> Dictionary:
 	var a := {}
 	for id in IDS:
+		if (id == "ap_poison" or id == "ap_plague") and b.weapon_tier != 5:
+			continue                                      # Radiation belongs to the Void Gun alone
 		var n := b.stacks(str(id))
 		if n > 0:
 			a[id] = n
@@ -88,7 +90,9 @@ static func arcs(par: Node, from: Vector2, skip: Array, dmg: float, pen: float, 
 		fx.life = 0.14
 		fx._max = 0.14
 		par.add_child(fx)
+		o.elec_t = 0.4
 		o.take_damage(dmg * STATIC_DMG * rmul(o, a), pen)
+		Sfx.play("arc", -12.0)
 		status(o, dmg, a)
 
 # The Laser Gun uses the same cards its own way (hits = the mobs on the beam, nearest first):

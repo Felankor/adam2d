@@ -597,7 +597,7 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 		_dim("%s %d   -   %s %d / %d" % [Loc.t("Refugees"), b.pop, Loc.t("Turrets"), b.turret_count(), b.max_auto()], "Refugees", "The refugees living in your castle. Their cards turn them into turrets, repairs and damage. A critical hit costs you one.", "ally")
 	_dim("%s %.1f  (-%d%% %s)" % [Loc.t("Armor"), b.armor_points(), roundi((1.0 - Weapons.armor_mult(b.armor_points())) * 100.0), Loc.t("damage taken")], "Armor", "Armor takes a part of every hit. Enemy shells and beams have their own armor penetration that cancels some of it.", "shield")
 
-	_dim("%s %d" % [Loc.t("Move speed"), int(b.move_speed * b.move_mult * Relics.mult(b.relics, "spd") * CastleClass.speed(b.cls))], "Move speed", "How fast your castle flies.", "speed")
+	_dim("%s %d" % [Loc.t("Move speed"), int(b.move_speed * b.move_mult * Relics.mult(b.relics, "spd") * b.cm("spd") * CastleClass.speed(b.cls))], "Move speed", "How fast your castle flies.", "speed")
 
 	# --- weapon (the Shield Castle has no gun: its damage source is the Energy Tower) ---
 	if b.has_tower():
@@ -824,7 +824,9 @@ func refresh(coins: int, ctx: Dictionary) -> void:
 		Tip.attach(_w_to, " / ".join(names), tip_body, Weapons.id_of(t0), prog)
 		Tip.attach(_weapon_label, " / ".join(names), tip_body, Weapons.id_of(t0), prog)
 		_weapon_label.text = " / ".join(names)
-		_weapon_note.text = Loc.t("Evolves through level-up cards") + (("  +  " + Loc.t("a relic")) if bool(e0["relic"]) else "")
+		_weapon_note.text = Loc.t("Evolves through level-up cards") + (("  +  " + ("%d " % Cards.EVO_VOID_RELICS) + Loc.t("relics")) if bool(e0["relic"]) else "")
+		if Enemy.terrain_biome + 1 < int(e0["chapter"]):
+			_weapon_note.text = Loc.t("Opens in Chapter %d") % int(e0["chapter"]) + "  -  " + _weapon_note.text
 		_weapon_button.text = prog
 		_weapon_button.icon = null
 		_weapon_button.disabled = true

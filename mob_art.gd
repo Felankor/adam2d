@@ -10,12 +10,12 @@ const PX := 3.0
 const ROTATING := []
 const FLIPPING := []
 # seen from above like the map: painted for 16 headings so the light always comes from the upper left
-const DIRECTIONAL := ["soldier", "ally", "medic", "guard", "crew", "bee", "golem", "mudgolem", "demon", "stalker", "b_dark", "herald", "b_seraph", "thornling", "angler", "b_leviathan", "destroyer", "cruiser", "missilecruiser", "carrier", "fighter", "soul", "fallen", "wisp", "phantom", "falcon", "warthog", "stealth", "pillar", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antflyer", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren", "aatruck", "spider", "giantspider", "arachne", "tank", "heavytank", "apoctank", "sinner", "earthworm", "mech", "aegis", "worm", "hunter", "drone", "starship", "corvette", "b_hell", "b_garden", "b_mud", "b_titan", "b_void", "chopper", "aegisship"]
+const DIRECTIONAL := ["soldier", "ally", "medic", "guard", "crew", "bee", "golem", "mudgolem", "demon", "stalker", "b_dark", "herald", "b_seraph", "thornling", "angler", "b_leviathan", "destroyer", "cruiser", "missilecruiser", "carrier", "fighter", "soul", "fallen", "wisp", "phantom", "falcon", "warthog", "stealth", "pillar", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antflyer", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren", "aatruck", "spider", "giantspider", "arachne", "tank", "heavytank", "apoctank", "sinner", "earthworm", "mech", "mechc4", "aegis", "worm", "hunter", "drone", "starship", "corvette", "b_hell", "b_garden", "b_mud", "b_titan", "b_void", "chopper", "aegisship"]
 const DIRS := 16
 # frames, and how many frames per unit of the mob's walk phase (see Enemy._walk)
 const INFO := {
 	"soldier": [4, 0.64], "ally": [4, 0.64], "medic": [4, 0.64], "guard": [4, 0.64], "crew": [4, 0.64], "bee": [2, 3.0],
-	"tank": [3, 0.6], "heavytank": [3, 0.6], "apoctank": [3, 0.6], "sinner": [4, 0.5], "earthworm": [4, 0.22], "mech": [2, 0.6], "aegis": [1, 1.0], "worm": [4, 0.22],
+	"tank": [3, 0.6], "heavytank": [3, 0.6], "apoctank": [3, 0.6], "sinner": [4, 0.5], "earthworm": [4, 0.22], "mech": [2, 0.6], "mechc4": [2, 0.6], "aegis": [1, 1.0], "worm": [4, 0.22],
 	"golem": [4, 0.95], "mudgolem": [4, 0.95], "demon": [8, 0.45], "stalker": [4, 0.8], "b_dark": [4, 0.7], "herald": [2, 2.4], "b_seraph": [2, 2.0], "thornling": [4, 0.8], "b_queen": [4, 0.8], "angler": [4, 0.8], "b_leviathan": [4, 0.7], "destroyer": [1, 1.0], "cruiser": [1, 1.0], "missilecruiser": [1, 1.0], "carrier": [1, 1.0], "fighter": [2, 3.0], "troll": [8, 0.5], "trollwarrior": [8, 0.5], "trollcaptain": [8, 0.5], "trollking": [8, 0.5], "titan": [8, 0.4], "pillar": [1, 1.0], "ant": [4, 0.4], "antwarden": [4, 0.4], "antspitter": [4, 0.4], "antflyer": [4, 1.2], "antking": [4, 0.4], "antqueen": [4, 0.4], "spider": [4, 0.7], "giantspider": [4, 0.6], "arachne": [4, 0.5], "cursed": [4, 0.64], "crpg": [4, 0.64], "cmini": [4, 0.64], "cgren": [4, 0.64], "aatruck": [3, 0.6], "soul": [4, 0.5], "fallen": [8, 2.0], "wisp": [2, 3.0], "phantom": [2, 3.0], "falcon": [2, 3.0], "warthog": [2, 3.0], "stealth": [2, 3.0], "hunter": [2, 1.5], "drone": [2, 1.5],
 	"starship": [2, 1.5], "corvette": [2, 1.5], "chopper": [2, 14.0], "aegisship": [2, 1.5], "void": [2, 0.25],
 	"b_garden": [1, 1.0], "b_leaves": [10, 1.0], "b_mud": [1, 1.0], "b_titan": [1, 1.0],
@@ -25,7 +25,7 @@ const INFO := {
 # Procedural motion on top of the frames (no extra textures): 1 walkers bob and squash with every step,
 # 2 vehicles rumble, 3 flyers and ghosts hover.
 const WALKERS := ["soldier", "ally", "medic", "guard", "crew", "sinner", "golem", "mudgolem", "demon", "stalker", "thornling", "fallen", "troll", "trollwarrior", "trollcaptain", "trollking", "titan", "ant", "antwarden", "antspitter", "antking", "antqueen", "cursed", "crpg", "cmini", "cgren", "spider", "giantspider", "arachne"]
-const RUMBLERS := ["tank", "heavytank", "apoctank", "mech", "aatruck", "aegis"]
+const RUMBLERS := ["tank", "heavytank", "apoctank", "mech", "mechc4", "aatruck", "aegis"]
 const SHIPS := ["destroyer", "cruiser", "missilecruiser", "carrier"]
 const HOVERERS := ["chopper", "aegisship", "bee", "herald", "wisp", "antflyer", "drone", "starship", "corvette", "hunter", "void", "soul"]
 
@@ -239,7 +239,7 @@ static func _drain() -> void:
 # Paint the common kinds in the background (call while a menu is showing).
 static func prewarm() -> void:
 	CastleArt._pals()                  # fill the palettes here, not from the worker thread
-	for key in ["soldier", "ally", "medic", "guard", "crew", "tank", "mech", "bee", "golem", "mudgolem", "worm", "aegis", "sinner", "earthworm", "heavytank", "apoctank"]:
+	for key in ["soldier", "ally", "medic", "guard", "crew", "tank", "mech", "mechc4", "bee", "golem", "mudgolem", "worm", "aegis", "sinner", "earthworm", "heavytank", "apoctank"]:
 		for d in [0, 4, 8, 12]:
 			_request(key, d)
 
@@ -731,7 +731,9 @@ static func _paint(key: String, f: int, ang: float = 0.0) -> Cv:
 		"earthworm":
 			return _worm(f, ang, true)
 		"mech":
-			return _mech(f, ang)
+			return _mech(f, ang, 0)
+		"mechc4":
+			return _mech(f, ang, 1)
 		"aegis":
 			return _aegis(ang)
 		"worm":
@@ -1346,24 +1348,66 @@ static func _pillar(f: int, ang: float) -> Cv:
 	s.cone(Vector3(3, 2, 29), 2.0, 3.2, st.slice(1))
 	return s.render(44, 56, 44.0)
 
-static func _mech(f: int, ang: float) -> Cv:
+# The mechanized vehicles, seen from above like the tanks. v 0: the machine-gun carrier (olive armoured car on six wheels, a
+# turret with a machine gun and an ammo box). v 1: the C4 car (a light sand-coloured buggy with C4 blocks tied on the back,
+# red wires, a blinking timer, a red-ball antenna and a hazard-striped bumper).
+static func _mech(f: int, ang: float, v: int = 0) -> Cv:
 	var s := Scene3.new(ang)
-	var lift: float = [2.0, 0.0][f % 2]
-	var lift2: float = [0.0, 2.0][f % 2]
+	var rub := _P(["07080a", "121418", "22252c", "363a44"])
 	var steel := _P(["2a3040", "44506a", "6a7898", "8a9abc"])
-	var dk := _P(["14161e", "22242c", "343842"])
-	for leg: Array in [[5.0, -5.0, lift], [5.0, 5.0, lift2], [-5.0, -5.0, lift2], [-5.0, 5.0, lift]]:
-		var sx: float = leg[0]
-		var sy: float = leg[1]
-		var l: float = leg[2]
-		s.cap(Vector3(sx, sy * 0.8, 5), Vector3(sx * 1.2, sy * 1.5, 0.8 + l), 1.2, dk)
-		s.ell(Vector3(sx * 1.2, sy * 1.6, 0.8 + l), Vector3(1.8, 1.8, 0.7), dk)
-	s.box(Vector3(0, 0, 7), Vector3(7, 4.5, 2.6), steel)
-	s.ell(Vector3(0.5, 0, 10.2), Vector3(3.8, 3.2, 1.8), _P(["286878", "48a8c0", "90f0ff", "d0ffff"]))
-	s.cap(Vector3(3, 3.2, 8.2), Vector3(12, 3.2, 8.2), 1.1, _P(["0c0d12", "1c1e28", "2c2f3c"]))
-	s.ell(Vector3(-6.8, 0, 8), Vector3(0.8, 0.8, 0.8), [_hx("ff3030")])
-	return s.render(40, 38, 28.0)
-
+	var glass := _P(["0c3040", "2a7a98", "7ad8f0", "d0ffff"])
+	var dk := _P(["10180c", "1c2814", "2c3a20"])
+	if v == 0:
+		var hull := _P(["1c2a14", "2f4222", "47602f", "6a8a45"])
+		var metal := _P(["0c0e0a", "1c2014", "2e3424"])
+		for ax: float in [-6.5, 0.0, 6.5]:
+			for sy: float in [-5.7, 5.7]:
+				s.ell(Vector3(ax, sy, 2.7), Vector3(2.8, 1.3, 2.8), rub)
+				s.ell(Vector3(ax, sy * 1.04, 2.7), Vector3(1.2, 0.5, 1.2), steel)
+		s.box(Vector3(0, 0, 3.9), Vector3(10.0, 5.0, 0.9), dk)
+		s.box(Vector3(0, 0, 5.4), Vector3(9.5, 4.7, 1.9), hull)
+		s.box(Vector3(8.6, 0, 6.2), Vector3(2.0, 4.4, 1.1), hull)
+		s.box(Vector3(-0.5, 0, 8.2), Vector3(6.0, 3.9, 1.6), hull)
+		s.box(Vector3(5.4, 0, 8.7), Vector3(0.5, 3.0, 0.9), glass)
+		s.box(Vector3(-8.0, 0, 7.0), Vector3(1.8, 3.9, 1.0), dk)
+		s.cyl(Vector3(-1.8, 0, 9.9), 2.9, 0.8, hull)
+		s.ell(Vector3(-1.8, 0, 11.4), Vector3(3.1, 3.3, 1.5), hull)
+		s.cap(Vector3(0.0, 0, 11.9), Vector3(5.0, 0, 11.9), 1.2, metal)
+		s.cap(Vector3(4.0, 0, 11.9), Vector3(11.0, 0, 11.9), 0.6, metal)
+		s.ell(Vector3(11.4, 0, 11.9), Vector3(0.8, 0.9, 0.9), metal)
+		s.box(Vector3(-3.4, 3.4, 11.2), Vector3(1.1, 0.8, 0.8), _P(["3a2a10", "7a5a20", "c09030"]))
+		s.cap(Vector3(-7.5, -3.2, 7.5), Vector3(-7.5, -3.2, 14.0), 0.25, metal)
+		for sy: float in [-3.4, 3.4]:
+			s.ell(Vector3(10.4, sy, 5.8), Vector3(0.6, 0.6, 0.6), [_hx("ffe9a0")])
+		s.ell(Vector3(1.0, 0, 9.9), Vector3(0.7, 0.7, 0.4), [_hx("a8b890")])
+		return s.render(46, 42, 31.0)
+	var body := _P(["4a3410", "8a6422", "c8a040", "f0d070"])
+	var c4 := _P(["6a5a38", "a89868", "d8c898", "f2e8c0"])
+	var red := [_hx("d02020")]
+	var blk := _P(["060606", "141414"])
+	var yel := _P(["8a6a08", "d8a810", "ffe040"])
+	for ax: float in [-5.4, 5.2]:
+		for sy: float in [-5.2, 5.2]:
+			s.ell(Vector3(ax, sy, 3.1), Vector3(3.1, 1.5, 3.1), rub)
+			s.ell(Vector3(ax, sy * 1.04, 3.1), Vector3(1.3, 0.55, 1.3), steel)
+	s.box(Vector3(0, 0, 5.0), Vector3(8.6, 4.0, 1.3), body)
+	s.box(Vector3(7.8, 0, 6.3), Vector3(1.9, 3.7, 0.8), body)
+	s.box(Vector3(3.6, 0, 8.0), Vector3(3.0, 3.5, 1.7), body)
+	s.box(Vector3(5.9, 0, 8.4), Vector3(0.5, 2.8, 1.0), glass)
+	s.box(Vector3(-4.2, 0, 6.5), Vector3(4.2, 3.9, 0.5), dk)
+	for pos: Vector3 in [Vector3(-4.8, -1.7, 7.6), Vector3(-4.8, 1.7, 7.6), Vector3(-4.8, 0.0, 9.1)]:
+		s.box(pos, Vector3(2.0, 1.2, 0.9), c4)
+		s.box(pos + Vector3(0.0, 0.0, 0.95), Vector3(2.05, 0.25, 0.12), red)
+	s.box(Vector3(-4.8, 0.0, 10.3), Vector3(0.9, 1.0, 0.5), _P(["0a0a0a", "262626", "4a4a4a"]))
+	s.ell(Vector3(-4.8, 0.0, 10.9), Vector3(0.5, 0.5, 0.5), [_hx("ff2020") if f % 2 == 0 else _hx("401010")])
+	s.box(Vector3(9.6, 0, 5.3), Vector3(0.6, 3.9, 0.7), yel)
+	for k in 4:
+		s.box(Vector3(9.7, -3.0 + float(k) * 2.0, 5.3), Vector3(0.65, 0.9, 0.75), blk)
+	s.cap(Vector3(-1.2, -3.3, 8.0), Vector3(-1.2, -3.3, 13.0), 0.22, dk)
+	s.ell(Vector3(-1.2, -3.3, 13.5), Vector3(0.7, 0.7, 0.7), red)
+	for sy: float in [-3.1, 3.1]:
+		s.ell(Vector3(9.9, sy, 6.4), Vector3(0.55, 0.55, 0.55), [_hx("ffe9a0")])
+	return s.render(42, 40, 30.0)
 static func _aegis(ang: float) -> Cv:
 	var s := Scene3.new(ang)
 	s.ell(Vector3(0, 0, 6), Vector3(7, 7, 5.5), _P(["1c2030", "343c52", "545e7c", "7a86a8", "a0aed0"]))

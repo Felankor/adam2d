@@ -1128,9 +1128,18 @@ func _draw_skills(s: Vector2) -> void:
 		if ready:
 			# a ready skill glows softly inside its frame (it breathes slowly)
 			ci.draw_rect(r.grow(-6.0), Color(1.0, 0.85, 0.4, 0.05 + 0.05 * (0.5 + 0.5 * sin(_t * 3.0 + float(i)))))
-		ci.draw_style_box(PixelUI.plate(Color(0, 0, 0, 0), frame_col, 2), r)
+		var gem := Color(0.35, 0.3, 0.28)                       # an empty slot: a grey gem
+		var gem_glow := 0.0
 		if id != "":
-			PixelUI.rivets(ci, r, 5.0)
+				if active:
+					gem = active_col
+					gem_glow = 1.0
+				elif ready:
+					gem = Color(1.0, 0.85, 0.3)
+					gem_glow = 0.5 + 0.5 * sin(_t * 3.0 + float(i))
+				else:
+					gem = Color(0.62, 0.18, 0.14)                 # cooling down: a dull red gem
+		PixelUI.slot_frame(ci, r, frame_col, gem, gem_glow)
 		if keys_on:
 			_key_badge(r, Keybinds.key_text("skill_%d" % (i + 1)))
 	if base.stacks("stormfield") > 0:
@@ -1193,8 +1202,7 @@ func _draw_storm_slot(s: Vector2) -> void:
 		_tx(Vector2(r.position.x, r.get_center().y + 9.0), str(ceili(cd)), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 6, Color.BLACK)
 	if cd <= 0.0:
 		ci.draw_rect(r.grow(-6.0), Color(0.5, 0.85, 1.0, 0.05 + 0.05 * (0.5 + 0.5 * sin(_t * 3.0))))
-	ci.draw_style_box(PixelUI.plate(Color(0, 0, 0, 0), Color(0.55, 0.85, 1.0) if cd <= 0.0 else Color(0.4, 0.3, 0.2), 2), r)
-	PixelUI.rivets(ci, r, 5.0)
+	PixelUI.slot_frame(ci, r, Color(0.55, 0.85, 1.0) if cd <= 0.0 else Color(0.4, 0.3, 0.2), Color(0.55, 0.9, 1.0) if cd <= 0.0 else Color(0.35, 0.2, 0.2), (0.5 + 0.5 * sin(_t * 3.0)) if cd <= 0.0 else 0.0)
 	_key_badge(r, Keybinds.key_text("storm_field"))
 
 func _draw_skill_icon(id: String, r: Rect2) -> void:
@@ -1246,7 +1254,7 @@ func _draw_weapon(pos: Vector2) -> void:
 	Icons.draw(ci, "star" if base.has_tower() else Weapons.id_of(base.weapon_tier), pos, 62.0 / 64.0, true)
 	if HudLayout.flag("weapon", "frame"):
 		var col: Color = Weapons.COLORS[base.weapon_tier]
-		ci.draw_style_box(PixelUI.plate(Color(0, 0, 0, 0), col, 2), Rect2(pos, Vector2(62, 62)))
+		PixelUI.slot_frame(ci, Rect2(pos, Vector2(62, 62)), col, col.lightened(0.2), 0.0)
 
 # Wave plaque: the wave number, the region and the castle stage on a bronze plate.
 # Returns [width, height, baseline 1, divider y, baseline 2, baseline 3] (relative to the plate's corner).

@@ -13,10 +13,10 @@ const NAMES := {
 const RARITY := ["Common", "Rare", "Epic", "Legendary", "Relic"]
 const RARITY_COL := [Color(0.78, 0.78, 0.84), Color(0.4, 0.7, 1.0), Color(0.82, 0.5, 1.0), Color(1.0, 0.65, 0.15), Color(1.0, 0.25, 0.3)]
 const RARITY_W := [55.0, 28.0, 12.0, 4.0, 1.0]   # percent; Relic is rarer than Legendary
-# points per rarity (common, rare, epic, legendary, relic)
+# points per rarity (common, rare, epic, legendary, relic): every point is +1%, so a card is +1 / 2 / 5 / 8 / 12 percent
 const PTS := {
-	"damage": [4, 8, 14, 24, 42], "attack": [4, 8, 14, 24, 42], "regen": [6, 12, 20, 35, 60], "energy": [6, 12, 20, 35, 60], "health": [6, 12, 20, 35, 60],
-	"speed": [4, 8, 14, 24, 42], "autorate": [5, 10, 16, 28, 48], "armor": [4, 8, 14, 24, 42], "eshield": [6, 12, 20, 35, 60],
+	"damage": [1, 2, 5, 8, 12], "attack": [1, 2, 5, 8, 12], "regen": [1, 2, 5, 8, 12], "energy": [1, 2, 5, 8, 12], "health": [1, 2, 5, 8, 12],
+	"speed": [1, 2, 5, 8, 12], "autorate": [1, 2, 5, 8, 12], "armor": [1, 2, 5, 8, 12], "eshield": [1, 2, 5, 8, 12],
 }
 # how often a stat shows up for each class (0 = never)
 const WEIGHTS := {
@@ -42,6 +42,8 @@ static func offer(b: Base, n: int = 3) -> Array:
 		if wt <= 0.0:
 			continue
 		if sid == "autorate" and b.auto_rate_maxed():
+			continue
+		if sid == "attack" and b.atk_capped():
 			continue
 		cand.append([sid, wt])
 		wsum += wt

@@ -17,6 +17,7 @@ const LIMITS := {
 	"laser": [35, 5], "void": [40, 5], "rocket": [60, 4],
 	"hit": [22, 5], "hit_heavy": [28, 5], "shield_hit": [30, 3], "laser_hit": [22, 4], "block": [30, 3], "crit": [40, 3], "kill": [45, 5], "boss_hit": [60, 3],
 	"explode": [70, 4], "rocket_boom": [70, 4], "void_boom": [80, 3], "base_hit": [90, 2],
+	"sk_aegis": [200, 1], "sk_aegis_end": [200, 1], "sk_boost": [200, 1], "sk_fort": [200, 1], "sk_phantom": [200, 1], "sk_warden": [200, 1], "sk_rain": [200, 1], "sk_swarm": [200, 1], "skill_ready": [150, 2], "rain_whistle": [90, 3], "ignite": [120, 2], "poison": [140, 2], "freeze": [100, 3], "shatter": [120, 2], "shock": [100, 2], "arc": [60, 3],
 	"scn_wood": [70, 3], "scn_stone": [70, 3], "fuse": [200, 2], "barrel_boom": [60, 4], "tree_fall": [120, 3], "rock_crumble": [90, 3], "building_crash": [120, 3], "plant_burst": [120, 3],
 }
 const POOL := 32
@@ -79,8 +80,11 @@ static func play(sound: String, volume_db: float = 0.0) -> void:
 # If a file is missing, the sound is generated in code below instead, so the game always has sound.
 const JITTER := {"rifle": 0.05, "carbine": 0.04, "gatling": 0.06, "mg": 0.06, "shoot": 0.05, "auto": 0.06, "laser": 0.05, "void": 0.05, "rocket": 0.04,
 	"hit": 0.07, "hit_heavy": 0.05, "shield_hit": 0.05, "kill": 0.06, "block": 0.05, "crit": 0.03, "laser_hit": 0.08, "boss_hit": 0.04, "explode": 0.05, "rocket_boom": 0.05, "tank_fire": 0.04, "base_hit": 0.04,
-	"scn_wood": 0.1, "scn_stone": 0.1, "barrel_boom": 0.05, "tree_fall": 0.06, "rock_crumble": 0.07, "building_crash": 0.05, "plant_burst": 0.08}
+	"ignite": 0.08, "poison": 0.1, "freeze": 0.06, "shatter": 0.05, "shock": 0.06, "arc": 0.08, "rain_whistle": 0.06, "scn_wood": 0.1, "scn_stone": 0.1, "barrel_boom": 0.05, "tree_fall": 0.06, "rock_crumble": 0.07, "building_crash": 0.05, "plant_burst": 0.08}
 const VARIANTS := {"rifle": 3, "carbine": 3, "gatling": 3, "mg": 2, "hit": 4, "hit_heavy": 3, "shield_hit": 2, "kill": 3, "laser": 4, "laser_hit": 3, "void": 3, "block": 3, "explode": 2, "rocket_boom": 2}
+
+# Sounds that are always made in code, whatever file is in audio/sfx (the old base_hit.wav was a long, odd sweep).
+const SYNTH_ONLY := ["base_hit"]
 
 static func _stream_for(sound: String) -> AudioStreamWAV:
 	var key := sound
@@ -88,7 +92,7 @@ static func _stream_for(sound: String) -> AudioStreamWAV:
 		key = "%s_%d" % [sound, 1 + randi() % int(VARIANTS[sound])]
 	if not _cache.has(key):
 		var path := "res://audio/sfx/%s.wav" % key
-		var res: Variant = load(path) if ResourceLoader.exists(path) else null
+		var res: Variant = load(path) if ResourceLoader.exists(path) and not SYNTH_ONLY.has(sound) else null
 		_cache[key] = res if res is AudioStreamWAV else _build(sound)
 	return _cache[key] as AudioStreamWAV
 
@@ -175,7 +179,8 @@ static func _build(sound: String) -> AudioStreamWAV:
 		"explode":
 			d = _mix(_noise(0.6, 0.7, 0.8), _tone(100.0, 28.0, 0.6, 0.6, 0))
 		"base_hit":
-			d = _mix(_tone(150.0, 45.0, 0.3, 0.7, 1), _noise(0.18, 0.4, 0.6))
+			# a heavy blow on stone and iron: a sharp crack, a dull thump, a faint metal ting and a short rumble (no buzz, no sweep)
+			d = _mix(_mix(_noise(0.06, 0.75, 0.2), _tone(95.0, 52.0, 0.16, 0.5, 0)), _mix(_noise(0.24, 0.28, 0.8), _tone(540.0, 380.0, 0.05, 0.16, 0)))
 		"win":
 			d = _notes([523.0, 659.0, 784.0, 1047.0], 0.12, 0.35, 0)
 		"fail":
@@ -254,13 +259,14 @@ static func _build(sound: String) -> AudioStreamWAV:
 		"barrel_boom":
 			d = _mix(_mix(_noise(0.75, 0.75, 0.8), _tone(95.0, 24.0, 0.75, 0.7, 0)), _mix(_noise(0.12, 0.6, 0.1), _tone(1200.0, 300.0, 0.08, 0.2, 1)))
 		"tree_fall":
-			var creak := _mix(_tone(340.0, 170.0, 0.4, 0.28, 1), _tone(520.0, 240.0, 0.4, 0.1, 0))
-			var thud := _mix(_noise(0.3, 0.55, 0.85), _tone(90.0, 38.0, 0.3, 0.55, 0))
-			d = _cat([creak, thud])
+			# wood splintering: a few sharp cracks (noise only, no pitched creak), then a dull thud
+			var thud := _mix(_noise(0.3, 0.55, 0.85), _tone(80.0, 48.0, 0.3, 0.4, 0))
+			d = _cat([_noise(0.05, 0.7, 0.1), _noise(0.03, 0.0), _noise(0.04, 0.6, 0.15), _noise(0.02, 0.0), _noise(0.05, 0.55, 0.2), thud])
 		"rock_crumble":
 			d = _mix(_noise(0.4, 0.6, 0.55), _tone(150.0, 55.0, 0.4, 0.45, 0))
 		"building_crash":
-			d = _mix(_mix(_noise(0.8, 0.65, 0.65), _tone(110.0, 34.0, 0.8, 0.55, 0)), _mix(_noise(0.25, 0.4, 0.2), _tone(300.0, 90.0, 0.25, 0.3, 1)))
+			# timber and masonry coming down: rumbling noise, a low boom and a short rattle (no pitched sweep)
+			d = _mix(_mix(_noise(0.8, 0.65, 0.65), _tone(70.0, 38.0, 0.7, 0.5, 0)), _noise(0.25, 0.4, 0.2))
 		"plant_burst":
 			d = _mix(_tone(180.0, 520.0, 0.18, 0.35, 0), _mix(_noise(0.3, 0.45, 0.9), _tone(420.0, 120.0, 0.25, 0.25, 1)))
 		"card_pick_0":
@@ -279,6 +285,45 @@ static func _build(sound: String) -> AudioStreamWAV:
 			d = _mix(_cat([run4, chord4]), _noise(0.7, 0.14, 0.9))
 		"powerup":
 			d = _notes([523.0, 659.0, 784.0], 0.09, 0.3, 0)
+		# ----- skills: each one has its own voice -----
+		"sk_aegis":
+			# Sanctuary opens: a rising shimmer with a bright bell chord on top
+			d = _mix(_mix(_tone(260.0, 880.0, 0.7, 0.3, 0), _noise(0.5, 0.12, 0.92)), _cat([_notes([784.0, 988.0, 1319.0, 1568.0], 0.08, 0.22, 0), _tone(1568.0, 1568.0, 0.5, 0.2, 0)]))
+		"sk_aegis_end":
+			# the light bursts: a deep boom, a rushing noise and a long bright bell
+			d = _mix(_mix(_noise(0.8, 0.65, 0.82), _tone(110.0, 28.0, 0.8, 0.65, 0)), _mix(_tone(1568.0, 1568.0, 0.9, 0.2, 0), _tone(2093.0, 2093.0, 0.7, 0.12, 0)))
+		"sk_boost":
+			d = _mix(_tone(120.0, 560.0, 0.4, 0.38, 1), _mix(_tone(240.0, 1100.0, 0.4, 0.18, 0), _noise(0.25, 0.2, 0.4)))
+		"sk_fort":
+			# heavy armour locking into place: a deep thud, a clang and a short rumble
+			d = _mix(_mix(_tone(75.0, 38.0, 0.55, 0.7, 1), _noise(0.35, 0.5, 0.75)), _tone(560.0, 170.0, 0.22, 0.28, 1))
+		"sk_phantom":
+			d = _mix(_noise(0.7, 0.5, 0.93), _mix(_tone(280.0, 1500.0, 0.55, 0.14, 0), _tone(140.0, 750.0, 0.55, 0.1, 0)))
+		"sk_warden":
+			# a war horn
+			d = _mix(_mix(_tone(196.0, 196.0, 0.6, 0.3, 1), _tone(294.0, 294.0, 0.6, 0.2, 1)), _tone(392.0, 392.0, 0.6, 0.12, 0))
+		"sk_rain":
+			d = _mix(_noise(0.6, 0.4, 0.88), _mix(_tone(170.0, 430.0, 0.55, 0.26, 0), _tone(85.0, 215.0, 0.55, 0.2, 1)))
+		"rain_whistle":
+			d = _mix(_tone(2000.0, 650.0, 0.55, 0.11, 0), _tone(2010.0, 660.0, 0.55, 0.06, 0))
+		"sk_swarm":
+			# a swarm of drones: two slightly detuned buzzes that beat against each other
+			d = _mix(_mix(_tone(190.0, 270.0, 0.6, 0.22, 1), _tone(196.0, 278.0, 0.6, 0.22, 1)), _noise(0.4, 0.15, 0.3))
+		"skill_ready":
+			d = _cat([_tone(1175.0, 1175.0, 0.07, 0.16, 0), _tone(1568.0, 1568.0, 0.16, 0.16, 0)])
+		# ----- elements -----
+		"ignite":
+			d = _mix(_noise(0.28, 0.5, 0.35), _tone(180.0, 760.0, 0.22, 0.18, 0))
+		"poison":
+			d = _cat([_tone(300.0, 720.0, 0.07, 0.3, 0), _tone(480.0, 950.0, 0.06, 0.24, 0)])
+		"freeze":
+			d = _mix(_mix(_tone(2600.0, 1300.0, 0.07, 0.28, 1), _noise(0.12, 0.4, 0.1)), _tone(1500.0, 2900.0, 0.1, 0.14, 0))
+		"shatter":
+			d = _mix(_mix(_noise(0.35, 0.55, 0.06), _tone(2800.0, 900.0, 0.2, 0.2, 1)), _tone(180.0, 60.0, 0.25, 0.4, 0))
+		"shock":
+			d = _mix(_tone(1300.0, 200.0, 0.14, 0.34, 1), _noise(0.1, 0.35, 0.1))
+		"arc":
+			d = _mix(_tone(1800.0, 400.0, 0.07, 0.2, 1), _noise(0.05, 0.25, 0.1))
 		_:
 			d = _tone(440.0, 440.0, 0.1, 0.3, 0)
 	return _wav(d)

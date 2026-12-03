@@ -49,9 +49,9 @@ func _input(event: InputEvent) -> void:
 	if k != null and k.pressed and not k.echo:
 		get_viewport().set_input_as_handled()           # the summary window below must not react
 		match k.keycode:
-			KEY_1: _ask("card", 0)
-			KEY_2: _ask("card", 1)
-			KEY_3: _ask("card", 2)
+			KEY_1: _ask("construct", 0)
+			KEY_2: _ask("construct", 1)
+			KEY_3: _ask("construct", 2)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE: _leave()
 
 # income: gold earned in the chapter that just ended; chapter_no: 1-based.
@@ -61,12 +61,8 @@ func open(b: Base, gold: int, income: int, chapter_no: int, chapter_name: String
 	_unit = maxi(income, MIN_UNIT * chapter_no)
 	_chapter = chapter_name
 	offers = []
-	for o in Cards.offer(b, 5):
-		if Cards.is_evo(str((o as Dictionary)["id"])) or offers.size() >= 3:
-			continue                                       # weapon evolutions come from level-ups, they are not for sale
-		var d: Dictionary = (o as Dictionary).duplicate()
-		d["sold"] = false
-		offers.append(d)
+	for cid in Constructs.roll_n(b.constructs, b.ctype, 3):          # constructions and upgrades made for this castle type
+		offers.append({"id": cid, "rar": Constructs.rar_of(str(cid)), "pts": 0, "sold": false})
 	_rebuild()
 	visible = true
 
@@ -127,13 +123,14 @@ func _rebuild() -> void:
 	_body.add_child(PixelTitle.make("Dockyard", 40, PixelUI.GOLD))
 	_body.add_child(_label("%s   -   %s: %d" % [_chapter, Loc.t("Gold"), coins], 28, PixelUI.CREAM))
 	# ---- three cards for your build ----
-	_body.add_child(_label(Loc.t("Modules for your build"), 28, PixelUI.GOLD))
+	_body.add_child(_label(Loc.t("Constructions and upgrades for your castle"), 28, PixelUI.GOLD))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_body.add_child(row)
 	for i in offers.size():
 		row.add_child(_offer_card(i))
+	_body.add_child(_built_row())
 	# ---- the build so far, scrollable ----
 	_body.add_child(_sell_section())
 	var go := Button.new()
@@ -294,6 +291,22 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		_close_confirm()
 		get_viewport().set_input_as_handled()
 
+# What is already built on the castle: a row of small icons (hover for what each does).
+func _built_row() -> Control:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(_label("%s (%d)" % [Loc.t("Built on your castle"), _base.constructs.size()], 22, PixelUI.GOLD, false))
+	for cid in _base.constructs:
+		var rc: Color = Buffs.RARITY_COL[clampi(Constructs.rar_of(str(cid)), 0, 4)]
+		var cell := RarityCell.make(Constructs.icon_of(str(cid)), rc, Constructs.rar_of(str(cid)), 0, 44.0)
+		var body := ""
+		for ln in Constructs.lines(str(cid)):
+			body += ("+ " if bool((ln as Array)[1]) else "- ") + str((ln as Array)[0]) + "\n"
+		Tip.attach(cell, Loc.t(Constructs.name_of(str(cid))), body.strip_edges(), Constructs.icon_of(str(cid)), Loc.t(Constructs.cat_of(str(cid))))
+		box.add_child(cell)
+	return box
+
 func _offer_card(i: int) -> Control:
 	var o: Dictionary = offers[i]
 	var cid := str(o["id"])
@@ -311,30 +324,22 @@ func _offer_card(i: int) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	pad.add_child(v)
-	v.add_child(_label(Loc.t(str(Buffs.RARITY[rar])), 24, col))
+	var is_up := Constructs.cat_of(cid) == "Upgrade"
+	v.add_child(_label(Loc.t(Constructs.cat_of(cid)), 24, col))
 	var icon := IconRect.new()
-	icon.custom_minimum_size = Vector2(60, 60)
+	icon.custom_minimum_size = Vector2(96, 96)
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	icon.set_kind(Cards.icon_of(cid))
+	icon.set_kind(Constructs.icon_of(cid))
 	v.add_child(icon)
-	v.add_child(_label(Loc.t(Cards.name_of(cid)), 28, Color.WHITE))
-	var val := _label(Cards.value_text(o), 30, PixelUI.GOOD)
-	val.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	val.custom_minimum_size = Vector2(300, 0)
-	v.add_child(val)
-	var have := int(_base.cards.get(cid, 0))
-	var mx := int(Cards.info(cid)["max"])
-	var own := ("   (%s %d/%d)" % [Loc.t("owned"), have, mx]) if (have > 0 and mx > 0) else (("   (%s %d)" % [Loc.t("owned"), have]) if have > 0 else "")
-	var ds := _label(Loc.t(Cards.desc_of(cid)) + own, 22, Color(0.86, 0.82, 0.72))
-	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ds.custom_minimum_size = Vector2(300, 84)
-	ds.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(ds)
-	var tl := ""
-	for tg in Cards.tags_of(cid):
-		tl += ("  " if tl != "" else "") + Loc.t(str(tg))
-	var tags := Cards.tags_of(cid) as Array
-	v.add_child(_label(tl, 22, Cards.TAG_COL.get(str(tags[0]), PixelUI.DIM) if not tags.is_empty() else PixelUI.DIM))
+	v.add_child(_label(Loc.t(Constructs.name_of(cid)), 28, Color.WHITE))
+	for ln in Constructs.lines(cid):                       # green: what it gives, red: what it costs
+		var gain := bool((ln as Array)[1])
+		v.add_child(_label(("+  " if gain else "-  ") + str((ln as Array)[0]), 26, PixelUI.GOOD if gain else PixelUI.BAD))
+	var cs := ((Constructs.DATA[cid] as Dictionary)["castles"]) as Array
+	var who := Loc.t("Fits every castle") if cs.is_empty() else Loc.t(CastleType.cname(str(cs[0])))
+	var fit := _label(who, 22, PixelUI.DIM)
+	fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(fit)
 	var btn := Button.new()
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.custom_minimum_size = Vector2(300, 60)
@@ -346,6 +351,6 @@ func _offer_card(i: int) -> Control:
 	else:
 		btn.text = "[%d]  %d %s" % [i + 1, card_price(i), Loc.t("gold")]
 		btn.disabled = coins < card_price(i)
-		btn.pressed.connect(_ask.bind("card", i))
+		btn.pressed.connect(_ask.bind("construct", i))
 	v.add_child(btn)
 	return card

@@ -15,8 +15,8 @@ extends Node2D
 # periodic (it repeats seamlessly, WITHOUT mirroring, so the light never flips). Building one takes
 # a moment, so it runs on a background thread (Backdrop.request) and is polled by BackdropGrid.
 const SIZE := Vector2(1920, 1080)
-const W := 384
-const H := 216
+const TILE_W := 384                         # the endless tile
+const TILE_H := 216
 const BAYER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 const BASE_COLORS := [Color(0.23, 0.51, 0.21), Color(0.36, 0.27, 0.19), Color(0.36, 0.39, 0.44), Color(0.08, 0.16, 0.14), Color(0.5, 0.5, 0.58), Color(0.16, 0.14, 0.2), Color(0.06, 0.2, 0.34), Color(0.16, 0.09, 0.11), Color(0.04, 0.04, 0.12)]
 
@@ -26,6 +26,12 @@ static var _solids: Dictionary = {}         # biome -> PackedByteArray: 1 where 
 const WORLD_PX := 7.5                       # world units per picture pixel (SIZE / W x the grid's tile scale)
 const FREQ_SCALE := 0.65                    # < 1: bigger, calmer shapes (less visual noise)
 
+var W: int = TILE_W                         # size of the picture being built (a big bounded map is larger than the tile)
+var H: int = TILE_H
+var _smooth: bool = false
+var _fld: Dictionary = {}                      # fields of the low-resolution terrain, kept for _hi_render
+var _map_mode: bool = false                  # a big bounded map (not the repeating tile): fixed landmarks, more props
+var _path: PackedFloat32Array = PackedFloat32Array()   # 1 where a trail runs up a hill (see _map_ramps)
 var biome: int = 0
 var _shown_biome: int = -2
 var _img: Image
@@ -46,6 +52,19 @@ static func request(b: int) -> void:
 	_jobs[b] = th
 	th.start(_job.bind(b))
 
+# A big, bounded, unique map of a chapter (see tools / MapWorld): the same painter as the tile, on a bigger picture, plus fixed landmarks.
+static func build_map(b: int, w: int, h: int) -> Dictionary:
+	var bd := Backdrop.new()
+	bd.biome = b
+	bd.W = w
+	bd.H = h
+	bd._map_mode = true
+	var low := bd._build()
+	var img := bd._hi_render() if bd._fld.size() > 0 else low
+	var out := {"img": img, "solid": bd._water if bd._water.size() > 0 else bd._solid, "props": bd._props, "w": w, "h": h}
+	bd.free()
+	return out
+
 static func _job(b: int) -> Dictionary:
 	var bd := Backdrop.new()
 	bd.biome = b
@@ -56,12 +75,14 @@ static func _job(b: int) -> Dictionary:
 
 # True when the ground at this world position is water, lava or ice (walking units go around it).
 static func liquid_at(b: int, p: Vector2) -> bool:
+	if MapWorld.active == b:                 # a big bounded map is in use: its own water mask
+		return MapWorld.liquid_at(b, p)
 	var s: PackedByteArray = _solids.get(b, PackedByteArray())
 	if s.is_empty():
 		return false
-	var x := posmod(floori(p.x / WORLD_PX), W)
-	var y := posmod(floori(p.y / WORLD_PX), H)
-	return s[y * W + x] == 1
+	var x := posmod(floori(p.x / WORLD_PX), TILE_W)
+	var y := posmod(floori(p.y / WORLD_PX), TILE_H)
+	return s[y * TILE_W + x] == 1
 
 # Call every frame: turns finished images into textures. True when a new one is ready.
 static func poll() -> bool:
@@ -228,6 +249,8 @@ func _tone(v: float, cols: Array, x: int, y: int) -> Color:
 	var f := clampf(v, 0.0, 0.999) * float(n - 1)
 	var i := int(f)
 	var frac := f - float(i)
+	if _map_mode and _smooth:                          # (only used when asked for: the big map is painted with bands, like the sprites)
+		return (cols[i] as Color).lerp(cols[i + 1], frac * frac * (3.0 - 2.0 * frac))
 	var thr: float = (float(BAYER[(y & 3) * 4 + (x & 3)]) + 0.5) / 16.0
 	var a: Color = cols[i]
 	var b: Color = cols[i + 1]
@@ -273,6 +296,8 @@ func _terrain(h: PackedFloat32Array, det: PackedFloat32Array, lvl: PackedInt32Ar
 		nonliq[i] = 1.0 - liqm[i]
 	var near := _blur(liqm, 3)
 	var nl := _blur(nonliq, 2)
+	if _map_mode:                                      # the big map is painted again at the sprites' pixel size from these fields (see _hi_render)
+		_fld = {"h": h, "det": det, "lvl": lvl, "near": near, "nl": nl, "cfg": cfg}
 	for y in H:
 		for x in W:
 			var i := y * W + x
@@ -296,7 +321,7 @@ func _terrain(h: PackedFloat32Array, det: PackedFloat32Array, lvl: PackedInt32Ar
 				if up > L and (up - L) * ch >= d:
 					wd = d
 					break
-			var is_wall := wd > 0
+			var is_wall := wd > 0 and not (_path.size() > 0 and _path[i] > 0.5)
 			if is_wall:
 				var stri := (sin(float(x) * 1.7) + sin(float(x) * 0.53 + 3.0)) * 0.5
 				var wv := clampf(0.6 - 0.08 * float(wd) + stri * 0.08 + det[i] * 0.08 - wall_dark, 0.0, 1.0)
@@ -313,7 +338,7 @@ func _terrain(h: PackedFloat32Array, det: PackedFloat32Array, lvl: PackedInt32Ar
 				c = c.lerp(glow, 0.5 * clampf(near[i] * 1.6, 0.0, 1.0))
 			_img.set_pixel(x, y, c)
 			if L < 0:
-				_solid[i] = 1
+				_solid[i] = 1                   # on the big map walking mobs go around cliff faces too
 			if L < 0 or is_wall:
 				_mask[i] = 1
 	# keep props off the banks too
@@ -460,29 +485,45 @@ func _skull(x: int, y: int) -> void:
 # ---------- Greenland ----------
 
 func _garden() -> void:
-	var n1 := _pnoise(0.011, 3, 1)
+	var n1 := _pnoise(0.0065 if _map_mode else 0.011, 3, 1)
 	var n2 := _pnoise(0.07, 2, 2)
 	var nw := _pnoise(0.016, 3, 3)
-	var h := _blur(_mix(n1, 0.85, n2, 0.15), 1)
+	var h := _blur(_mix(n1, 1.0, n2, 0.0), 3) if _map_mode else _blur(_mix(n1, 0.85, n2, 0.15), 1)
+	var det := n2
+	if _map_mode:
+		det = _mix(n2, 0.7, _pnoise(0.03, 2, 5), 0.3)          # more variation in the grass tone
 	var lvl := PackedInt32Array()
 	lvl.resize(W * H)
 	var q1 := _quantile(h, 0.66)
 	var q2 := _quantile(h, 0.92)
+	var q3 := _quantile(h, 0.985) if _map_mode else 2.0           # the big map has a fourth, highest level
 	for i in W * H:
-		lvl[i] = 2 if h[i] > q2 else (1 if h[i] > q1 else 0)
+		lvl[i] = 3 if h[i] > q3 else (2 if h[i] > q2 else (1 if h[i] > q1 else 0))
 	lvl = _clean(lvl, 3)
 	var nwb := _blur(nw, 2)
 	var qw := _quantile(nwb, 0.93)
 	for i in W * H:
 		if nwb[i] > qw:
 			lvl[i] = -1
-	_terrain(h, n2, lvl, {
-		"pals": [_pal(["2f6b2c", "3a8236", "479a40", "58b04c"]), _pal(["3f7f34", "4c9a3c", "5fb048", "78c85a"]), _pal(["5a8a3a", "6fa344", "86bc52", "a4d86a"])],
+	if _map_mode:
+		_map_shape(lvl)
+		_map_ramps(lvl)
+		_map_roads(lvl)
+	var pals := [_pal(["2f6b2c", "3a8236", "479a40", "58b04c"]), _pal(["3f7f34", "4c9a3c", "5fb048", "78c85a"]), _pal(["5a8a3a", "6fa344", "86bc52", "a4d86a"])]
+	if _map_mode:
+		pals.append(_pal(["6b8f45", "86ae56", "a8cf70", "c8eb8a"]))
+	_terrain(h, det, lvl, {
+		"pals": pals,
 		"liq": _pal(["2f78c4", "4a95dd", "7ab8ee"]),
-		"wall": _pal(["3a2a1a", "57402a", "7a5a38", "946f45"]),
-		"lip": _col("a6d870"), "ch": 3,
+		"wall": _pal(["2f4a22", "46662e", "62853c", "7ea250"]) if _map_mode else _pal(["3a2a1a", "57402a", "7a5a38", "946f45"]),
+		"lip": _col("b4de7e"), "ch": 2 if _map_mode else 3,
+		"shadow": 0.3 if _map_mode else 0.38,
 		"shore": _pal(["d8c98a", "c9b873", "e0d49a"]), "shore_t": 0.28,
 	})
+	if _map_mode:
+		_map_fields()
+		_map_props()
+		return
 	var leaves := _pal(["1f4f22", "2a6a2a", "3f9a3c", "6cc45a", "a4e87a"])
 	var trunk := _pal(["8a5a30", "6b4423", "4a2e18"])
 	for p: Vector2i in _spots(18):
@@ -490,7 +531,10 @@ func _garden() -> void:
 	for p: Vector2i in _spots(18):
 		_tree(p.x, p.y, trunk, leaves)
 	var petals := [_col("ffffff"), _col("ffe14a"), _col("ff7fa8"), _col("c78cff")]
-	for i in 60:
+	_petals(60, petals)
+
+func _petals(count: int, petals: Array) -> void:
+	for i in count:
 		var x := _ri(3, W - 4)
 		var y := _ri(3, H - 4)
 		if _mask[_ix(x, y)] == 0:
@@ -500,7 +544,538 @@ func _garden() -> void:
 			_px(x, y - 1, pc)
 			_px(x, y + 1, pc)
 			_px(x, y, _col("ffcf2e"))
+# ---------- the Greenland map: shape and landmarks ----------
 
+# Fixed places, as shares of the map (0..1) so the same map is built at any size. The castle starts in the middle.
+const MAP_CLEAR := [[0.5, 0.5, 0.075]]                                  # the castle's clearing: flat grass, never water
+const MAP_LAKES := [[0.2, 0.3, 0.1, 0.07], [0.78, 0.74, 0.13, 0.08], [0.62, 0.16, 0.06, 0.05]]   # cx, cy, rx, ry
+
+func _map_shape(lvl: PackedInt32Array) -> void:
+	for lk: Array in MAP_LAKES:
+		var cx := float(lk[0]) * float(W)
+		var cy := float(lk[1]) * float(H)
+		var rx := float(lk[2]) * float(W)
+		var ry := float(lk[3]) * float(H)
+		for y in range(maxi(int(cy - ry * 1.3), 0), mini(int(cy + ry * 1.3), H)):
+			for x in range(maxi(int(cx - rx * 1.3), 0), mini(int(cx + rx * 1.3), W)):
+				var wob := 1.0 + 0.18 * sin(float(x) * 0.07 + float(y) * 0.05) + 0.12 * sin(float(y) * 0.11)
+				var e := (float(x) - cx) * (float(x) - cx) / (rx * rx) + (float(y) - cy) * (float(y) - cy) / (ry * ry)
+				if e < wob:
+					lvl[y * W + x] = -1
+	for c: Array in MAP_CLEAR:
+		var cx2 := float(c[0]) * float(W)
+		var cy2 := float(c[1]) * float(H)
+		var r := float(c[2]) * float(W)
+		for y in range(maxi(int(cy2 - r), 0), mini(int(cy2 + r), H)):
+			for x in range(maxi(int(cx2 - r), 0), mini(int(cx2 + r), W)):
+				var dx := (float(x) - cx2) / r
+				var dy := (float(y) - cy2) / (r * 0.7)
+				if dx * dx + dy * dy < 1.0:
+					lvl[y * W + x] = 0
+
+# Dirt roads: six winding tracks from the castle's clearing out to the edges of the map, so the ground has a plan: mobs that come
+# in from the rim have a road to follow, and the roads cross the hills through the same cut-away ramps as the trails. A road is
+# only bare earth where there is ground (it leaves a gap at a lake) and it levels any hill it crosses.
+func _map_roads(lvl: PackedInt32Array) -> void:
+	var cx := float(W) * 0.5
+	var cy := float(H) * 0.5
+	for k in 6:
+		var ang := TAU * (float(k) + _rng.randf_range(-0.2, 0.2)) / 6.0
+		var dir := Vector2(cos(ang), sin(ang))
+		var pos := Vector2(cx, cy) + dir * float(W) * 0.08
+		var heading := ang
+		var ph := _rng.randf() * TAU
+		for step in 4000:
+			heading = ang + 0.55 * sin(float(step) * 0.011 + ph) + 0.25 * sin(float(step) * 0.027 + ph * 2.0)      # winds, but keeps its general direction
+			pos += Vector2(cos(heading), sin(heading)) * 1.0
+			if pos.x < 6.0 or pos.y < 6.0 or pos.x > float(W - 7) or pos.y > float(H - 7):
+				break
+			var xi := int(pos.x)
+			var yi := int(pos.y)
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					if dx * dx + dy * dy <= 5:
+						var q := (yi + dy) * W + xi + dx
+						if lvl[q] >= 0:
+							_path[q] = 1.0
+
+# Trails up the hills. A cliff is a wall nobody walks over, so ramps are cut through it: from the foot of a cliff a winding strip of
+# bare earth runs north up onto the plateau. The strip is level with the lowland (no wall, solid for nobody), so mobs sliding along
+# a cliff reach the opening and go up or down by it. About thirty of them, spread out.
+func _map_ramps(lvl: PackedInt32Array) -> void:
+	_path = PackedFloat32Array()
+	_path.resize(W * H)
+	var feet: Array = []
+	for y in range(10, H - 10):
+		for x in range(10, W - 10):
+			var i := y * W + x
+			if lvl[i] == 0 and lvl[i - W] >= 1 and lvl[i - W * 2] >= 1:
+				feet.append(Vector2i(x, y))
+	feet.shuffle()
+	var chosen: Array = []
+	for f: Vector2i in feet:
+		var ok := true
+		for c: Vector2i in chosen:
+			if absi(c.x - f.x) < 70 and absi(c.y - f.y) < 50:
+				ok = false
+				break
+		if ok:
+			chosen.append(f)
+		if chosen.size() >= 34:
+			break
+	for f: Vector2i in chosen:
+		var ph := _rng.randf() * TAU
+		var x := float(f.x)
+		var y := f.y + 6
+		var top := 0
+		while y > 6:
+			var xi := int(x)
+			var yi := int(y)
+			for dy in range(-3, 4):
+				for dx in range(-3, 4):
+					if dx * dx + dy * dy <= 7:
+						var q := (yi + dy) * W + xi + dx
+						if q >= 0 and q < W * H and lvl[q] >= 0:
+							_path[q] = 1.0
+			if lvl[yi * W + xi] <= 0 and y < float(f.y) - 3.0 and top > 0:
+				break
+			if y < float(f.y) - 2.0:
+				top += 1 if lvl[(yi - 1) * W + xi] <= 0 else 0
+			x += sin(y * 0.18 + ph) * 0.7
+			y -= 1.0
+			if f.y - int(y) > 46:
+				break
+
+# The noise fields the big map's finishing touches follow (patches of bare earth, the darker floor of a forest). They are painted
+# in _hi_render, together with the terrain itself, at the sprites' pixel size.
+func _map_fields() -> void:
+	var np := _pnoise(0.022, 3, 9)
+	_fld["np"] = np
+	_fld["nf"] = _pnoise(0.017, 2, 11)
+	_fld["qp"] = _quantile(np, 0.955)
+	_fld["nz"] = _pnoise(0.006, 2, 15)
+	_fld["nt"] = _pnoise(0.026, 2, 21)
+
+# ---------- the big map at the sprites' pixel size ----------
+# The map is first made small (W x H, one pixel = 7.5 world units) because that is cheap: shapes, heights, lakes, where things
+# may grow. Then it is painted again HI times finer (one pixel = 3 world units, exactly the size of a sprite's pixel), so the
+# ground, the castle, the mobs and the trees are all drawn on the same grid, lit from the same side, with the same dark edges.
+# The fields are stretched smoothly, so the cliffs and the shores are smooth curves, not the stairs of the small picture.
+const HI := 2.5
+
+# Smoothly stretches a field of sw x sh values to dw x dh.
+func _up(src: PackedFloat32Array, sw: int, sh: int, dw: int, dh: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(dw * dh)
+	var x0s := PackedInt32Array()
+	var x1s := PackedInt32Array()
+	var txs := PackedFloat32Array()
+	x0s.resize(dw)
+	x1s.resize(dw)
+	txs.resize(dw)
+	var kx := float(sw - 1) / float(dw - 1)
+	var ky := float(sh - 1) / float(dh - 1)
+	for x in dw:
+		var fx := float(x) * kx
+		x0s[x] = int(fx)
+		x1s[x] = mini(int(fx) + 1, sw - 1)
+		txs[x] = fx - float(int(fx))
+	for y in dh:
+		var fy := float(y) * ky
+		var y0 := int(fy)
+		var r0 := y0 * sw
+		var r1 := mini(y0 + 1, sh - 1) * sw
+		var ty := fy - float(y0)
+		var o := y * dw
+		for x in dw:
+			var a0 := x0s[x]
+			var a1 := x1s[x]
+			var tx := txs[x]
+			var top := src[r0 + a0] * (1.0 - tx) + src[r0 + a1] * tx
+			var bot := src[r1 + a0] * (1.0 - tx) + src[r1 + a1] * tx
+			out[o + x] = top * (1.0 - ty) + bot * ty
+	return out
+
+var _water: PackedByteArray = PackedByteArray()          # the water mask of the big map: Water.BYTE[class] per pixel
+
+# Sorts the map's water by the standard in water.gd: every lake, pond and puddle is found (flood fill), its pixels get a depth
+# (distance to the shore times the body's scale) and the mask gets the class byte. Returns the depth field.
+func _water_field(lvl: PackedInt32Array) -> PackedFloat32Array:
+	var n := W * H
+	var dist := PackedFloat32Array()
+	dist.resize(n)
+	for i in n:
+		dist[i] = 1.0e6 if lvl[i] < 0 else 0.0
+	for y in H:
+		for x in W:
+			var i := y * W + x
+			var d := dist[i]
+			if d == 0.0:
+				continue
+			if x > 0:
+				d = minf(d, dist[i - 1] + 1.0)
+			if y > 0:
+				d = minf(d, dist[i - W] + 1.0)
+				if x > 0:
+					d = minf(d, dist[i - W - 1] + 1.414)
+				if x < W - 1:
+					d = minf(d, dist[i - W + 1] + 1.414)
+			dist[i] = d
+	for y in range(H - 1, -1, -1):
+		for x in range(W - 1, -1, -1):
+			var i := y * W + x
+			var d := dist[i]
+			if d == 0.0:
+				continue
+			if x < W - 1:
+				d = minf(d, dist[i + 1] + 1.0)
+			if y < H - 1:
+				d = minf(d, dist[i + W] + 1.0)
+				if x < W - 1:
+					d = minf(d, dist[i + W + 1] + 1.414)
+				if x > 0:
+					d = minf(d, dist[i + W - 1] + 1.414)
+			dist[i] = d
+	# bodies of water: flood fill, then the size of each decides its depth scale
+	var comp := PackedInt32Array()
+	comp.resize(n)
+	var areas: Array = [0]
+	var stack := PackedInt32Array()
+	for s in n:
+		if lvl[s] >= 0 or comp[s] != 0:
+			continue
+		var id := areas.size()
+		var cnt := 0
+		stack.append(s)
+		comp[s] = id
+		while not stack.is_empty():
+			var q: int = stack[stack.size() - 1]
+			stack.resize(stack.size() - 1)
+			cnt += 1
+			var qx := q % W
+			if qx > 0 and lvl[q - 1] < 0 and comp[q - 1] == 0:
+				comp[q - 1] = id
+				stack.append(q - 1)
+			if qx < W - 1 and lvl[q + 1] < 0 and comp[q + 1] == 0:
+				comp[q + 1] = id
+				stack.append(q + 1)
+			if q >= W and lvl[q - W] < 0 and comp[q - W] == 0:
+				comp[q - W] = id
+				stack.append(q - W)
+			if q < n - W and lvl[q + W] < 0 and comp[q + W] == 0:
+				comp[q + W] = id
+				stack.append(q + W)
+		areas.append(cnt)
+	var dep := PackedFloat32Array()
+	dep.resize(n)
+	_water.resize(n)
+	for i in n:
+		if lvl[i] < 0:
+			var dv := dist[i] * Water.scale_for_area(int(areas[comp[i]]))
+			dep[i] = dv
+			_water[i] = int(Water.BYTE[Water.class_of(dv)])
+		else:
+			_water[i] = 0
+	return dep
+
+# The finishing look of a biome's big map: bare patches, wet/dry zones, the worn path, grass and herbs, water.
+func _look() -> Dictionary:
+	if biome == 2:       # Rocky Mountain: bare stone, scree, snow on the heights, cold water, a few alpine flowers
+		return {"patch": _pal(["565b66", "6a707c", "7e8592"]), "zone_hi": Color(0.7, 0.74, 0.82), "zone_lo": Color(0.26, 0.3, 0.36), "path": _pal(["8a8478", "a29b8c", "b8b19f", "cfc8b4"]), "blade": [_col("3a4a3a"), _col("55694a"), _col("7a8c62"), _col("a2b080")], "herb": [_col("f4f4ff"), _col("b9a4f0"), _col("ffd6e6"), _col("8ec5ff")], "ramp": Water.RAMP, "foam": Water.FOAM}
+	if biome == 1:       # Mudland: moss patches, murky water, dead grass and pale fungi
+		return {"patch": _pal(["46562a", "5b6b32", "74873f"]), "zone_hi": Color(0.62, 0.5, 0.3), "zone_lo": Color(0.2, 0.3, 0.16), "path": _pal(["6a5334", "80673f", "987d4e", "b09560"]), "blade": [_col("2f3a18"), _col("4a5a22"), _col("6a7c30"), _col("94a84a")], "herb": [_col("d8c890"), _col("a8845a"), _col("e8e0c0")], "ramp": Water.RAMP_MUD, "foam": Water.FOAM_MUD}
+	return {"patch": _pal(["4f5b2c", "62703a", "788347"]), "zone_hi": Color(0.74, 0.78, 0.32), "zone_lo": Color(0.1, 0.32, 0.2), "path": _pal(["5c7436", "72884a", "8c9c5c", "a5b070"]), "blade": [_col("1f5a22"), _col("2f7a2e"), _col("4fa83c"), _col("86d85a")], "herb": [_col("ffffff"), _col("ffe14a"), _col("ff8ab0"), _col("c78cff"), _col("ff6a4a")], "ramp": Water.RAMP, "foam": Water.FOAM}
+
+func _hi_render() -> Image:
+	var lw := W
+	var lh := H
+	var hw := int(roundf(float(lw) * HI))
+	var hh := int(roundf(float(lh) * HI))
+	var cfg: Dictionary = _fld["cfg"]
+	var pals: Array = cfg["pals"]
+	var liq: Array = cfg["liq"]
+	var wall_pal: Array = cfg["wall"]
+	var lip: Color = cfg["lip"]
+	var ch := int(roundf(float(int(cfg.get("ch", 3))) * HI))
+	var shadow := float(cfg.get("shadow", 0.38))
+	var shore: Array = cfg.get("shore", [])
+	var shore_t := float(cfg.get("shore_t", 0.3))
+	var h_hi := _up(_fld["h"], lw, lh, hw, hh)
+	var det_hi := _up(_fld["det"], lw, lh, hw, hh)
+	var near_hi := _up(_fld["near"], lw, lh, hw, hh)
+	var nl_hi := _up(_fld["nl"], lw, lh, hw, hh)
+	var np_hi := _up(_fld["np"], lw, lh, hw, hh)
+	var nf_hi := _up(_fld["nf"], lw, lh, hw, hh)
+	var nz_hi := _up(_fld["nz"], lw, lh, hw, hh)
+	var nt_hi := _up(_fld["nt"], lw, lh, hw, hh)
+	var dep := _water_field(_fld["lvl"])
+	var dep_hi := _up(dep, lw, lh, hw, hh)
+	var qp: float = _fld["qp"]
+	var lvl_l: PackedInt32Array = _fld["lvl"]
+	var lf := PackedFloat32Array()
+	lf.resize(lw * lh)
+	for i in lw * lh:
+		lf[i] = float(lvl_l[i])
+	var lf_hi := _up(lf, lw, lh, hw, hh)
+	var lf2 := lf.duplicate()                       # the height with the lakes at ground level, blurred so every hill rolls off in a long slope
+	for i in lw * lh:
+		if lf2[i] < 0.0:
+			lf2[i] = 0.0
+	lf2 = _blur(lf2, 14)
+	var hs_hi := _up(lf2, lw, lh, hw, hh)
+	lf2 = PackedFloat32Array()
+	var lvl := PackedInt32Array()
+	lvl.resize(hw * hh)
+	for i in hw * hh:
+		var v := lf_hi[i]
+		lvl[i] = -1 if v < -0.5 else maxi(int(floorf(v + 0.5)), 0)
+	lf_hi = PackedFloat32Array()
+	var look := _look()
+	var dirt: Array = look["patch"]
+	var path_hi := _up(_path, lw, lh, hw, hh)
+	var pathc: Array = look["path"]
+	var img := Image.create(hw, hh, false, Image.FORMAT_RGBA8)
+	var wl := 0                                          # no cliff walls on the big map: the hills are smooth slopes
+	var sk := 0
+	for y in hh:
+		var ym := maxi(y - 1, 0) * hw
+		var yp := mini(y + 1, hh - 1) * hw
+		var yo := y * hw
+		for x in hw:
+			var i := yo + x
+			var L: int = lvl[i]
+			var xm := maxi(x - 1, 0)
+			var xp := mini(x + 1, hw - 1)
+			var gx := (h_hi[yo + xp] - h_hi[yo + xm]) * 0.5
+			var gy := (h_hi[yp + x] - h_hi[ym + x]) * 0.5
+			var sgx := (hs_hi[yo + xp] - hs_hi[yo + xm]) * 0.5
+			var sgy := (hs_hi[yp + x] - hs_hi[ym + x]) * 0.5
+			var light := clampf(-(sgx + sgy) * 9.0, -0.4, 0.4) + clampf(-(gx + gy) * 9.0 * HI, -0.28, 0.28) * 0.5
+			var bv := clampf(det_hi[i] * 0.45 + 0.22 + light, 0.0, 1.0)
+			var c: Color
+			if L < 0:
+				c = Water.paint(dep_hi[i], det_hi[i], x, y, look["ramp"], look["foam"])               # the water standard (water.gd): depth colours, foam, ripples, glints
+			else:
+				var lc := clampi(int(floorf(hs_hi[i] + 0.5)), 0, 3)
+				c = _tone(bv, pals[mini(lc, pals.size() - 1)], x, y)
+				if L == 0 and shore.size() > 0 and near_hi[i] > shore_t:
+					c = _tone(bv, shore, x, y)                                  # the sandy bank, a hard edge like a sprite's
+				if L <= 1 and np_hi[i] > qp + 0.012 * float(BAYER[(y & 3) * 4 + (x & 3)]) / 15.0:    # a patch of bare earth, its edge broken up by the dither
+					c = _tone(clampf(bv * 0.8 + 0.1, 0.0, 0.99), dirt, x, y)
+				elif nf_hi[i] > 0.62:                                      # the floor of a forest is darker
+					c = c.darkened(0.1 + 0.3 * (nf_hi[i] - 0.62))
+			if L >= 0 and L <= 1:                                                  # wide zones of meadow and of deeper green, in crisp bands
+				var z := floorf(nz_hi[i] * 6.0) / 6.0
+				if z > 0.62:
+					c = c.lerp(look["zone_hi"] as Color, 0.3)
+				elif z < 0.34:
+					c = c.lerp(look["zone_lo"] as Color, 0.3)
+			# a cliff wall: higher ground a few pixels to the north, and we see its south face
+			var wd := 0
+			var d := 1
+			while d <= wl and y - d >= 0:
+				var up: int = lvl[i - d * hw]
+				if up > L and (up - L) * ch >= d:
+					wd = d
+					break
+				d += 1
+			var is_wall := wd > 0 and path_hi[i] < 0.5
+			if is_wall:
+				var stri := (sin(float(x) * 0.68) + sin(float(x) * 0.21 + 3.0)) * 0.5
+				var wv := clampf(0.6 - 0.08 * float(wd) / HI + stri * 0.08 + det_hi[i] * 0.08, 0.0, 1.0)
+				c = _tone(wv, wall_pal, x, y)
+				if y + 1 < hh and lvl[i + hw] >= 0 and lvl[i + hw] < up_of(lvl, i, hw, hh, wd):
+					pass
+			if L >= 0 and y + 1 < hh and L > lvl[i + hw]:
+				c = c.lerp(lip, 0.0)                                       # the sunlit lip of the plateau (a soft one: these are slopes)
+			if not is_wall and L >= 0:
+				for k in range(1, sk + 1):                                  # shadow cast to the lower right
+					if y - k < 0 or x - k < 0:
+						break
+					var up2: int = lvl[i - k * hw - k]
+					if up2 > L and float((up2 - L) * 2) * HI + HI >= float(k):
+						c = c.darkened(shadow)
+						break
+			# the dark edge the sprites have, here along the foot of a cliff and the water's edge
+			if is_wall and y + 1 < hh and lvl[i + hw] >= 0 and not _wall_at(lvl, i + hw, hw, hh, wl, ch):
+				c = c.darkened(0.14)
+			elif L >= 0 and y + 2 < hh and lvl[i + 2 * hw] < 0:
+				c = c.darkened(0.3)
+			var pv := path_hi[i]
+			if pv > 0.25 and L >= 0:                                              # a worn trail in the grass: the grass thins out and goes pale, the edge melts into it
+				var thr := (float(BAYER[(y & 3) * 4 + (x & 3)]) + 0.5) / 16.0
+				var pt := clampf(bv * 0.9 + 0.05, 0.0, 0.99)
+				var worn := _tone(pt, pathc, x, y)
+				if pv > 0.6:
+					c = c.lerp(worn, 0.7)
+				elif pv > 0.25 + 0.35 * thr:
+					c = c.lerp(worn, 0.38)
+			img.set_pixel(x, y, c)
+	# grass tufts, pebbles and flowers, on the same grid
+	var kk := float(hw * hh) / float(TILE_W * TILE_H)
+	for i in int(300.0 * kk):
+		var x2 := _ri(4, hw - 5)
+		var y2 := _ri(6, hh - 5)
+		if _mask[(y2 * lh / hh) * lw + x2 * lw / hw] == 0 and path_hi[y2 * hw + x2] < 0.3:
+			var c2 := img.get_pixel(x2, y2)
+			var forest := nf_hi[y2 * hw + x2] > 0.55
+			var th2 := _ri(2, 4 if forest else 3)
+			for b in 2:
+				for j in th2 - b:
+					img.set_pixel(x2 + b * 2, y2 - j, c2.darkened(0.34 - 0.1 * float(j)) if j < th2 - 1 else c2.lightened(0.2))
+	for i in int(900.0 * kk):                           # tall grass and ferns packed into the thicket zones
+		var xt := _ri(4, hw - 5)
+		var yt := _ri(8, hh - 5)
+		if nt_hi[yt * hw + xt] > 0.6 and _mask[(yt * lh / hh) * lw + xt * lw / hw] == 0 and path_hi[yt * hw + xt] < 0.3:
+			var ct := img.get_pixel(xt, yt)
+			var ht2 := _ri(4, 7)
+			for b in 3:
+				for j in ht2 - b:
+					img.set_pixel(xt + b * 2 - 2, yt - j, ct.darkened(0.4 - 0.08 * float(j)) if j < ht2 - b - 1 else ct.lightened(0.24))
+	for i in int(70.0 * kk):
+		var x3 := _ri(4, hw - 5)
+		var y3 := _ri(4, hh - 5)
+		if _mask[(y3 * lh / hh) * lw + x3 * lw / hw] == 0:
+			img.set_pixel(x3, y3, _col("8f949a"))
+			img.set_pixel(x3 + 1, y3, _col("6c7076"))
+			img.set_pixel(x3, y3 + 1, _col("55595e"))
+	var petals: Array = look["herb"]
+	for i in int(24.0 * kk):
+		var x4 := _ri(4, hw - 5)
+		var y4 := _ri(4, hh - 5)
+		if _mask[(y4 * lh / hh) * lw + x4 * lw / hw] == 0:
+			var pc: Color = petals[_ri(0, petals.size() - 1)]
+			img.set_pixel(x4 - 1, y4, pc)
+			img.set_pixel(x4 + 1, y4, pc)
+			img.set_pixel(x4, y4 - 1, pc)
+			img.set_pixel(x4, y4 + 1, pc)
+			img.set_pixel(x4, y4, _col("ffcf2e"))
+	# tufts of tall grass, a few herbs and flowers around every tree, bush and rock: the ground between them is not bare
+	var blade: Array = look["blade"]
+	var herb: Array = look["herb"]
+	for pr: Array in _props:
+		var pk := str(pr[0])
+		var cnt := 7 if pk == "t" else (4 if pk == "b" else 3)
+		var bx := int(float(pr[1]) * HI)
+		var by := int(float(pr[2]) * HI)
+		for q in cnt:
+			var ang := _rng.randf() * TAU
+			var dist := _rng.randf_range(5.0, 17.0)
+			var tx := bx + int(cos(ang) * dist * 1.3)
+			var ty := by + int(sin(ang) * dist * 0.8) + 3
+			if tx < 4 or ty < 8 or tx >= hw - 4 or ty >= hh - 4 or lvl[ty * hw + tx] < 0 or path_hi[ty * hw + tx] > 0.3:
+				continue
+			var ht := _rng.randi_range(3, 6)
+			for b in _rng.randi_range(2, 4):
+				var bxx := tx + b * 2 - 3
+				var lean := _rng.randi_range(-1, 1)
+				for j in ht - b % 2:
+					var yy := ty - j
+					var xx := bxx + (lean if j > ht / 2 else 0)
+					if xx > 1 and yy > 1 and xx < hw - 2 and yy < hh - 2:
+						img.set_pixel(xx, yy, blade[mini(j * 4 / ht, 3)])
+			if _rng.randf() < 0.22:
+				img.set_pixel(tx + 1, ty - ht - 1, herb[_rng.randi_range(0, herb.size() - 1)])
+	return img
+
+# Is the pixel at index j itself on a cliff face (a higher level within reach to its north)? Used to find a cliff's foot.
+func _wall_at(lvl: PackedInt32Array, j: int, hw: int, hh: int, wl: int, ch: int) -> bool:
+	var y := j / hw
+	var l: int = lvl[j]
+	var d := 1
+	while d <= wl and y - d >= 0:
+		var up: int = lvl[j - d * hw]
+		if up > l and (up - l) * ch >= d:
+			return true
+		d += 1
+	return false
+
+func up_of(lvl: PackedInt32Array, i: int, hw: int, hh: int, wd: int) -> int:
+	return lvl[i - wd * hw] if i - wd * hw >= 0 else 0
+# The scenery of the big map: [kind, x, y] in picture pixels, kind "t" tree, "b" bush, "r" rock. Trees grow in forests (where a
+# noise says so) with a few lone ones, bushes anywhere, rocks here and there, three dense groves and a stone circle.
+# Nothing grows on water, on a cliff face, or in the clearing the castle starts in.
+var _props: Array = []
+var _occ: Dictionary = {}
+
+func _prop_ok(x: int, y: int, cell: int) -> bool:
+	if x < 6 or y < 6 or x > W - 7 or y > H - 7 or not _free(x, y):
+		return false
+	for c: Array in MAP_CLEAR:
+		var dx := float(x) - float(c[0]) * float(W)
+		var dy := (float(y) - float(c[1]) * float(H)) / 0.7
+		var r := float(c[2]) * float(W) * 1.05
+		if dx * dx + dy * dy < r * r:
+			return false
+	var key := Vector2i(x / cell, y / cell)
+	if _occ.has(key):
+		return false
+	_occ[key] = true
+	return true
+
+func _map_props() -> void:
+	var nf := _pnoise(0.017, 2, 11)                    # forests
+	var nt := _pnoise(0.026, 2, 21)                    # thickets of bushes
+	var k := float(W * H) / float(TILE_W * TILE_H)
+	var trees := 0
+	var want := int((18.0 if biome == 2 else 40.0) * k)                          # dense forests where the noise says so ...
+	var tries := 0
+	while trees < want and tries < want * 40:
+		tries += 1
+		var x := _ri(6, W - 7)
+		var y := _ri(6, H - 7)
+		var pr := 0.01 + 0.95 * smoothstep(0.52, 0.64, nf[y * W + x])
+		if _rng.randf() < pr and _prop_ok(x, y, 6):
+			_props.append(["t", x, y])
+			trees += 1
+	tries = 0                                           # ... and lone trees standing by themselves in the open
+	var lone := 0
+	while lone < int(4.0 * k) and tries < 6000:
+		tries += 1
+		var xl := _ri(6, W - 7)
+		var yl := _ri(6, H - 7)
+		if nf[yl * W + xl] < 0.45 and _prop_ok(xl, yl, 14):
+			_props.append(["t", xl, yl])
+			lone += 1
+	var bushes := 0                                      # thickets: bushes packed close in their own zones, a few loose ones elsewhere
+	tries = 0
+	while bushes < int(26.0 * k) and tries < 60000:
+		tries += 1
+		var x2 := _ri(6, W - 7)
+		var y2 := _ri(6, H - 7)
+		var pb := 0.03 + 0.9 * smoothstep(0.56, 0.68, nt[y2 * W + x2])
+		if _rng.randf() < pb and _prop_ok(x2, y2, 3):
+			_props.append(["b", x2, y2])
+			bushes += 1
+	var rocks := 0
+	tries = 0
+	while rocks < int((35.0 if biome == 2 else 5.0) * k) and tries < 40000:
+		tries += 1
+		var x3 := _ri(6, W - 7)
+		var y3 := _ri(6, H - 7)
+		if _prop_ok(x3, y3, 6):
+			_props.append(["r", x3, y3])
+			rocks += 1
+	# three groves: dense clusters of trees
+	for g: Array in [[0.33, 0.62, 60], [0.88, 0.3, 70], [0.12, 0.85, 50]]:
+		var gx := int(float(g[0]) * float(W))
+		var gy := int(float(g[1]) * float(H))
+		for i in int(g[2]):
+			var a := _rng.randf() * TAU
+			var d := sqrt(_rng.randf()) * 34.0
+			var x4 := gx + int(cos(a) * d * 1.4)
+			var y4 := gy + int(sin(a) * d)
+			if _prop_ok(x4, y4, 6):
+				_props.append(["t", x4, y4])
+	# a stone circle
+	var sx := int(0.7 * float(W))
+	var sy := int(0.45 * float(H))
+	for i in 9:
+		var a2 := TAU * float(i) / 9.0
+		var bx := sx + int(cos(a2) * 22.0)
+		var by := sy + int(sin(a2) * 14.0)
+		if _prop_ok(bx, by, 3):
+			_props.append(["r", bx, by])
 # ---------- Mudland ----------
 
 func _mud() -> void:
@@ -509,7 +1084,13 @@ func _mud() -> void:
 	var npool := _pnoise(0.02, 3, 3)
 	var nm := _pnoise(0.03, 2, 4)
 	var nr := _pnoise(0.012, 3, 5)
+	if _map_mode:
+		n1 = _pnoise(0.0065, 3, 1)
+		nr = _pnoise(0.0065, 3, 5)
+		npool = _pnoise(0.0105, 3, 3)
 	var h := _blur(_mix(n1, 0.85, n2, 0.15), 1)
+	if _map_mode:
+		h = _blur(_mix(nr, 1.0, n2, 0.0), 3)
 	var lvl := PackedInt32Array()
 	lvl.resize(W * H)
 	var rb := _blur(nr, 2)
@@ -518,16 +1099,25 @@ func _mud() -> void:
 		lvl[i] = 1 if rb[i] > qr else 0
 	lvl = _clean(lvl, 3)
 	var pb := _blur(npool, 2)
-	var qp := _quantile(pb, 0.92)
+	var qp := _quantile(pb, 0.86 if _map_mode else 0.92)
 	for i in W * H:
 		if pb[i] > qp:
 			lvl[i] = -1
+	if _map_mode:
+		_map_shape(lvl)
+		_map_ramps(lvl)
+		_map_roads(lvl)
 	_terrain(h, n2, lvl, {
 		"pals": [_pal(["4a3524", "5c4630", "705a3d", "85704c"]), _pal(["6a5236", "7d6542", "957a50", "ad9060"])],
 		"liq": _pal(["26331f", "33452b", "46603a"]),
 		"wall": _pal(["2a1f14", "3e2d1c", "5a432b", "735838"]),
-		"lip": _col("b09a68"), "ch": 3, "wall_dark": 0.05,
+		"lip": _col("b09a68"), "ch": 2 if _map_mode else 3, "wall_dark": 0.05,
+		"shore": _pal(["6e6a40", "7e7a4a", "5e5c38"]), "shore_t": 0.3,
 	})
+	if _map_mode:
+		_map_fields()
+		_map_props()
+		return
 	# moss on the low ground
 	var qm := _quantile(nm, 0.75)
 	var moss := _pal(["5c4630", "5f6a34", "7d8a3f"])
@@ -549,29 +1139,41 @@ func _mud() -> void:
 # ---------- Rocky Mountain ----------
 
 func _rocks() -> void:
-	var n1 := _pnoise(0.012, 3, 1)
+	var n1 := _pnoise(0.0065 if _map_mode else 0.012, 3, 1)
 	var n2 := _pnoise(0.09, 2, 2)
 	var ni := _pnoise(0.025, 2, 4)
 	var h := _blur(_mix(n1, 0.85, n2, 0.15), 1)
+	if _map_mode:
+		h = _blur(_mix(n1, 1.0, n2, 0.0), 3)
 	var lvl := PackedInt32Array()
 	lvl.resize(W * H)
-	var q1 := _quantile(h, 0.60)
-	var q2 := _quantile(h, 0.85)
+	var q1 := _quantile(h, 0.55 if _map_mode else 0.60)
+	var q2 := _quantile(h, 0.82 if _map_mode else 0.85)
 	var q3 := _quantile(h, 0.95)
 	for i in W * H:
 		lvl[i] = 3 if h[i] > q3 else (2 if h[i] > q2 else (1 if h[i] > q1 else 0))
 	lvl = _clean(lvl, 3)
 	var nib := _blur(ni, 2)
-	var qi := _quantile(nib, 0.95)
+	var qi := _quantile(nib, 0.988 if _map_mode else 0.95)
 	for i in W * H:
 		if nib[i] > qi:
 			lvl[i] = -1
+	if _map_mode:
+		_map_shape(lvl)
+		_map_ramps(lvl)
+		_map_roads(lvl)
 	_terrain(h, n2, lvl, {
 		"pals": [_pal(["3a3f4a", "4a4f5c", "5d6371", "737a89"]), _pal(["4a4f5c", "5d6371", "737a89", "8a91a0"]), _pal(["5d6371", "737a89", "8a91a0", "aab2c0"]), _pal(["a8b6c8", "c9d6e6", "e8f0f8", "ffffff"])],
 		"liq": _pal(["5a9cc4", "7fb4d6", "a8d4ec"]),
 		"wall": _pal(["2e323c", "3e4350", "565c6c", "6e7585"]),
-		"lip": _col("dbe6f2"), "ch": 3,
+		"lip": _col("dbe6f2"), "ch": 2 if _map_mode else 3,
+		"shadow": 0.3 if _map_mode else 0.38,
+		"shore": _pal(["8a8f98", "9aa0a8", "7c828c"]), "shore_t": 0.3,
 	})
+	if _map_mode:
+		_map_fields()
+		_map_props()
+		return
 	var rock := _pal(["4a4f5c", "5d6371", "8a91a0", "b8c0cc"])
 	for p: Vector2i in _spots(12):
 		_boulder(p.x, p.y, rock)

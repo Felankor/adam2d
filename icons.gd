@@ -68,6 +68,10 @@ static func draw_raw(ci: CanvasItem, kind: String, origin: Vector2, k: float, wi
 	if with_bg:
 		ci.draw_rect(Rect2(0, 0, 64, 64), BG)
 		ci.draw_rect(Rect2(1, 1, 62, 62), Color(1, 1, 1, 0.18), false, 2.0)
+	if kind.begins_with("c_"):                      # Constructions and Upgrades (construct_icons.gd)
+		ConstructIcons.draw(ci, kind)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	match kind:
 		# weapons
 		"mg":
@@ -134,6 +138,8 @@ static func draw_raw(ci: CanvasItem, kind: String, origin: Vector2, k: float, wi
 			_ally(ci)
 		"skull":
 			_skull(ci)
+		"radiation":
+			_radiation(ci)
 		"star":
 			_star(ci)
 		"flame":
@@ -766,6 +772,23 @@ static func _ally(ci: CanvasItem) -> void:
 	ci.draw_circle(Vector2(26, 34), 2.0, Color(0.15, 0.15, 0.15))
 	ci.draw_circle(Vector2(38, 34), 2.0, Color(0.15, 0.15, 0.15))
 	ci.draw_arc(Vector2(32, 40), 6.0, 0.2, PI - 0.2, 12, Color(0.4, 0.15, 0.1), 2.0)
+
+# The radiation trefoil: three blades round a hub, on a dark disc.
+static func _radiation(ci: CanvasItem) -> void:
+	var c := Vector2(32, 32)
+	ci.draw_circle(c, 28.0, Color(0.07, 0.1, 0.03))
+	ci.draw_arc(c, 27.0, 0.0, TAU, 40, Color(0.85, 0.95, 0.2), 2.0)
+	for k in 3:
+		var a0 := -PI * 0.5 + float(k) * TAU / 3.0 - PI / 6.0
+		var pts := PackedVector2Array()
+		for s in 9:
+			pts.append(c + Vector2.from_angle(a0 + PI / 3.0 * float(s) / 8.0) * 22.0)
+		for s in 9:
+			pts.append(c + Vector2.from_angle(a0 + PI / 3.0 * float(8 - s) / 8.0) * 9.0)
+		ci.draw_colored_polygon(pts, Color(0.95, 0.88, 0.15))
+		ci.draw_colored_polygon(pts, Color(0.75, 0.95, 0.2, 0.35))
+	ci.draw_circle(c, 7.0, Color(0.07, 0.1, 0.03))
+	ci.draw_circle(c, 5.0, Color(0.95, 0.88, 0.15))
 
 static func _skull(ci: CanvasItem) -> void:
 	ci.draw_circle(Vector2(32, 28), 20.0, Color(0.92, 0.92, 0.88))

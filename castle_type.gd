@@ -10,17 +10,17 @@ static var PATH: String = DevData.p("castle_unlocks.json")
 # gun: has the main gun | tower: Energy Tower instead | turrets: auto-turrets at the start | starter: the first card (it opens the build's rule cards)
 # tags: card tags that can be offered | extra: stat cards without a tag that fit | col: card colour
 const DATA := {
-	"attack": {"name": "Attack Castle", "gun": true, "tower": false, "turrets": 0, "starter": "attack", "tags": ["Fire-rate"], "extra": ["health"], "col": Color(1.0, 0.6, 0.3),
+	"attack": {"name": "Attack Castle", "gun": true, "tower": false, "turrets": 0, "starter": "attack", "core": "barrels", "tags": ["Fire-rate"], "extra": ["health"], "col": Color(1.0, 0.6, 0.3),
 		"blurb": "A heavy gun on the roof. Aim and fire with the mouse. Cards: fire rate, heat, armor breaking, Rain of Fire."},
 	"shield": {"name": "Shield Castle", "gun": false, "tower": true, "turrets": 0, "starter": "eshield", "core": "coil", "tags": ["Shield"], "extra": ["attack", "health"], "col": Color(0.4, 0.8, 1.0),
 		"blurb": "No gun. An Energy Tower arcs lightning into the mobs, inside a big Energy Shield. Cards: shield, coils, Shatter, Aegis."},
 	"drone": {"name": "Drone Castle", "gun": false, "tower": false, "turrets": 0, "starter": "dronebay", "core": "dronebay", "core_min": 2, "tags": ["Drone"], "extra": ["attack", "autorate", "health"], "col": Color(0.6, 1.0, 0.7),
 		"blurb": "A flock of flying drones. Cards: more drones, lances, missiles, arcs, Swarm Strike."},
-	"fortress": {"name": "Fortress Castle", "gun": true, "tower": false, "turrets": 0, "starter": "armor", "tags": ["Armor"], "extra": [], "col": Color(0.95, 0.75, 0.35),
+	"fortress": {"name": "Fortress Castle", "gun": true, "tower": false, "turrets": 0, "starter": "armor", "core": "bulwark", "tags": ["Armor"], "extra": [], "col": Color(0.95, 0.75, 0.35),
 		"blurb": "Slow and plated. Armor turns into damage and thorns. Cards: Reactive Plating, Fortify, Iron Fist, Fortress Mode."},
-	"phantom": {"name": "Phantom Castle", "gun": true, "tower": false, "turrets": 0, "starter": "speed", "tags": ["Speed"], "extra": ["attack", "health"], "col": Color(0.5, 1.0, 0.6),
+	"phantom": {"name": "Phantom Castle", "gun": true, "tower": false, "turrets": 0, "starter": "speed", "core": "quicksilver", "tags": ["Speed"], "extra": ["attack", "health"], "col": Color(0.5, 1.0, 0.6),
 		"blurb": "Fast and hard to hit. Dodge and shoot on the move. Cards: Afterimage, Moving Target, Slipstream, Phantom Storm."},
-	"refugee": {"name": "Refugee Castle", "gun": true, "tower": false, "turrets": 0, "starter": "gates", "tags": ["Refugee"], "extra": ["attack", "health"], "col": Color(0.85, 0.6, 0.95),
+	"refugee": {"name": "Refugee Castle", "gun": true, "tower": false, "turrets": 0, "starter": "gates", "core": "gates", "core_min": 3, "tags": ["Refugee"], "extra": ["attack", "health"], "col": Color(0.85, 0.6, 0.95),
 		"blurb": "Refugees move in and man turrets, heal the walls and fight for you. Cards: Gates, Barracks, Hospital, Warden Swarm."},
 }
 

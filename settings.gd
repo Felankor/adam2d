@@ -28,11 +28,17 @@ static var laser_sight: bool = false  # a red aim line from the castle along the
 static var autosave: bool = true      # save automatically at the start of every wave
 static var language: String = ""      # "en" or "tr"; empty = pick from the system language
 static var _window_sized: bool = false
+# The window size in windowed mode: 0 = automatic (92% of the screen), then 720p, 1080p, 1440p and 4K. A size the screen cannot hold is shrunk to fit.
+const RES_SIZES := [Vector2i(0, 0), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)]
+const RES_NAMES := ["Auto", "1280x720 (720p)", "1920x1080 (1080p)", "2560x1440 (1440p)", "3840x2160 (4K)"]
+static var resolution: int = 0
+static var _res_dirty: bool = false
 
 static func load_and_apply() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		fullscreen = cfg.get_value("display", "fullscreen", false)
+		resolution = clampi(int(cfg.get_value("display", "resolution", 0)), 0, RES_SIZES.size() - 1)
 		volume = cfg.get_value("audio", "volume", 1.0)
 		sfx_volume = cfg.get_value("audio", "sfx_volume", 1.0)
 		muted = cfg.get_value("audio", "muted", false)
@@ -62,6 +68,7 @@ static func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(PATH)       # keeps what other parts of the game stored in the file (HUD layout slots)
 	cfg.set_value("display", "fullscreen", fullscreen)
+	cfg.set_value("display", "resolution", resolution)
 	cfg.set_value("audio", "volume", volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("audio", "muted", muted)
@@ -89,6 +96,15 @@ static func apply_scaling() -> void:
 	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 
+# Picks a window size (see RES_SIZES): leaves fullscreen and resizes the window.
+static func set_resolution(i: int) -> void:
+	resolution = clampi(i, 0, RES_SIZES.size() - 1)
+	_res_dirty = true
+	if resolution > 0:
+		fullscreen = false
+	apply()
+	save()
+
 static func apply() -> void:
 	if DevData.active():
 		# test runs (--dev) open in a small window, never full screen, so they do not take over the monitor
@@ -106,14 +122,20 @@ static func apply() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		if not _window_sized:
+		if not _window_sized or _res_dirty:
 			_window_sized = true
+			_res_dirty = false
 			var screen := DisplayServer.screen_get_size()
 			var w := int(screen.x * 0.92)
 			var h := int(w * 9.0 / 16.0)
 			if h > int(screen.y * 0.88):              # keep the title bar and taskbar on screen
 				h = int(screen.y * 0.88)
 				w = int(h * 16.0 / 9.0)
+			if resolution > 0:
+				var want: Vector2i = RES_SIZES[resolution]
+				var fit := minf(1.0, minf(float(screen.x) / float(want.x), float(screen.y - 80) / float(want.y)))
+				w = int(want.x * fit)
+				h = int(want.y * fit)
 			DisplayServer.window_set_size(Vector2i(w, h))
 			DisplayServer.window_set_position(DisplayServer.screen_get_position() + (screen - Vector2i(w, h)) / 2)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))

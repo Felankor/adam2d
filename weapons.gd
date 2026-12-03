@@ -12,7 +12,9 @@ const MAX_TIER := 5
 #   Automatic Rifle -> Machinegun -> Gatling Gun -> Laser Gun      (the rapid-fire line)
 #   Automatic Rifle -> Rocket Launcher -> Void Gun                 (the heavy line)
 const NEXT := {0: [1, 3], 1: [2], 2: [4], 3: [5], 4: [], 5: []}
-const EVO_NEED := {1: 4, 3: 4, 2: 8, 4: 14, 5: 14}        # build-line cards needed to evolve INTO each weapon (the Void Gun also needs a relic)
+const EVO_NEED := {1: 6, 3: 8, 2: 12, 4: 22, 5: 28}        # build-line cards needed to evolve INTO each weapon (the Void Gun also needs a relic)
+# The first chapter (biome index) in which a weapon can be evolved into: the big guns are not for the first chapters.
+const EVO_MIN_BIOME := {1: 0, 3: 0, 2: 1, 4: 2, 5: 3}
 const AUTO_MAX_TIER := 2             # Gunners can use up to the Gatling Gun
 
 # Manual fire

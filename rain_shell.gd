@@ -14,6 +14,7 @@ const OUT := Color(0.05, 0.04, 0.08)
 
 func _ready() -> void:
 	z_index = 6
+	Sfx.play("rain_whistle", -6.0)
 	position = target + from_off
 	_ph = randf() * 10.0
 

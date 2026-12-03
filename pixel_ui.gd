@@ -382,6 +382,47 @@ static func rivets(ci: CanvasItem, r: Rect2, inset: float = 7.0) -> void:
 		ci.draw_rect(Rect2(q - Vector2(3.0, 3.0), Vector2(4.0, 4.0)), light)
 		ci.draw_rect(Rect2(q - Vector2(3.0, 3.0), Vector2(2.0, 2.0)), hi)
 
+# A slot frame in the style of Hades' ornate HUD: a bronze plate, a thin gold line just inside it, a dark vignette behind
+# the icon, pointed gold ornaments on the four corners and a gem set into the bottom edge. `accent` tints the metal, `gem`
+# is the gem colour (ready: bright gold, cooling down: dull red, empty: grey), `glow` (0..1) lights the inner line and gem.
+# Draw it AFTER the icon (it frames it). The icon area is the rect shrunk by about 8 px.
+static func slot_frame(ci: CanvasItem, r: Rect2, accent: Color, gem: Color, glow: float = 0.0) -> void:
+	# vignette: the edges of the icon area are darker than its middle
+	var inner := r.grow(-6.0)
+	ci.draw_rect(Rect2(inner.position, Vector2(inner.size.x, 4.0)), Color(0, 0, 0, 0.35))
+	ci.draw_rect(Rect2(Vector2(inner.position.x, inner.end.y - 4.0), Vector2(inner.size.x, 4.0)), Color(0, 0, 0, 0.35))
+	ci.draw_rect(Rect2(inner.position, Vector2(4.0, inner.size.y)), Color(0, 0, 0, 0.25))
+	ci.draw_rect(Rect2(Vector2(inner.end.x - 4.0, inner.position.y), Vector2(4.0, inner.size.y)), Color(0, 0, 0, 0.25))
+	# the plate and the thin gold line inside it
+	ci.draw_style_box(plate(Color(0, 0, 0, 0), accent, 2), r)
+	var line_col := Color(GOLD.r, GOLD.g, GOLD.b, 0.45 + 0.4 * glow)
+	ci.draw_rect(r.grow(-7.0), line_col, false, 2.0)
+	# corner ornaments: little gold points that stick out over the corners
+	var hi := Color(1.0, 0.92, 0.6)
+	var gold := Color(0.9, 0.68, 0.22)
+	var ol := OUTLINE
+	for c: Array in [[r.position, 1.0, 1.0], [Vector2(r.end.x, r.position.y), -1.0, 1.0], [Vector2(r.position.x, r.end.y), 1.0, -1.0], [r.end, -1.0, -1.0]]:
+		var p: Vector2 = c[0]
+		var sx: float = c[1]
+		var sy: float = c[2]
+		var tri := PackedVector2Array([p + Vector2(-5.0 * sx, -5.0 * sy), p + Vector2(11.0 * sx, -5.0 * sy), p + Vector2(-5.0 * sx, 11.0 * sy)])
+		ci.draw_colored_polygon(tri, ol)
+		var tri2 := PackedVector2Array([p + Vector2(-3.0 * sx, -3.0 * sy), p + Vector2(8.0 * sx, -3.0 * sy), p + Vector2(-3.0 * sx, 8.0 * sy)])
+		ci.draw_colored_polygon(tri2, gold)
+		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-3.0 * sx, -3.0 * sy), p + Vector2(4.0 * sx, -3.0 * sy), p + Vector2(-3.0 * sx, 4.0 * sy)]), hi)
+	# the gem set into the middle of the bottom edge
+	var gc := Vector2(r.position.x + r.size.x * 0.5, r.end.y - 1.0).round()
+	var gh := 7.0
+	var diamond := PackedVector2Array([gc + Vector2(0, -gh), gc + Vector2(gh, 0), gc + Vector2(0, gh), gc + Vector2(-gh, 0)])
+	if glow > 0.01:
+		ci.draw_circle(gc, gh + 4.0 + 3.0 * glow, Color(gem.r, gem.g, gem.b, 0.25 * glow))
+	var rim := PackedVector2Array([gc + Vector2(0, -gh - 2.0), gc + Vector2(gh + 2.0, 0), gc + Vector2(0, gh + 2.0), gc + Vector2(-gh - 2.0, 0)])
+	ci.draw_colored_polygon(rim, ol)
+	ci.draw_colored_polygon(diamond, gem.darkened(0.35))
+	ci.draw_colored_polygon(PackedVector2Array([gc + Vector2(0, -gh), gc + Vector2(gh, 0), gc]), gem)
+	ci.draw_colored_polygon(PackedVector2Array([gc + Vector2(0, -gh), gc, gc + Vector2(-gh, 0)]), gem.lightened(0.45))
+	ci.draw_rect(Rect2(gc + Vector2(-1.0, -4.0), Vector2(3.0, 3.0)), Color(1, 1, 1, 0.85))
+
 # A window / button frame: dark outline, a lit upper-left edge and a shaded lower-right edge, notched corners.
 # `unit` is how many screen pixels one art pixel takes (3 matches the sprites).
 static func box(bg: Color, border: Color, unit: int = 3, inverted: bool = false) -> StyleBoxTexture:
