@@ -36,7 +36,7 @@ static func flags(tier: int) -> Array:
 		5:
 			return [[0.0, 0.0, 165.8, red]]
 		6:
-			return [[0.0, 0.0, 97.7, red]]
+			return [[0.0, -4.0, 80.0, red]]                       # the top of the Juggernaut's spire (see _juggernaut)
 		7:
 			return [[0.0, 0.0, 143.7, red]]
 		8:
@@ -75,6 +75,9 @@ static var _wood: Array = []
 static var _leaf: Array = []
 static var _dark: Array = []
 static var _glow: Array = []
+static var _steel: Array = []
+static var _deck: Array = []
+static var _ember: Array = []
 
 static func _pals() -> void:
 	if not _stone.is_empty():
@@ -89,6 +92,9 @@ static func _pals() -> void:
 	_leaf = _P(["0e2a12", "1c4a1e", "2e7a2c", "4aa83c", "7ad060"])
 	_dark = _P(["06060a", "0e0e14", "16161e"])
 	_glow = [Color.html("ffd060")]
+	_steel = _P(["0a0c12", "1a2030", "2c3850", "47587a", "7a90b8"])         # blued armor steel (Juggernaut)
+	_deck = _P(["12141a", "1e222c", "2e343f", "424a58", "5a6474"])          # paved, scorched ground under it
+	_ember = [Color.html("ff7a20")]
 
 static func _island(s: MobArt.Scene3, grass: Array) -> void:
 	var soil := _P(["1a100a", "2e1c10", "4a2e1a"])
@@ -143,11 +149,85 @@ static func _tree(s: MobArt.Scene3, x: float, y: float, sc: float) -> void:
 	s.box(Vector3(x, y, TOP + 2.2 * sc), Vector3(0.9 * sc, 0.9 * sc, 2.2 * sc), _wood)
 	s.ell(Vector3(x, y, TOP + 6.0 * sc), Vector3(4.2 * sc, 4.2 * sc, 4.6 * sc), _leaf)
 
-static func paint(tier: int) -> MobArt.Cv:
+# A gun turret: a low drum with twin barrels along `dir` (x, y). `k` scales it.
+static func _turret(s: MobArt.Scene3, x: float, y: float, z: float, dir: Vector2, k: float = 1.0) -> void:
+	s.cyl(Vector3(x, y, z), 4.8 * k, 1.7 * k, _steel)
+	s.cyl(Vector3(x, y, z + 1.9 * k), 3.7 * k, 0.7 * k, _dstone)
+	var d := dir.normalized()
+	var side := Vector2(-d.y, d.x) * 1.7 * k
+	for sg: float in [-1.0, 1.0]:
+		var a := Vector3(x + side.x * sg, y + side.y * sg, z + 2.5 * k)
+		s.cap(a, a + Vector3(d.x, d.y, -0.05) * 16.0 * k, 1.15 * k, _dark)
+		s.cap(a, a + Vector3(d.x, d.y, -0.03) * 5.5 * k, 1.7 * k, _steel)
+
+# The Juggernaut (stage 7): a big armored battle fortress. A thick curtain wall with sloped armor in front, four
+# bastions each crowned by a twin-barrelled turret, an armored gatehouse, casemate batteries on the flanks, smoke
+# stacks and a three-tiered citadel with a heavy battery and a red spire. Hard steel, brass bands, ember glow.
+static func _juggernaut(s: MobArt.Scene3) -> void:
+	var st := _steel
+	_wall(s, -36, 36, 22, 15, st, 3.4)
+	_side_wall(s, -36, -18, 22, 15, st)
+	_side_wall(s, 36, -18, 22, 15, st)
+	_wall(s, -36, 36, -18, 15, st, 3.4)
+	s.box(Vector3(0, 22, TOP + 12.6), Vector3(36, 3.6, 0.6), _red)                      # a red stripe along the wall top
+	for sx: float in [-1.0, 1.0]:
+		s.box(Vector3(sx * 21.0, 25.8, TOP + 6.0), Vector3(12.0, 1.2, 7.5), _dstone, Basis(Vector3(1, 0, 0), -0.5))      # sloped armor plates
+		s.box(Vector3(sx * 21.0, 26.7, TOP + 9.0), Vector3(12.0, 0.3, 0.5), _gold)
+	# the gatehouse
+	s.box(Vector3(0, 24, TOP + 11), Vector3(11, 4.8, 11), st)
+	s.box(Vector3(0, 24, TOP + 22.6), Vector3(12, 5.4, 0.9), _dstone)
+	for i in 5:
+		s.box(Vector3(-9.6 + 4.8 * float(i), 28.4, TOP + 24.2), Vector3(1.5, 1.0, 1.1), st)
+	s.box(Vector3(0, 28.9, TOP + 6.5), Vector3(5.6, 0.5, 6.5), _dark)
+	s.cyl(Vector3(0, 29.0, TOP + 13.0), 5.6, 0.6, _dark)
+	for z: float in [4.0, 8.0]:
+		s.box(Vector3(0, 29.5, TOP + z), Vector3(5.8, 0.2, 0.6), _gold)
+	for sx: float in [-1.0, 1.0]:
+		s.box(Vector3(sx * 8.4, 29.2, TOP + 15.0), Vector3(1.5, 0.3, 6.0), _red)               # banners
+	# four bastions, a turret on each
+	for p: Vector2 in [Vector2(-36, 22), Vector2(36, 22), Vector2(-36, -18), Vector2(36, -18)]:
+		_tower(s, p.x, p.y, 8.5, 32, st, st, 0.0)
+		s.cyl(Vector3(p.x, p.y, TOP + 12.0), 9.5, 0.9, _dstone)
+		s.cyl(Vector3(p.x, p.y, TOP + 24.0), 9.2, 0.7, _gold)
+		var dir := Vector2(signf(p.x) * 0.55, 1.0) if p.y > 0.0 else Vector2(signf(p.x), -0.25)
+		_turret(s, p.x, p.y, TOP + 36.0, dir)
+	# casemate batteries on the flanks
+	for sx: float in [-1.0, 1.0]:
+		s.box(Vector3(sx * 38.0, 2, TOP + 9), Vector3(3.2, 9.5, 5.5), _dstone)
+		for yy: float in [-2.0, 6.0]:
+			s.cap(Vector3(sx * 40.0, yy, TOP + 9), Vector3(sx * 48.0, yy, TOP + 8), 1.4, _dark)
+			s.cap(Vector3(sx * 40.0, yy, TOP + 9), Vector3(sx * 43.5, yy, TOP + 8.8), 2.0, st)
+	# smoke stacks with an ember at the top
+	for sx: float in [-1.0, 1.0]:
+		s.cyl(Vector3(sx * 24.0, -11, TOP + 13), 2.8, 13, _dstone)
+		s.cyl(Vector3(sx * 24.0, -11, TOP + 27.4), 3.5, 1.0, st)
+		s.cyl(Vector3(sx * 24.0, -11, TOP + 28.6), 2.0, 0.4, _ember)
+	# the citadel: three tiers, brass bands, lit windows
+	s.cyl(Vector3(0, -4, TOP + 11), 17, 11, st)
+	s.cyl(Vector3(0, -4, TOP + 22.4), 18.4, 0.9, _dstone)
+	s.cyl(Vector3(0, -4, TOP + 31), 12.5, 9, st)
+	s.cyl(Vector3(0, -4, TOP + 40.4), 13.7, 0.9, _dstone)
+	s.cyl(Vector3(0, -4, TOP + 47), 8, 7, st)
+	s.cyl(Vector3(0, -4, TOP + 54.8), 9.2, 0.9, _gold)
+	for i in 10:
+		var a := TAU * float(i) / 10.0
+		s.box(Vector3(cos(a) * 17.4, -4.0 + sin(a) * 17.4, TOP + 15.0), Vector3(0.9, 0.9, 1.9), _glow)
+	for i in 8:
+		var a2 := TAU * float(i) / 8.0 + 0.2
+		s.box(Vector3(cos(a2) * 12.9, -4.0 + sin(a2) * 12.9, TOP + 34.0), Vector3(0.8, 0.8, 1.7), _glow)
+	for i in 8:
+		var a3 := TAU * float(i) / 8.0
+		s.box(Vector3(cos(a3) * 8.0, -4.0 + sin(a3) * 8.0, TOP + 57.2), Vector3(1.0, 1.0, 1.4), st)         # merlons
+	s.cone(Vector3(0, -4, TOP + 54.0 + 1.6 + 7.0), 8.6, 7.0, _red)
+	_turret(s, 0, 6, TOP + 42.6, Vector2(0, 1), 1.3)                                                      # the heavy battery on the middle tier
+	_flagpole(s, 0, -4, 73.6)
+
+static func paint(tier: int, us: float = 1.0, w: int = W, h: int = H, gy: float = GY) -> MobArt.Cv:
 	_pals()
 	var s := MobArt.Scene3.new(0.0)
+	s.us = us                                            # a smaller `us` paints the same castle straight into a smaller picture (the baked ones)
 	s.lt = Vector3(-0.5, 0.5, 0.7).normalized()          # light from the upper left and the front, so the walls facing us are lit
-	_island(s, _leaf if tier < 3 else _P(["0c2214", "16402a", "226e3c", "34a04c", "5ccc6c"]))
+	_island(s, _deck if tier == 6 else (_leaf if tier < 3 else _P(["0c2214", "16402a", "226e3c", "34a04c", "5ccc6c"])))
 	match tier:
 		0:
 			_tree(s, -33, 8, 1.0)
@@ -198,6 +278,8 @@ static func paint(tier: int) -> MobArt.Cv:
 			_flagpole(s, 0, -4, 77.6)
 			_flagpole(s, -18, 0, 61.6)
 			_flagpole(s, 18, 0, 61.6)
+		6:
+			_juggernaut(s)
 		_:
 			var st := _stone
 			_wall(s, -36, 36, 22, 14, st, 2.8)
@@ -215,4 +297,4 @@ static func paint(tier: int) -> MobArt.Cv:
 			_flagpole(s, 0, -4, 91.6)
 			_flagpole(s, -22, 2, 79.6)
 			_flagpole(s, 22, 2, 79.6)
-	return s.render(W, H, GY)
+	return s.render(w, h, gy)

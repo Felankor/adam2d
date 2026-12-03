@@ -132,8 +132,6 @@ func _draw_preview(ground: Vector2, col: Color) -> void:
 			PixelFx.disc(self, Vector2.ZERO, h * k * 0.78, Color(0.4, 0.85, 1.0, 0.07))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"drone":
-			for s in [-1.0, 1.0]:
-				_mini_turret(mid + Vector2(s * w * k * 0.62, h * k * 0.18), 1.0, s)
 			CastleParts.drone(self, mid + Vector2(sin(_t * 1.3) * 52.0, -62.0 + sin(_t * 2.1) * 5.0), 1.5, _t, -0.6 + sin(_t) * 0.4, 0.0, 80.0)
 			CastleParts.drone(self, mid + Vector2(-sin(_t * 1.3) * 62.0, -34.0 + cos(_t * 1.7) * 4.0), 1.1, _t + 1.0, 0.5, 0.0, 60.0)
 		"fortress":

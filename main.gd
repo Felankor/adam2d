@@ -88,6 +88,7 @@ var hud: Hud
 var vignette: DamageVignette
 var _show_details: bool = false
 var banner: Label
+var _banner_band: BannerBand
 var pause_panel: PanelContainer
 var castle_menu: CastleMenu
 var levelup_menu: LevelUpMenu
@@ -215,7 +216,7 @@ func _ready() -> void:
 	layer.add_child(notifier)
 
 	boss_label = Label.new()
-	boss_label.position = Vector2(0, 124)
+	boss_label.position = Vector2(0, 100)
 	boss_label.custom_minimum_size = Vector2(Settings.WORLD_SIZE.x, 40)
 	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boss_label.add_theme_font_size_override("font_size", PixelUI.fs(30))
@@ -240,10 +241,17 @@ func _ready() -> void:
 	banner.position = Vector2(0, 150)
 	banner.custom_minimum_size = Vector2(Settings.WORLD_SIZE.x, 70)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.add_theme_font_size_override("font_size", PixelUI.fs(52))
-	banner.add_theme_constant_override("outline_size", 10)
-	banner.add_theme_color_override("font_outline_color", Color.BLACK)
+	banner.add_theme_font_size_override("font_size", PixelUI.fs(40))
+	banner.add_theme_constant_override("outline_size", 8)
+	banner.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.08))
+	banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	banner.custom_minimum_size = Vector2(Settings.WORLD_SIZE.x, 84)
+	banner.position = Vector2(0, 150)
 	banner.modulate.a = 0.0
+	_banner_band = BannerBand.new()
+	_banner_band.position = Vector2.ZERO
+	_banner_band.size = Vector2(Settings.WORLD_SIZE.x, 84)
+	banner.add_child(_banner_band)
 	layer.add_child(banner)
 
 	hud.attach("notifier", [notifier])
@@ -475,7 +483,7 @@ func _start_level() -> void:
 	if boss_pending:
 		count = int(count * 0.6)
 		boss_timer = 2.5
-		title = Loc.t("Wave %d  -  %s Boss Wave") % [level, Loc.t(BIOME_NAMES[biome])]
+		title = Loc.t("Wave %d  -  Boss Wave") % level                  # the chapter is already named in the red line above the band
 		boss_label.text = Loc.t("!!  %s BOSS WAVE  !!") % Loc.t(BIOME_NAMES[biome]).to_upper()
 	_duel_level = _is_duel(level)
 	if _duel_level:
@@ -539,7 +547,9 @@ func _start_level() -> void:
 		_spawn_scenery()
 	_clear_timer = -1.0
 	PlayLog.event("WAVE_START", "wave=%d obj=%s boss=%s mobs_to_spawn=%d scenery=%d" % [level, _obj if _obj != "" else "-", str(_boss_level), to_spawn, Scenery.all.size()])
-	if not _chapter_flow:
+	# The big banner is only for waves that are different (a boss, a duel, an objective). An ordinary wave just goes on:
+	# the plaque in the corner shows the number and a small pop-up says the last one is cleared.
+	if not _chapter_flow and (_boss_level or _duel_level or _obj != ""):
 		_show_banner(title, _boss_level)
 	_update_label()
 	# Remember the state at the start of this level so Retry can restart it.
@@ -877,6 +887,8 @@ func _show_banner(text: String, important: bool = false) -> void:
 	if important:
 		# Boss level: blink red so the player knows this phase matters.
 		banner.add_theme_color_override("font_color", Color(1.0, 0.3, 0.25))
+		_banner_band.tint = Color(1.0, 0.3, 0.25)
+		_banner_band.queue_redraw()
 		for i in 6:
 			_banner_tween.tween_property(banner, "modulate:a", 1.0, 0.2)
 			_banner_tween.tween_interval(0.35)
@@ -885,7 +897,9 @@ func _show_banner(text: String, important: bool = false) -> void:
 		_banner_tween.tween_interval(1.0)
 		_banner_tween.tween_property(banner, "modulate:a", 0.0, 1.0)
 	else:
-		banner.add_theme_color_override("font_color", Color.WHITE)
+		banner.add_theme_color_override("font_color", Color(1.0, 0.95, 0.8))
+		_banner_band.tint = Color.WHITE
+		_banner_band.queue_redraw()
 		_banner_tween.tween_property(banner, "modulate:a", 1.0, 0.6)
 		_banner_tween.tween_interval(1.8)
 		_banner_tween.tween_property(banner, "modulate:a", 0.0, 1.0)
@@ -978,7 +992,7 @@ func _process(delta: float) -> void:
 			_spawn_mob()
 			to_spawn -= 1
 			spawn_timer = maxf(0.08, maxf(0.35, 2.0 - level * 0.1) / _spawn_rate()) * GameState.interval_mult() / (1.7 if _obj == "survive" else (1.2 if _obj == "stronghold" else 1.0)) / (OCEAN_COUNT_MULT if CONTENT[biome] == 6 and to_spawn > 5000 else 1.0)
-	elif map_run == null and hub_field == null and not boss_pending and not _mini_pending and _obj != "convoy" and _count_hostiles() == 0:
+	elif map_run == null and hub_field == null and not boss_pending and not _mini_pending and _obj != "convoy" and _wave_done_enough():
 		if _clear_timer < 0.0:
 			_clear_timer = 0.8
 		_clear_timer -= delta
@@ -1420,7 +1434,19 @@ func _spawn_mob() -> void:
 	e.position = _ground_spawn_pos()
 	e.target = base.position
 	e.reach = base.hit_radius()
+	if not e.is_ally and _obj == "" and not _boss_level and not _duel_level:
+		e.linger_t = randf_range(3.0, 8.0)                # an ordinary mob loiters first (see Enemy.linger_t)
 	_register_mob(e)
+
+# The wave counts as done when nobody is left, or only a few stragglers are and the next wave is an ordinary one:
+# it then starts while they finish, so one wave runs into the next instead of stopping dead in between.
+func _wave_done_enough() -> bool:
+	var n := _count_hostiles()
+	if n == 0:
+		return true
+	if n > 3 or _obj != "" or _boss_level or _duel_level:
+		return false
+	return (level + 1) % LEVELS_PER_BIOME != 0 and not _is_duel(level + 1) and _objective_for(level + 1) == ""
 
 # Hunters arrive as a pack of five.
 func _spawn_hunters() -> void:

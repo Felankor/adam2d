@@ -402,6 +402,7 @@ const TR := {
 	"Void Overlord": "Boşluk Hükümdarı",
 	"Wave %d  -  %s": "Dalga %d  -  %s",
 	"Wave %d  -  %s Boss Wave": "Dalga %d  -  %s Patron Dalgası",
+	"Wave %d  -  Boss Wave": "Dalga %d  -  Patron Dalgası",
 	"!!  %s BOSS WAVE  !!": "!!  %s PATRON DALGASI  !!",
 	"Level": "Seviye",
 	"Enemy damage": "Düşman hasarı",

@@ -242,13 +242,25 @@ func _open_slots(mode: String) -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		_slot_box.add_child(row)
+		# a small living picture of the saved castle, so a save is recognised at a glance
+		if info.is_empty():
+			var pgap := Control.new()
+			pgap.custom_minimum_size = Vector2(SavePreview.W, SavePreview.H)
+			row.add_child(pgap)
+		else:
+			var prev := SavePreview.new()
+			prev.setup(int(info["tier"]), str(info["ctype"]), float(i))
+			row.add_child(prev)
 		var text := ""
 		if info.is_empty():
 			text = Loc.t("Slot %d  -  Empty") % (i + 1)
 		else:
 			text = Loc.t("Slot %d  -  Wave %d, %s   %s") % [i + 1, int(info["level"]), Loc.t(GameState.DIFFICULTY_NAMES[int(info["difficulty"])]), GameState.time_text(int(info["time"]))]
+			var tname := CastleType.cname(str(info["ctype"])) if str(info["ctype"]) != "" else "Castle"
+			text += "\n%s  -  %s %d" % [tname, Loc.t("Level"), int(info["castle_level"])]
 		var btn := _button(text, Callable())
 		btn.add_theme_font_size_override("font_size", PixelUI.mfs(int(22 * K)))
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(btn)
 		if mode == "load":
 			btn.disabled = info.is_empty()
@@ -267,6 +279,7 @@ func _open_slots(mode: String) -> void:
 			del.text = "Delete"
 			del.add_theme_font_size_override("font_size", PixelUI.mfs(int(22 * K)))
 			del.custom_minimum_size = Vector2(180 * K, BTN_H)
+			del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			var confirm := [false]
 			del.pressed.connect(func() -> void:
 				if not confirm[0]:
@@ -282,6 +295,7 @@ func _open_slots(mode: String) -> void:
 		else:
 			var gap := Control.new()                 # keeps empty rows the same width as the others
 			gap.custom_minimum_size = Vector2(180 * K, BTN_H)
+			gap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(gap)
 	_slot_box.add_child(_button("Back", _show_main if mode == "load" else _open_castle_select, MAIN_BTN_W))
 

@@ -90,6 +90,12 @@ static var dealt_total: float = 0.0     # all damage our weapons did to hostile 
 static var terrain_biome: int = 0      # which backdrop is under the battlefield (ground units avoid its water and lava)
 var _blocked_t: float = 0.0
 var _side: float = 1.0
+# A new mob of an ordinary wave first loiters (set by Main): it drifts about slowly and only starts its attack when the
+# castle comes within LINGER_AGGRO, when it is hit, or when the time is up. Waves then trickle in instead of landing at once.
+var linger_t: float = 0.0
+var _drift: Vector2 = Vector2.ZERO
+var _drift_t: float = 0.0
+const LINGER_AGGRO := 900.0
 var dodge_cd_time: float = 1.2
 var dodge_dash: float = 450.0
 var _dodge_cd: float = 0.0
@@ -1537,6 +1543,22 @@ func _process(delta: float) -> void:
 		return
 	var to_target := target - position
 	var dist := to_target.length()
+	if linger_t > 0.0:
+		if hp < max_hp - 0.01 or dist < LINGER_AGGRO or is_ally:
+			linger_t = 0.0                           # provoked, or the castle is near: attack
+		else:
+			linger_t -= delta
+			_drift_t -= delta
+			if _drift_t <= 0.0:
+				_drift_t = randf_range(1.2, 3.0)
+				_drift = Vector2.RIGHT.rotated(randf() * TAU) * randf_range(0.0, 1.0)
+			var lstep := _avoid_liquid(_drift * _move_speed() * 0.25 * delta, delta)
+			position += lstep
+			if lstep.length_squared() > 0.0001:
+				_heading = lstep.angle()
+			_walk += delta * 1.2
+			queue_redraw()
+			return
 	if kind in JET_KINDS and not is_ally:
 		if _peel_t > 0.0:                       # peeling away after a pass
 			_peel_t -= delta

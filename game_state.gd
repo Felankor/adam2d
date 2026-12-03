@@ -97,7 +97,13 @@ static func slot_info(i: int) -> Dictionary:
 	if not FileAccess.file_exists(p):
 		p = _bak(i)
 	var t := int(FileAccess.get_modified_time(p))
-	return {"level": int(d.get("level", 1)), "difficulty": clampi(int(d.get("difficulty", 0)), 0, 1), "time": t}
+	var bd := d.get("base", {}) as Dictionary
+	var ctype := str(bd.get("ctype", ""))
+	if ctype != "" and not CastleType.valid(ctype):
+		ctype = ""
+	var castle_lv := maxi(int(bd.get("xp_level", 1)), 1)
+	# "tier" is the castle's look (it follows the castle level), "ctype" its build; the slot list draws a preview from them
+	return {"level": int(d.get("level", 1)), "difficulty": clampi(int(d.get("difficulty", 0)), 0, 1), "time": t, "ctype": ctype, "castle_level": castle_lv, "tier": Base.tier_of_level(castle_lv)}
 
 static func time_text(unix: int) -> String:
 	if unix <= 0:

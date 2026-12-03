@@ -87,6 +87,16 @@ var _dr_aim: Array[float] = []
 var _dr_cd: Array[float] = []
 var _dr_n: Array[int] = []
 var _dr_flash: Array[float] = []
+# Drone Castle hangar: every HANGAR_CYCLE s the first drone lands on the pad on the island and patches the castle
+# while it sits there (HANGAR_HEAL of max health over HANGAR_DOCK s), then rejoins the flock.
+const HANGAR_CYCLE := 12.0
+const HANGAR_DOCK := 2.4
+const HANGAR_HEAL := 0.02
+const HANGAR_SQ := 0.82                 # the ground is drawn squashed like the tilted camera
+var _hg_t: float = 5.0                  # time to the next visit
+var _hg_dock: float = 0.0               # time the drone still has to sit on the pad
+var _hg_k: float = 0.0                  # 0 in the flock .. 1 on the pad (the flight to and from it)
+var _hg_spark: float = 0.0
 var dash_time: float = 0.0
 var _dash_dir: Vector2 = Vector2.RIGHT
 var push_fx: float = 0.0            # 1 -> 0 while the Mob Push ring expands
@@ -971,9 +981,40 @@ func _dr_pos(i: int) -> Vector2:
 	var n := maxi(drone_count(), 1)
 	var a := _anim * 0.8 + TAU * float(i) / float(n)
 	var rx := hit_radius() * 1.15 + 40.0
-	return Vector2(cos(a) * rx, -hit_radius() * 0.35 + sin(a) * rx * 0.5 + sin(_anim * 2.1 + float(i)) * 5.0)
+	var flock := Vector2(cos(a) * rx, -hit_radius() * 0.35 + sin(a) * rx * 0.5 + sin(_anim * 2.1 + float(i)) * 5.0)
+	if i == 0 and _hg_k > 0.0:
+		return flock.lerp(_hangar_pos() + Vector2(0.0, -14.0 + sin(_anim * 3.0) * 1.5), smoothstep(0.0, 1.0, _hg_k))
+	return flock
+
+# The landing pad: on the front of the island's top.
+func _hangar_pos() -> Vector2:
+	return Vector2(0.0, hit_radius() * 0.40)
+
+func _hangar_tick(delta: float) -> void:
+	if ctype != "drone":
+		return
+	_hg_k = move_toward(_hg_k, 1.0 if _hg_dock > 0.0 else 0.0, delta * 1.6)
+	if _hg_dock > 0.0:
+		if _hg_k >= 1.0:
+			_hg_dock -= delta
+			if hp > 0.0 and hp < max_hp:
+				heal(max_hp * HANGAR_HEAL / HANGAR_DOCK * delta)
+			_hg_spark -= delta
+			if _hg_spark <= 0.0 and get_parent() != null:
+				_hg_spark = 0.35
+				Fx.spawn(get_parent(), "spark", position + _hangar_pos() + Vector2(randf_range(-26.0, 26.0), -10.0), Color(0.4, 1.0, 0.5), "", 1.0, 0.4)
+		if _hg_dock <= 0.0:
+			_hg_dock = 0.0
+			_hg_t = HANGAR_CYCLE
+	else:
+		_hg_t -= delta
+		if _hg_t <= 0.0 and hp > 0.0 and hp < max_hp:
+			_hg_dock = HANGAR_DOCK + 0.8                      # the flight in counts a little
+		elif _hg_t <= 0.0:
+			_hg_t = 1.0                                          # nothing to repair: look again in a second
 
 func _drones_tick(delta: float) -> void:
+	_hangar_tick(delta)
 	var n := drone_count()
 	while _dr_ang.size() < n:
 		_dr_ang.append(0.0)
@@ -1879,6 +1920,8 @@ func _draw_refugees() -> void:
 
 func _draw_drones() -> void:
 	var n := drone_count()
+	if n > 0 and ctype == "drone":
+		_draw_hangar()
 	if _dr_aim.size() < n:
 		return
 	var order: Array[int] = []
@@ -1887,9 +1930,38 @@ func _draw_drones() -> void:
 	order.sort_custom(func(a: int, b: int) -> bool: return _dr_pos(a).y < _dr_pos(b).y)
 	var k := clampf(hit_radius() / 120.0, 0.85, 1.4)
 	for i in order:
-		CastleParts.drone(self, _dr_pos(i), k, _anim + float(i), _dr_aim[i], _dr_flash[i])
+		var shadow := 70.0
+		if i == 0 and _hg_k > 0.0:
+			shadow = lerpf(70.0, 16.0, smoothstep(0.0, 1.0, _hg_k))     # on the pad the drone's shadow is right under it
+		CastleParts.drone(self, _dr_pos(i), k, _anim + float(i), _dr_aim[i], _dr_flash[i], shadow)
 	if swarm_time > 0.0:
 		PixelFx.ring(self, Vector2.ZERO, hit_radius() * 1.7 + 6.0 * sin(_anim * 10.0), Color(0.6, 1.0, 0.7, 0.35), 3.0)
+
+# The hangar pad, flat on the island (squashed like the tilted camera): a dark metal plate with a ring, an H and four
+# lights that run green while the drone sits on it.
+func _draw_hangar() -> void:
+	var c := _hangar_pos()
+	var r := hit_radius() * 0.2
+	var dock := smoothstep(0.0, 1.0, _hg_k)
+	var out := Color(0.04, 0.05, 0.08)
+	draw_set_transform(c, 0.0, Vector2(1.0, HANGAR_SQ))
+	PixelFx.disc(self, Vector2.ZERO, r + 6.0, out)
+	PixelFx.disc(self, Vector2.ZERO, r, Color(0.3, 0.34, 0.42))
+	PixelFx.disc(self, Vector2(-r * 0.12, -r * 0.12), r * 0.8, Color(0.4, 0.45, 0.54))
+	PixelFx.ring(self, Vector2.ZERO, r * 0.82, Color(0.95, 0.8, 0.25), 3.0)
+	# the H
+	var hc := Color(0.95, 0.9, 0.7)
+	var u := maxf(roundf(r * 0.16 / 3.0), 1.0) * 3.0
+	draw_rect(Rect2(Vector2(-u * 2.0, -u * 2.5), Vector2(u, u * 5.0)), hc)
+	draw_rect(Rect2(Vector2(u, -u * 2.5), Vector2(u, u * 5.0)), hc)
+	draw_rect(Rect2(Vector2(-u * 2.0, -u * 0.5), Vector2(u * 4.0, u)), hc)
+	# four lights on the rim: dark while it waits, running green while the drone is on it
+	for i in 4:
+		var a := TAU * float(i) / 4.0 + PI * 0.25
+		var lp := Vector2(cos(a), sin(a)) * (r * 0.95)
+		var on := dock > 0.5 and fposmod(_anim * 3.0 - float(i) * 0.25, 1.0) < 0.5
+		draw_rect(Rect2(lp - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), Color(0.4, 1.0, 0.5) if on else Color(0.18, 0.28, 0.2))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_platforms() -> void:
 	if turret_count() <= 0 or _plat_ang.is_empty():

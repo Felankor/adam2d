@@ -68,7 +68,7 @@ static func kinds_for(th: int) -> Array:
 		3: return ["tree", "rock", "building", "barrel"]
 		4: return ["tree", "building", "rock", "barrel"]
 		5: return ["tree", "plant", "plant", "rock", "barrel", "building"]
-		6: return ["building", "barrel", "barrel", "rock"]
+		6: return ["rock"]                  # the open sea: only sea stacks, no houses, trees or barrels standing on the water
 		7: return ["tree", "rock", "building", "barrel"]
 		8: return ["building", "rock", "barrel", "rock"]
 	return ["tree", "tree", "building", "barrel", "rock"]
