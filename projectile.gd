@@ -243,7 +243,8 @@ func _draw_impl() -> void:
 	match kind:
 		"bullet":
 			PixelFx.line(self, Vector2.ZERO, -dir * 15.0, Color(1.0, 0.9, 0.4, 0.55), 3.0)
-			PixelFx.square(self, Vector2.ZERO, 6.0, Color(0.1, 0.06, 0.02))
+			if Field.shots().size() <= 70:                          # a crowd of shots drops the dark outline: one draw call each less
+				PixelFx.square(self, Vector2.ZERO, 6.0, Color(0.1, 0.06, 0.02))
 			PixelFx.square(self, Vector2.ZERO, 3.0, Color(1.0, 0.97, 0.7))
 		"void":
 			var pulse := 0.5 + 0.5 * sin(_t * 18.0)

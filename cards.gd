@@ -208,7 +208,7 @@ const DATA := {
 	"ap_ember": {"kind": "rule", "rar": 3, "tags": ["Ammo"], "ammo": true, "max": 2, "req": {"Ammo": 3}, "needs": "ap_fire", "w": 1.3, "icon": "flame", "name": "Scorched Earth", "val": "Burning mobs leave fire", "text": "A mob that dies burning leaves a fire field for 4 s. Mobs crossing it catch fire."},
 	"ap_frost": {"kind": "rule", "rar": 2, "tags": ["Ammo"], "ammo": true, "excl": "ap_fire", "max": 3, "req": {"Ammo": 1}, "w": 1.6, "icon": "frost", "name": "Frost Rounds", "val": "ICE: chill + 10%", "text": "Ice: hits chill mobs (-8% speed). After 5 chills they freeze for 2 s and take 25% more. No Fire with it."},
 	"ap_shatter": {"kind": "rule", "rar": 3, "tags": ["Ammo"], "ammo": true, "max": 2, "req": {"Ammo": 3}, "needs": "ap_frost", "w": 1.3, "icon": "frost", "name": "Glass Shards", "val": "Frozen mobs burst", "text": "A mob that dies frozen bursts like glass: ice shards hit and chill everything around it."},
-	"ap_poison": {"kind": "rule", "rar": 2, "tags": ["Ammo"], "ammo": true, "wt": 5, "max": 3, "req": {}, "w": 2.0, "icon": "radiation", "name": "Radiation Rounds", "val": "RADIATION: 25%/s", "text": "VOID GUN ONLY: Radiation: void hits irradiate mobs for 25% of the hit per second, 5 s (more per copy). Radiation ignores armor. Works with Fire or Ice."},
+	"ap_poison": {"kind": "rule", "rar": 2, "tags": ["Ammo"], "ammo": true, "wt": 5, "max": 3, "req": {}, "w": 2.0, "icon": "radiation", "name": "Radiation Rounds", "val": "RADIATION: 25%/s", "text": "VOID GUN ONLY: Radiation: void hits irradiate mobs for 25% of the hit per second, 5 s (more per copy). Radiation ignores armor."},
 	"ap_plague": {"kind": "rule", "rar": 3, "tags": ["Ammo"], "ammo": true, "wt": 5, "max": 2, "req": {}, "needs": "ap_poison", "w": 1.5, "icon": "radiation", "name": "Fallout", "val": "Radiation jumps on death", "text": "VOID GUN ONLY: A mob that dies irradiated passes the radiation to 4 mobs near it (6 with a second copy)."},
 	"ap_static": {"kind": "rule", "rar": 2, "tags": ["Ammo"], "ammo": true, "max": 3, "req": {"Ammo": 1}, "w": 1.6, "icon": "star", "name": "Static Rounds", "val": "LIGHTNING: arcs", "text": "Lightning: every hit arcs to 2 more mobs nearby (3, 4 with more copies) for 35% damage. Arcs carry your other elements."},
 	"insulate": {"kind": "rule", "rar": 1, "tags": [], "max": 2, "req": {}, "w": 1.0, "icon": "shield", "name": "Insulated Hull", "val": "Freeze/Stun/Shock -20%", "text": "Freeze, stun and shock hit the castle for 20% less time (a second copy: 40%)."},
@@ -403,6 +403,8 @@ static func pool(b: Base) -> Array:
 			continue                                       # Prism Lens only shows up for the Laser Gun
 		if sid in ["hotbarrels", "rotors", "capacitor"] and b.atk_capped():
 			continue                                       # attack speed is at its cap: no more cards of that kind
+		if b.weapon_tier == 5 and Ammo.NON_VOID.has(sid):
+			continue                                       # the Void Gun takes no Fire, Ice or Lightning
 		if d.has("wt") and b.weapon_tier != int(d["wt"]):
 			continue                                       # weapon cards (Void Gun, Rocket Launcher) only show up while that weapon is in your hands
 		if d.has("excl") and int(b.cards.get(str(d["excl"]), 0)) > 0:

@@ -29,10 +29,42 @@ func _process(_d: float) -> void:
 		queue_redraw()
 	_was = on
 
+# Every status layer costs a handful of draw calls (flames, bubbles, crystals), and a fight with radiation, fire or ice on a hundred mobs
+# at once cost over 700 of them a frame. Only FULL_MAX mobs a frame get the full picture; the rest get a tinted glow (one or two calls).
+const FULL_MAX := 14
+static var _fr: int = -1
+static var _full: int = 0
+
+static func _take_full() -> bool:
+	var f := Engine.get_process_frames()
+	if f != _fr:
+		_fr = f
+		_full = 0
+	if _full < FULL_MAX:
+		_full += 1
+		return true
+	return false
+
+func _lite(r: float) -> void:
+	var c := Color(0.6, 0.85, 1.0, 0.3)
+	if e._frozen_t > 0.0:
+		c = Color(0.55, 0.82, 1.0, 0.5)
+	elif e._burn_t > 0.0:
+		c = Color(1.0, 0.45, 0.1, 0.4)
+	elif e._poison_t > 0.0:
+		c = Color(0.4, 0.95, 0.25, 0.35)
+	elif e._shock_t > 0.0:
+		c = Color(0.5, 0.8, 1.0, 0.45)
+	PixelFx.disc(self, Vector2(0.0, -r * 0.1), r * 1.05, c)
+	PixelFx.disc(self, Vector2(0.0, -r * 0.2), r * 0.55, Color(c.r, c.g, c.b, c.a * 0.8))
+
 func _draw() -> void:
 	if e == null or not is_instance_valid(e) or e.dead:
 		return
 	var r := maxf(e.radius, 12.0)
+	if not _take_full():
+		_lite(r)
+		return
 	var t := float(Time.get_ticks_msec()) / 1000.0 + _seed
 	if e._poison_t > 0.0:
 		_poison(r, t)

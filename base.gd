@@ -1165,6 +1165,9 @@ func upgrade_auto_rate() -> void:
 func evolve_to(tier: int) -> void:
 	weapon_tier = clampi(tier, 0, Weapons.MAX_TIER)
 	refunded_damage_pts = 0
+	if weapon_tier == 5:
+		for cid: String in Ammo.NON_VOID:
+			cards.erase(cid)                  # Fire, Ice and Lightning make way for the Void Gun's Radiation
 	queue_redraw()
 
 func upgrade_weapon() -> bool:

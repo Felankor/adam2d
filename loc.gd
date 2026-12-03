@@ -706,7 +706,7 @@ const TR := {
 	"relics": "relic",
 	"Radiation Rounds": "Radyasyon Mermileri",
 	"RADIATION: 25%/s": "RADYASYON: %25/sn",
-	"VOID GUN ONLY: Radiation: void hits irradiate mobs for 25% of the hit per second, 5 s (more per copy). Radiation ignores armor. Works with Fire or Ice.": "SADECE VOID GUN: Radyasyon: void vuruşları mobları saniyede vuruşun %25'i kadar ışınlar, 5 sn (kopya başına artar). Radyasyon zırhı yok sayar. Ateş veya Buz ile birlikte çalışır.",
+	"VOID GUN ONLY: Radiation: void hits irradiate mobs for 25% of the hit per second, 5 s (more per copy). Radiation ignores armor.": "SADECE VOID GUN: Radyasyon: void vuruşları mobları saniyede vuruşun %25'i kadar ışınlar, 5 sn (kopya başına artar). Radyasyon zırhı yok sayar.",
 	"Fallout": "Serpinti",
 	"Radiation jumps on death": "Radyasyon ölümde sıçrar",
 	"VOID GUN ONLY: A mob that dies irradiated passes the radiation to 4 mobs near it (6 with a second copy).": "SADECE VOID GUN: Işınlanmış ölen mob, radyasyonu yakındaki 4 moba geçirir (ikinci kopyayla 6).",

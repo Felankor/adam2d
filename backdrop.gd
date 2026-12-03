@@ -551,7 +551,7 @@ const MAP_CLEAR := [[0.5, 0.5, 0.075]]                                  # the ca
 const MAP_LAKES := [[0.2, 0.3, 0.1, 0.07], [0.78, 0.74, 0.13, 0.08], [0.62, 0.16, 0.06, 0.05]]   # cx, cy, rx, ry
 
 func _map_shape(lvl: PackedInt32Array) -> void:
-	for lk: Array in MAP_LAKES:
+	for lk: Array in ([] if biome == 2 else MAP_LAKES):                 # the mountains have no lakes
 		var cx := float(lk[0]) * float(W)
 		var cy := float(lk[1]) * float(H)
 		var rx := float(lk[2]) * float(W)
@@ -831,6 +831,18 @@ func _hi_render() -> Image:
 		lvl[i] = -1 if v < -0.5 else maxi(int(floorf(v + 0.5)), 0)
 	lf_hi = PackedFloat32Array()
 	var look := _look()
+	var aq: Array = _fld.get("aq", [])
+	var alp := biome == 2 and aq.size() == 4
+	var a0 := 0.0
+	var a1 := 9.0
+	var a2 := 9.0
+	var a3 := 9.0
+	if alp:
+		a0 = aq[0]
+		a1 = aq[1]
+		a2 = aq[2]
+		a3 = aq[3]
+	var alp_pals := [_pal(["46583a", "566a44", "687e4f", "7f9560"]), _pal(["544f40", "6a6450", "82796a", "9a9080"]), _pal(["474c58", "5a606e", "707887", "8a92a2"]), _pal(["343944", "464b58", "5f6674", "7a8292"]), _pal(["aebccf", "cddbea", "e6eef7", "ffffff"])]
 	var dirt: Array = look["patch"]
 	var path_hi := _up(_path, lw, lh, hw, hh)
 	var pathc: Array = look["path"]
@@ -851,10 +863,24 @@ func _hi_render() -> Image:
 			var sgx := (hs_hi[yo + xp] - hs_hi[yo + xm]) * 0.5
 			var sgy := (hs_hi[yp + x] - hs_hi[ym + x]) * 0.5
 			var light := clampf(-(sgx + sgy) * 9.0, -0.4, 0.4) + clampf(-(gx + gy) * 9.0 * HI, -0.28, 0.28) * 0.5
-			var bv := clampf(det_hi[i] * 0.45 + 0.22 + light, 0.0, 1.0)
+			if alp:
+				light = clampf(-(gx + gy) * 90.0, -0.5, 0.5)                  # mountains are lit hard: bright west faces, dark east faces
+			var bv := clampf(det_hi[i] * (0.35 if alp else 0.45) + (0.3 if alp else 0.22) + light, 0.0, 1.0)
 			var c: Color
 			if L < 0:
 				c = Water.paint(dep_hi[i], det_hi[i], x, y, look["ramp"], look["foam"])               # the water standard (water.gd): depth colours, foam, ripples, glints
+			elif alp:
+				var av := h_hi[i] + (det_hi[i] - 0.5) * 0.05 + (float(BAYER[(y & 3) * 4 + (x & 3)]) / 15.0 - 0.5) * 0.03
+				var band := 0 if av < a0 else (1 if av < a1 else (2 if av < a2 else (3 if av < a3 else 4)))
+				if band == 3 and np_hi[i] > 0.63:
+					band = 4                                                   # snow lies in the hollows of the high rock
+				elif band == 4 and det_hi[i] > 0.7:
+					band = 3                                                   # bare rock breaks through the snow
+				elif band == 2 and np_hi[i] > qp:
+					band = 1                                                   # a field of scree on the rock
+				c = _tone(bv, alp_pals[band], x, y)
+				if band == 0 and nf_hi[i] > 0.6:
+					c = c.darkened(0.1 + 0.3 * (nf_hi[i] - 0.6))               # the floor of a pine forest
 			else:
 				var lc := clampi(int(floorf(hs_hi[i] + 0.5)), 0, 3)
 				c = _tone(bv, pals[mini(lc, pals.size() - 1)], x, y)
@@ -864,7 +890,7 @@ func _hi_render() -> Image:
 					c = _tone(clampf(bv * 0.8 + 0.1, 0.0, 0.99), dirt, x, y)
 				elif nf_hi[i] > 0.62:                                      # the floor of a forest is darker
 					c = c.darkened(0.1 + 0.3 * (nf_hi[i] - 0.62))
-			if L >= 0 and L <= 1:                                                  # wide zones of meadow and of deeper green, in crisp bands
+			if L >= 0 and L <= 1 and not alp:                                                  # wide zones of meadow and of deeper green, in crisp bands
 				var z := floorf(nz_hi[i] * 6.0) / 6.0
 				if z > 0.62:
 					c = c.lerp(look["zone_hi"] as Color, 0.3)
@@ -916,7 +942,7 @@ func _hi_render() -> Image:
 	for i in int(300.0 * kk):
 		var x2 := _ri(4, hw - 5)
 		var y2 := _ri(6, hh - 5)
-		if _mask[(y2 * lh / hh) * lw + x2 * lw / hw] == 0 and path_hi[y2 * hw + x2] < 0.3:
+		if _mask[(y2 * lh / hh) * lw + x2 * lw / hw] == 0 and path_hi[y2 * hw + x2] < 0.3 and h_hi[y2 * hw + x2] < a1:
 			var c2 := img.get_pixel(x2, y2)
 			var forest := nf_hi[y2 * hw + x2] > 0.55
 			var th2 := _ri(2, 4 if forest else 3)
@@ -926,13 +952,13 @@ func _hi_render() -> Image:
 	for i in int(900.0 * kk):                           # tall grass and ferns packed into the thicket zones
 		var xt := _ri(4, hw - 5)
 		var yt := _ri(8, hh - 5)
-		if nt_hi[yt * hw + xt] > 0.6 and _mask[(yt * lh / hh) * lw + xt * lw / hw] == 0 and path_hi[yt * hw + xt] < 0.3:
+		if nt_hi[yt * hw + xt] > 0.6 and h_hi[yt * hw + xt] < a1 and _mask[(yt * lh / hh) * lw + xt * lw / hw] == 0 and path_hi[yt * hw + xt] < 0.3:
 			var ct := img.get_pixel(xt, yt)
 			var ht2 := _ri(4, 7)
 			for b in 3:
 				for j in ht2 - b:
 					img.set_pixel(xt + b * 2 - 2, yt - j, ct.darkened(0.4 - 0.08 * float(j)) if j < ht2 - b - 1 else ct.lightened(0.24))
-	for i in int(70.0 * kk):
+	for i in int((220.0 if alp else 70.0) * kk):
 		var x3 := _ri(4, hw - 5)
 		var y3 := _ri(4, hh - 5)
 		if _mask[(y3 * lh / hh) * lw + x3 * lw / hw] == 0:
@@ -943,7 +969,7 @@ func _hi_render() -> Image:
 	for i in int(24.0 * kk):
 		var x4 := _ri(4, hw - 5)
 		var y4 := _ri(4, hh - 5)
-		if _mask[(y4 * lh / hh) * lw + x4 * lw / hw] == 0:
+		if _mask[(y4 * lh / hh) * lw + x4 * lw / hw] == 0 and h_hi[y4 * hw + x4] < a1:
 			var pc: Color = petals[_ri(0, petals.size() - 1)]
 			img.set_pixel(x4 - 1, y4, pc)
 			img.set_pixel(x4 + 1, y4, pc)
@@ -963,7 +989,7 @@ func _hi_render() -> Image:
 			var dist := _rng.randf_range(5.0, 17.0)
 			var tx := bx + int(cos(ang) * dist * 1.3)
 			var ty := by + int(sin(ang) * dist * 0.8) + 3
-			if tx < 4 or ty < 8 or tx >= hw - 4 or ty >= hh - 4 or lvl[ty * hw + tx] < 0 or path_hi[ty * hw + tx] > 0.3:
+			if tx < 4 or ty < 8 or tx >= hw - 4 or ty >= hh - 4 or lvl[ty * hw + tx] < 0 or path_hi[ty * hw + tx] > 0.3 or h_hi[ty * hw + tx] >= a1:
 				continue
 			var ht := _rng.randi_range(3, 6)
 			for b in _rng.randi_range(2, 4):
@@ -1013,7 +1039,71 @@ func _prop_ok(x: int, y: int, cell: int) -> bool:
 	_occ[key] = true
 	return true
 
+# The scenery of the mountains: spruce forests in the valleys and up the foothills, boulders on the slopes, huge ones on the heights.
+func _mountain_props() -> void:
+	var h: PackedFloat32Array = _fld["h"]
+	var aq: Array = _fld["aq"]
+	var a0: float = aq[0]
+	var a1: float = aq[1]
+	var a2: float = aq[2]
+	var a3: float = aq[3]
+	var nf := _pnoise(0.017, 2, 11)
+	var k := float(W * H) / float(TILE_W * TILE_H)
+	var n := 0
+	var tries := 0
+	var want := int(55.0 * k)
+	while n < want and tries < want * 40:
+		tries += 1
+		var x := _ri(6, W - 7)
+		var y := _ri(6, H - 7)
+		var i := y * W + x
+		var fac := 1.0 - smoothstep(a1, a2, h[i])
+		var pr := (0.02 + 0.95 * smoothstep(0.5, 0.62, nf[i])) * fac
+		if _rng.randf() < pr and _prop_ok(x, y, 6):
+			_props.append(["t", x, y])
+			n += 1
+	n = 0
+	tries = 0
+	while n < int(4.0 * k) and tries < 20000:
+		tries += 1
+		var xb := _ri(6, W - 7)
+		var yb := _ri(6, H - 7)
+		if h[yb * W + xb] < a1 and _prop_ok(xb, yb, 4):
+			_props.append(["b", xb, yb])
+			n += 1
+	n = 0
+	tries = 0
+	while n < int(45.0 * k) and tries < 60000:
+		tries += 1
+		var xr := _ri(6, W - 7)
+		var yr := _ri(6, H - 7)
+		if (h[yr * W + xr] >= a1 or _rng.randf() < 0.3) and _prop_ok(xr, yr, 5):
+			_props.append(["r", xr, yr])
+			n += 1
+	n = 0
+	tries = 0
+	while n < int(10.0 * k) and tries < 40000:
+		tries += 1
+		var xg := _ri(6, W - 7)
+		var yg := _ri(6, H - 7)
+		var ag := h[yg * W + xg]
+		if ag >= a1 and ag < a3 and _prop_ok(xg, yg, 11):
+			_props.append(["R", xg, yg])
+			n += 1
+	n = 0
+	tries = 0
+	while n < int(4.0 * k) and tries < 40000:
+		tries += 1
+		var xm := _ri(6, W - 7)
+		var ym := _ri(6, H - 7)
+		if h[ym * W + xm] >= a2 and _prop_ok(xm, ym, 20):
+			_props.append(["M", xm, ym])
+			n += 1
+
 func _map_props() -> void:
+	if biome == 2:
+		_mountain_props()
+		return
 	var nf := _pnoise(0.017, 2, 11)                    # forests
 	var nt := _pnoise(0.026, 2, 21)                    # thickets of bushes
 	var k := float(W * H) / float(TILE_W * TILE_H)
@@ -1138,8 +1228,28 @@ func _mud() -> void:
 
 # ---------- Rocky Mountain ----------
 
+# Mountain ranges: ridged noise (a ridge line follows every contour of the base noise), winding valleys cut between them and a wide
+# bowl of low ground round the castle.
+func _mountain_height(n: PackedFloat32Array) -> PackedFloat32Array:
+	var nv := _pnoise(0.0028, 2, 7)
+	var nc := _pnoise(0.013, 3, 13)                    # crags: small ridges on every slope
+	var med := _quantile(nv, 0.5)
+	var out := PackedFloat32Array()
+	out.resize(W * H)
+	for y in H:
+		for x in W:
+			var i := y * W + x
+			var hv := (1.0 - absf(n[i] * 2.0 - 1.0)) * 0.4 + n[i] * 0.6 + (1.0 - absf(nc[i] * 2.0 - 1.0)) * 0.2
+			var d := absf(nv[i] - med)
+			hv -= 0.2 * smoothstep(0.0, 1.0, clampf(1.0 - d / 0.085, 0.0, 1.0))
+			var dx := (float(x) - float(W) * 0.5) / (float(W) * 0.13)
+			var dy := (float(y) - float(H) * 0.5) / (float(W) * 0.13 * 0.7)
+			hv -= 0.9 * (1.0 - smoothstep(0.0, 1.0, sqrt(dx * dx + dy * dy)))
+			out[i] = hv
+	return _blur(out, 2)
+
 func _rocks() -> void:
-	var n1 := _pnoise(0.0065 if _map_mode else 0.012, 3, 1)
+	var n1 := _pnoise(0.0034 if _map_mode else 0.012, 3, 1)
 	var n2 := _pnoise(0.09, 2, 2)
 	var ni := _pnoise(0.025, 2, 4)
 	var h := _blur(_mix(n1, 0.85, n2, 0.15), 1)
@@ -1159,6 +1269,9 @@ func _rocks() -> void:
 		if nib[i] > qi:
 			lvl[i] = -1
 	if _map_mode:
+		h = _mountain_height(n1)
+		for i in W * H:
+			lvl[i] = 0                                        # the heights are painted from the smooth height, there are no cliffs and no water
 		_map_shape(lvl)
 		_map_ramps(lvl)
 		_map_roads(lvl)
@@ -1171,6 +1284,7 @@ func _rocks() -> void:
 		"shore": _pal(["8a8f98", "9aa0a8", "7c828c"]), "shore_t": 0.3,
 	})
 	if _map_mode:
+		_fld["aq"] = [_quantile(h, 0.27), _quantile(h, 0.46), _quantile(h, 0.7), _quantile(h, 0.86)]      # valley, foothills, rock, high rock, snow
 		_map_fields()
 		_map_props()
 		return

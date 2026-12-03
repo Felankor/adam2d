@@ -37,6 +37,7 @@ var shape: int = 0                        # which of a tree kind's three shapes 
 var _burning: bool = false               # a tree below 60% health has caught fire and burns on by itself
 const IGNITE_AT := 0.6                    # a tree catches fire below this share of its health ...
 const BURN_AT := 0.3                      # ... burns fiercely (and chars black) below this one, and bursts apart at zero
+var big: float = 1.0                     # a huge boulder of the mountains: its size, radius and health are this many times bigger
 var prop_id: int = -1                     # >= 0: a piece of the big map's scenery (see MapProps), the number says which one
 var _fuse_on: bool = false
 
@@ -68,10 +69,10 @@ static func make(k: String, th: int, level: int) -> Scenery:
 			s.max_hp = base_hp * 0.07
 	s.hp = s.max_hp
 	s.variant = randi() % 3
-	if th == 0 and (k == "tree" or k == "bush"):          # Greenland: five kinds of tree and the bush, each in three shapes (see TreeArt)
+	if (th == 0 and (k == "tree" or k == "bush")) or (th == 2 and k == "tree"):          # Greenland: five kinds of tree and the bush, each in three shapes (see TreeArt); the mountains grow spruces
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
-		var sp := TreeArt.pick(rng) if k == "tree" else 5
+		var sp := (TreeArt.pick(rng) if th == 0 else 1) if k == "tree" else 5
 		s.variant = sp
 		s.shape = rng.randi() % 3
 		var rs := rng.randf()
@@ -82,6 +83,17 @@ static func make(k: String, th: int, level: int) -> Scenery:
 	s.fall_dir = 1.0 if randf() < 0.5 else -1.0
 	s._seed = randf() * 20.0
 	return s
+
+# Makes a rock (or any piece) f times bigger: wider, and it takes more to break.
+func enlarge(f: float) -> void:
+	big = f
+	radius *= f
+	max_hp *= f * 1.6
+	hp = max_hp
+
+# Trees drawn from the baked models (Greenland and the mountain spruces).
+func art_tree() -> bool:
+	return theme == 0 or theme == 2
 
 # Which pieces a chapter grows (several of the same kind make it more common).
 static func kinds_for(th: int) -> Array:
@@ -105,37 +117,48 @@ static func clear_all() -> void:
 
 # Splash damage from a blast at pos (a rocket, an enemy shell, a barrel): full in the middle, half at the edge.
 static func blast(pos: Vector2, r: float, dmg: float) -> void:
-	for s in all.duplicate():
-		if not is_instance_valid(s):
-			continue
+	var reach := r + ALONG_REACH
+	var hits: Array = []
+	for cx in range(floori((pos.x - reach) / GCELL), floori((pos.x + reach) / GCELL) + 1):
+		for cy in range(floori((pos.y - reach) / GCELL), floori((pos.y + reach) / GCELL) + 1):
+			var cell: Variant = _grid.get(Vector2i(cx, cy))
+			if cell != null:
+				hits.append_array(cell as Array)                  # a copy: hitting a piece can remove it from its cell
+	for s in hits:
 		var sc := s as Scenery
-		if sc == null or sc.dead:
+		if sc == null or not is_instance_valid(sc) or sc.dead:
 			continue
 		var gap := pos.distance_to(sc.position) - sc.radius
 		if gap <= r:
 			sc.hit(dmg * (1.0 - 0.5 * clampf(gap / maxf(r, 1.0), 0.0, 1.0)))
 
-# The piece (if any) that a shot flying from a to b touches. Skips the ones in `skip`.
+# The piece (if any) that a shot flying from a to b touches (the nearest to a). Skips the ones in `skip`. Only the grid cells around
+# the segment are looked at: a hundred shots in the air against four hundred pieces would be forty thousand tests a frame.
+const ALONG_REACH := 150.0                   # the widest piece (a mountain-sized boulder) reaches this far from its middle
 static func along(a: Vector2, b: Vector2, margin: float, skip: Array) -> Scenery:
-	var mid := (a + b) * 0.5
-	var half := a.distance_to(b) * 0.5
-	for s in all:
-		if not is_instance_valid(s):
-			continue
-		var sc := s as Scenery
-		if sc == null or sc.dead:
-			continue
-		# cheap reject first: a piece far from this shot's path needs no exact test
-		var reach := half + sc.radius * 0.75 + margin
-		if mid.distance_squared_to(sc.position) > reach * reach:
-			continue
-		if skip.has(sc):
-			continue
-		var cp := Geometry2D.get_closest_point_to_segment(sc.position, a, b)
-		if cp.distance_to(sc.position) <= sc.radius * 0.75 + margin:
-			return sc
-	return null
-
+	var r := ALONG_REACH + margin
+	var c0x := floori((minf(a.x, b.x) - r) / GCELL)
+	var c0y := floori((minf(a.y, b.y) - r) / GCELL)
+	var c1x := floori((maxf(a.x, b.x) + r) / GCELL)
+	var c1y := floori((maxf(a.y, b.y) + r) / GCELL)
+	var best: Scenery = null
+	var best_d := INF
+	for cx in range(c0x, c1x + 1):
+		for cy in range(c0y, c1y + 1):
+			var cell: Variant = _grid.get(Vector2i(cx, cy))
+			if cell == null:
+				continue
+			for s in (cell as Array):
+				var sc := s as Scenery
+				if sc == null or sc.dead or not is_instance_valid(sc) or skip.has(sc):
+					continue
+				var cp := Geometry2D.get_closest_point_to_segment(sc.position, a, b)
+				if cp.distance_to(sc.position) <= sc.radius * 0.75 + margin:
+					var d := a.distance_squared_to(cp)
+					if d < best_d:
+						best_d = d
+						best = sc
+	return best
 func frac() -> float:
 	return clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
 
@@ -212,7 +235,7 @@ func _process_impl(delta: float) -> void:
 		if _dead_t >= RUBBLE_LIFE:
 			queue_free()
 			return
-	if kind == "tree" and theme == 0 and not dead:                 # a tree that is low on health catches fire and burns away
+	if kind == "tree" and art_tree() and not dead:                 # a tree that is low on health catches fire and burns away
 		if not _burning and hp < max_hp * IGNITE_AT:
 			_burning = true
 			Sfx.play("ignite", -6.0)
@@ -306,7 +329,7 @@ func _draw_impl() -> void:
 			_draw_plant(out, fl, hurt)
 		"bush":
 			_draw_bush(out, fl, hurt)
-	if hurt > 0.02:
+	if hurt > 0.02 and kind == "plant":      # the poison plant keeps a bar; everything else shows its damage by itself (smoke, fire, cracks, a lit fuse)
 		_draw_bar()
 
 func _draw_bar() -> void:
@@ -323,7 +346,7 @@ func _tint(c: Color, fl: float) -> Color:
 	return c.lerp(Color.WHITE, fl * 0.5)
 
 func _draw_tree(out: Color, fl: float, hurt: float) -> void:
-	if theme == 0:
+	if art_tree():
 		_draw_tree_art(fl, hurt)
 		return
 	var pal := _tree_pal()
@@ -506,7 +529,7 @@ func _draw_rock(out: Color, fl: float, hurt: float) -> void:
 	var rt := Color.WHITE.lerp(Color(0.7, 0.66, 0.62), hurt * 0.5).lerp(Color.WHITE, fl * 0.5)
 	var rflip := -1.0 if fall_dir < 0.0 else 1.0
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(rflip, 1.0))
-	draw_texture_rect(RockArt.tex(theme, variant, lit, dk), Rect2(Vector2(-RockArt.W * 0.5 * RockArt.PIXEL, -RockArt.GY * RockArt.PIXEL), Vector2(RockArt.W, RockArt.H) * RockArt.PIXEL), false, rt)
+	draw_texture_rect(RockArt.tex(theme, variant, lit, dk), Rect2(Vector2(-RockArt.W * 0.5 * RockArt.PIXEL, -RockArt.GY * RockArt.PIXEL) * big, Vector2(RockArt.W, RockArt.H) * RockArt.PIXEL * big), false, rt)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if hurt > 0.5:
 		_draw_smoke(Vector2(0.0, -radius * 0.6), hurt * 0.6)

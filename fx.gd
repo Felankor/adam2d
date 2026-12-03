@@ -235,6 +235,8 @@ func _draw_impl() -> void:
 			for i in 7:
 				var fa := -PI * 0.5 + (float(i) - 3.0) * 0.38
 				var fl := (20.0 + 26.0 * float((i * 5) % 3)) * power * ig * a
+				if fl < 1.5 or a < 0.08:
+					continue                             # a flame that has shrunk to a line cannot be triangulated
 				var b := Vector2(cos(fa), sin(fa)) * 8.0 * power
 				var tip := b + Vector2(cos(fa), sin(fa)) * fl
 				var side := Vector2(-sin(fa), cos(fa)) * 5.0 * power * a

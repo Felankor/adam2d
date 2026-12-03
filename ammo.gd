@@ -6,6 +6,8 @@ extends RefCounted
 #   Blast Rounds     - a small explosion on every hit               Incendiary (Fire) / Frost (Ice) - the two elements, you pick one
 #   Scorched Earth   - burning mobs leave a fire field when they die   Glass Shards - frozen mobs burst into ice shards when they die
 const IDS := ["ap_pierce", "ap_split", "ap_blast", "ap_fire", "ap_ember", "ap_frost", "ap_shatter", "ap_poison", "ap_plague", "ap_static"]
+# The Void Gun has Radiation of its own: the other elements (and the cards that build on them) are dropped when it comes, and not offered while it is in your hands.
+const NON_VOID := ["ap_fire", "ap_ember", "ap_frost", "ap_shatter", "ap_static"]
 const ELEMENT_BONUS := 0.10        # each element card: +10% damage on every shot
 const BURN_DPS := 0.3              # burn damage per second = 30% of the hit, per Incendiary card
 const BURN_TIME := 3.0
@@ -32,6 +34,8 @@ static func of(b: Base) -> Dictionary:
 	for id in IDS:
 		if (id == "ap_poison" or id == "ap_plague") and b.weapon_tier != 5:
 			continue                                      # Radiation belongs to the Void Gun alone
+		if b.weapon_tier == 5 and NON_VOID.has(id):
+			continue                                      # and the Void Gun fires no other element
 		var n := b.stacks(str(id))
 		if n > 0:
 			a[id] = n

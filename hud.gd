@@ -110,6 +110,8 @@ func _check_crit(delta: float) -> void:
 			_shards.remove_at(j)
 		j -= 1
 
+var _part_flip: bool = false
+
 func _process(delta: float) -> void:
 	var _pt := Time.get_ticks_usec()
 	_process_impl(delta)
@@ -139,9 +141,11 @@ func _process_impl(delta: float) -> void:
 		_en_prev = er
 		_check_crit(delta)
 	queue_redraw()
-	for id in _parts:
-		if (_parts[id] as HudPart).visible:
-			(_parts[id] as HudPart).queue_redraw()
+	_part_flip = not _part_flip
+	if _part_flip:                                  # the movable parts are repainted every second frame (30 Hz is smooth enough for bars)
+		for id in _parts:
+			if (_parts[id] as HudPart).visible:
+				(_parts[id] as HudPart).queue_redraw()
 
 # FPS and the "1% low" (the average of the slowest 1% of the last ~600 frames).
 func _update_fps(delta: float) -> void:

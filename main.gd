@@ -2205,7 +2205,7 @@ func _on_scenery_broke(sc: Scenery) -> void:
 		"tree":
 			_add_shake(4.0)
 			Sfx.play("tree_fall")
-			if sc.theme == 0:                                  # Greenland: the tree bursts apart (it does not fall)
+			if sc.art_tree():                                # Greenland: the tree bursts apart (it does not fall)
 				Fx.spawn(self, "wood_burst", p + Vector2(0.0, -sc.radius * 1.1), TreeArt.leaf_color(sc.variant), "burn" if sc._burning else "", sc.radius / 30.0, 1.0, true)
 				_crush_mobs(p, 120.0, 30.0 + 6.0 * float(sc.lvl))
 			else:
@@ -2626,7 +2626,7 @@ func _on_hire(kind: String) -> void:
 # ---------- Input: Esc menu, pause, shop, skills ----------
 
 # --- Debug switches for finding what costs frame time (watch the window title and the FPS counter) ---
-#  F6 weather  F7 backdrop  F8 hide enemies  F9 freeze enemies  F10 HUD  F4 ship wakes+markers
+#  F11 weather  F12 backdrop  ScrollLock hide enemies  F9 freeze enemies  F10 HUD  F4 ship wakes+markers  (F5-F8 belong to the Godot editor)
 # Test helpers (debug builds only):  F2 fill the Electrocharge bar  F3 call this chapter's boss  PageUp +1 level
 #  PageDown clear the wave and go on  Insert +100000 gold  End god mode (the window title shows it)
 var _dbg: Dictionary = {}
@@ -2645,16 +2645,16 @@ func _debug_key(k: int) -> bool:
 			Enemy.dbg_no_extras = not Enemy.dbg_no_extras
 			name = "extras"
 			_dbg[name] = Enemy.dbg_no_extras
-		KEY_F6:
+		KEY_F11:
 			var wl := weather.get_parent() as CanvasLayer
 			wl.visible = not wl.visible
 			name = "weather"
 			_dbg[name] = not wl.visible
-		KEY_F7:
+		KEY_F12:
 			backdrop.visible = not backdrop.visible
 			name = "backdrop"
 			_dbg[name] = not backdrop.visible
-		KEY_F8:
+		KEY_SCROLLLOCK:
 			var hide := not bool(_dbg.get("hidden", false))
 			for n in get_tree().get_nodes_in_group("enemies"):
 				(n as CanvasItem).visible = not hide
@@ -2801,6 +2801,9 @@ func _debug_key(k: int) -> bool:
 				"rain": base.rain_time = 20.0
 				"swarm": base.swarm_time = 20.0
 			name = "fx " + str(fx_ids[fi])
+		KEY_CAPSLOCK:
+			_draw_breakdown()                                         # logs what each kind of node costs in draw calls and frame time (DRAWBREAKDOWN)
+			name = "breakdown"
 		KEY_END:
 			_dbg["god"] = not bool(_dbg.get("god", false))                  # the castle cannot die
 			name = "god"
@@ -2812,6 +2815,72 @@ func _debug_key(k: int) -> bool:
 			t += " " + str(key)
 	DisplayServer.window_set_title(t)
 	return true
+
+# Hides one kind of node at a time (mobs, effects, shots, scenery, fire, HUD) and logs the draw calls and the frame time of what is
+# left: DRAWBREAKDOWN in the play log. Press CapsLock in the middle of a busy fight; it takes about 4 seconds and the game keeps running.
+func _draw_breakdown() -> void:
+	if bool(_dbg.get("bd_run", false)):
+		return
+	_dbg["bd_run"] = false
+	var groups := {"mobs": [], "fx": [], "shots": [], "scenery": [], "fire": [], "hud": []}
+	for n: Node in find_children("*", "CanvasItem", true, false):
+		if not (n as CanvasItem).visible:
+			continue                                       # only what is shown: a hidden menu or editor must not be switched on afterwards
+		if n is Enemy:
+			(groups["mobs"] as Array).append(n)
+		elif n is Fx:
+			(groups["fx"] as Array).append(n)
+		elif n is Projectile:
+			(groups["shots"] as Array).append(n)
+		elif n is Scenery:
+			(groups["scenery"] as Array).append(n)
+		elif n is FirePatch:
+			(groups["fire"] as Array).append(n)
+		elif n is Hud:
+			(groups["hud"] as Array).append(n)
+			for c: Node in n.get_children():                                  # every HUD piece on its own as well
+				if c is CanvasItem:
+					groups["hud/%s" % ((c as HudPart).id if c is HudPart else str(c.name))] = [c]
+		else:
+			var scr := n.get_script() as Script                              # everything else, by its class
+			var cn: String = str(scr.get_global_name()) if scr != null and str(scr.get_global_name()) != "" else n.get_class()
+			var key := "other/%s" % cn
+			if not groups.has(key):
+				groups[key] = []
+			(groups[key] as Array).append(n)
+	_dbg["bd_run"] = true
+	# one group at a time: the draw calls of a frame with it hidden, between two frames with everything shown (the fight changes
+	# from frame to frame, so the same group is compared with the average of the frames before and after it)
+	var rows: Array = []
+	var base_sum := 0.0
+	for g in groups.keys():
+		var list: Array = groups[g]
+		if list.is_empty():
+			continue
+		var b0 := await _bd_calls()
+		for n in list:
+			if is_instance_valid(n):
+				(n as CanvasItem).visible = false
+		var hidden := await _bd_calls()
+		for n in list:
+			if is_instance_valid(n):
+				(n as CanvasItem).visible = true
+		var b1 := await _bd_calls()
+		var base := (b0 + b1) * 0.5
+		base_sum += base
+		rows.append([str(g), list.size(), int(round(base - hidden)), int(round(base))])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return int(a[2]) > int(b[2]))
+	var out := "draw calls each group costs (frame with all shown minus frame without it):"
+	for r: Array in rows:
+		out += " | %s(%d) %d of %d" % [r[0], r[1], r[2], r[3]]
+	_dbg["bd_run"] = false
+	PlayLog.event("DRAWBREAKDOWN", out)
+
+# The draw calls of the last frame, after letting two frames pass.
+func _bd_calls() -> float:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 
 const STORM_COST := 40.0                     # Electrocharge a Storm Field costs
 var _storm_aim: StormField = null          # the aiming ring while the Storm Field key is armed

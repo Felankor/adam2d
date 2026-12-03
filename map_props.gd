@@ -10,7 +10,7 @@ extends RefCounted
 const SPAWN_R := 1900.0
 const FREE_R := 2500.0
 const CELL := 512.0
-const KINDS := {"t": "tree", "b": "bush", "r": "rock"}
+const KINDS := {"t": "tree", "b": "bush", "r": "rock", "R": "rock", "M": "rock"}      # R: a big boulder, M: a mountain-sized one
 
 static var _kind: PackedStringArray = PackedStringArray()
 static var _pos: PackedVector2Array = PackedVector2Array()
@@ -100,6 +100,10 @@ static func tick(parent: Node, centre: Vector2, th: int, level: int, on_broke: C
 					continue
 				var sc := Scenery.make(str(KINDS.get(_kind[id], "tree")), th, level)
 				sc.position = _pos[id]
+				if _kind[id] == "R":
+					sc.enlarge(2.0)
+				elif _kind[id] == "M":
+					sc.enlarge(3.4)
 				sc.prop_id = id
 				sc.broke.connect(mark_dead)
 				sc.broke.connect(on_broke)

@@ -4,7 +4,7 @@ extends Node2D
 # Left where a burning mob dies (Scorched Earth): a field of fire on the ground. Every mob that crosses it catches fire,
 # and a mob that dies burning leaves a new field. Drawn flat in the castle's tilted camera angle.
 const SQ := 0.82
-const MAX_ALIVE := 8
+const MAX_ALIVE := 5
 const TICK := 0.35
 
 var radius: float = 95.0
@@ -61,7 +61,7 @@ var _spots: Array = []
 
 func _build_spots() -> void:
 	# flame positions are fixed for the life of the field: worked out (and sorted back to front) once
-	var n := 16
+	var n := 10
 	for i in n:
 		var an := _seed + float(i) * 2.399
 		var d := radius * 0.88 * sqrt((float(i) + 0.5) / float(n))

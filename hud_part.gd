@@ -12,7 +12,9 @@ func _ready() -> void:
 func _draw() -> void:
 	var _pt := Time.get_ticks_usec()
 	_draw_impl()
-	Prof.add("hud_part.draw", Time.get_ticks_usec() - _pt)
+	var _dt := Time.get_ticks_usec() - _pt
+	Prof.add("hud_part.draw", _dt)
+	Prof.add("hudp." + id, _dt)
 
 func _draw_impl() -> void:
 	if hud != null:
