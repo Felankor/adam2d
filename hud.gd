@@ -1118,7 +1118,7 @@ func _draw_skills(s: Vector2) -> void:
 				var fill_h := SLOT * (1.0 - cd / base.skill_cd_max[i])
 				ci.draw_rect(Rect2(r.position.x, r.end.y - fill_h, SLOT, fill_h), Color(1, 1, 1, 0.12))
 				if cd_on:
-					_tx(Vector2(r.position.x, r.get_center().y + 9.0), str(ceili(cd)), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 6, Color.BLACK)
+					_tx(Vector2(r.position.x, r.get_center().y + 9.0), str(ceili(cd)), 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 3, Color.BLACK)     # a 6 px outline filled the counter of the 0 ("40" read as "4U")
 			if active:
 				_text(r.position + Vector2(8, SLOT - 6), "%.1f" % active_time, 18, active_col.lightened(0.4))
 			if id == "repair":
@@ -1203,7 +1203,7 @@ func _draw_storm_slot(s: Vector2) -> void:
 		ci.draw_rect(r, Color(0, 0, 0, 0.6))
 		var fill_h := SLOT * (1.0 - cd / maxf(base.storm_cd_max, 1.0))
 		ci.draw_rect(Rect2(r.position.x, r.end.y - fill_h, SLOT, fill_h), Color(1, 1, 1, 0.12))
-		_tx(Vector2(r.position.x, r.get_center().y + 9.0), str(ceili(cd)), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 6, Color.BLACK)
+		_tx(Vector2(r.position.x, r.get_center().y + 9.0), str(ceili(cd)), 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 3, Color.BLACK)     # a 6 px outline filled the counter of the 0 ("40" read as "4U")
 	if cd <= 0.0:
 		ci.draw_rect(r.grow(-6.0), Color(0.5, 0.85, 1.0, 0.05 + 0.05 * (0.5 + 0.5 * sin(_t * 3.0))))
 	PixelUI.slot_frame(ci, r, Color(0.55, 0.85, 1.0) if cd <= 0.0 else Color(0.4, 0.3, 0.2), Color(0.55, 0.9, 1.0) if cd <= 0.0 else Color(0.35, 0.2, 0.2), (0.5 + 0.5 * sin(_t * 3.0)) if cd <= 0.0 else 0.0)

@@ -297,6 +297,7 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	pause_menu.resume_requested.connect(_close_pause_menu)
 	pause_menu.save_requested.connect(_save_game)
+	pause_menu.save_to_slot_requested.connect(_save_to_slot)
 	pause_menu.quit_requested.connect(_on_pause_quit)
 	layer.add_child(pause_menu)
 
@@ -400,6 +401,12 @@ func _save_game() -> void:
 		Sfx.play("powerup")
 		pause_menu.set_status(Loc.t("Saved: castle, gold and items."))
 		return
+	pause_menu.open_save_slots()          # the wave mode: pick the slot (and a name) to save into
+
+# The Save window picked a slot: the running game moves into it (autosave keeps writing there from now on).
+func _save_to_slot(slot: int, save_name: String) -> void:
+	GameState.current_slot = slot
+	GameState.save_name = save_name
 	var data := _make_save_data()
 	if GameState.write_save(data):
 		Sfx.play("powerup")
@@ -2896,6 +2903,10 @@ const STORM_COST := 40.0                     # Electrocharge a Storm Field costs
 var _storm_aim: StormField = null          # the aiming ring while the Storm Field key is armed
 
 func _input(event: InputEvent) -> void:
+	# a text field (a save's name) owns the keyboard: P, I, Tab, the skill keys and the debug keys are letters then
+	var focus := get_viewport().gui_get_focus_owner() as LineEdit
+	if focus != null and focus.editable and focus.is_visible_in_tree():
+		return
 	var dk := event as InputEventKey
 	if dk != null and dk.pressed and not dk.echo and OS.is_debug_build() and _debug_key(int(dk.keycode)):
 		return
@@ -3257,6 +3268,17 @@ func _on_base_destroyed() -> void:
 	info += "\n" + Loc.t("Kills: %d   Gold earned: %d   Play time: %s") % [stat_kills, stat_gold, _fmt_time(stat_time)]
 	gameover_menu.base_ref = base
 	get_tree().create_timer(4.0).timeout.connect(gameover_menu.open.bind(info, Loc.t("Return to the Hub") if (map_run != null or in_dungeon) else Loc.t("Retry Wave %d") % level))
+
+# The status line and the info plaque keep text that was translated when it was made: make it again after a language change
+# (the game is usually paused in the Settings then, so the next frame would not do it).
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_TRANSLATION_CHANGED or hud == null or base == null:
+		return
+	if hub_field != null:
+		_map_status = Loc.t("Safe harbour: no enemies here")
+	elif map_run != null:
+		_update_map_status()
+	_update_label()
 
 # Game-over text stays on the info label; everything else is a pop-up notification.
 func _say(text: String, seconds: float) -> void:

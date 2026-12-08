@@ -4,6 +4,7 @@ extends Control
 # Opened with Esc while playing: Resume, Save, Settings, Help, Quit to Main Menu.
 signal resume_requested
 signal save_requested
+signal save_to_slot_requested(slot: int, save_name: String)     # a slot (and a name for it) was picked in the Save window
 signal quit_requested
 signal edit_hud_requested
 
@@ -14,6 +15,7 @@ var _status: Label
 var _quit_btn: Button
 var _settings: SettingsPanel
 var _help: HelpPanel
+var _slots: SaveSlotsPanel
 var _quit_armed: bool = false
 var _quit_text: String = "Quit to Main Menu"
 var _quit_armed_text: String = "Click again to confirm"
@@ -78,9 +80,17 @@ func _ready() -> void:
 	_help.back_pressed.connect(_show_main)
 	holder.add_child(_help)
 
+	_slots = SaveSlotsPanel.new()
+	_slots.visible = false
+	_slots.back_pressed.connect(_show_main)
+	_slots.slot_picked.connect(func(slot: int, save_name: String) -> void:
+		_show_main()
+		save_to_slot_requested.emit(slot, save_name))
+	holder.add_child(_slots)
+
 const BUTTON_TIPS := {
 	"Resume": "Closes this menu and goes back to the game.",
-	"Save": "Saves your castle, gold and items.",
+	"Save": "Saves the game. Pick a slot and give the save a name.",
 	"Settings": "Graphics, sound, controls and the HUD editor.",
 	"Help": "How the game works: controls, weapons, enemies and more.",
 	"Quit to Main Menu": "Leaves the game for the main menu. Click twice to confirm.",
@@ -115,10 +125,17 @@ func close() -> void:
 
 # Returns true if it handled "back" itself (closing the settings page).
 func go_back() -> bool:
-	if _settings.visible or _help.visible:
+	if _settings.visible or _help.visible or _slots.visible:
 		_show_main()
 		return true
 	return false
+
+# The Save window: pick the slot to save the running game into, and a name for it.
+func open_save_slots() -> void:
+	_reset_quit()
+	_main_box.visible = false
+	_slots.open("save", "Save the game in which slot?")
+	_slots.visible = true
 
 # Hub and map modes name the quit button differently.
 func configure_quit(text: String, armed_text: String) -> void:
@@ -134,6 +151,7 @@ func set_status(text: String) -> void:
 func _show_main() -> void:
 	_settings.visible = false
 	_help.visible = false
+	_slots.visible = false
 	_main_box.visible = true
 	_reset_quit()
 

@@ -27,8 +27,8 @@ func _ready() -> void:
 	_panel = PanelContainer.new()
 	_panel.theme = PixelUI.theme()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := PixelUI.box(Color(0.06, 0.04, 0.03, 0.97), PixelUI.BRONZE)
-	sb.set_content_margin_all(24)
+	var sb := PixelUI.slim(Color(0.06, 0.04, 0.03, 0.97), PixelUI.BRONZE)       # the slim frame: the window frame was 21 px thick here and ate the text's room
+	sb.set_content_margin_all(18)
 	_panel.add_theme_stylebox_override("panel", sb)
 	_panel.visible = false
 	add_child(_panel)

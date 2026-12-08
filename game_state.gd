@@ -7,7 +7,9 @@ const SAVE_VERSION := 6
 
 # Every save lives in its own slot file under user://saves/, so starting a new game can never
 # overwrite another slot. Each slot keeps a rolling backup (.bak) of its previous save.
-const SLOT_COUNT := 3
+const SLOT_COUNT := 8
+const MAX_NAME := 20                         # longest save name (the slot cards must show it on one line)
+static var save_name: String = ""            # the name of the running game's save ("" = the default "Slot N"); autosave keeps it
 static var SAVE_DIR: String = DevData.p("saves")                    # user://dev/saves in a test run (see DevData)
 static var LEGACY_PATH: String = DevData.p("savegame.json")
 static var LEGACY_BAK: String = DevData.p("savegame.bak")
@@ -56,6 +58,13 @@ static func write_save(data: Dictionary) -> bool:
 	var i := current_slot
 	if i < 0 or i >= SLOT_COUNT:
 		return false
+	if save_name != "":
+		data["name"] = save_name
+	else:
+		data.erase("name")
+	return _write_slot(i, data)
+
+static func _write_slot(i: int, data: Dictionary) -> bool:
 	var f := FileAccess.open(_tmp(i), FileAccess.WRITE)
 	if f == null:
 		return false
@@ -102,8 +111,42 @@ static func slot_info(i: int) -> Dictionary:
 	if ctype != "" and not CastleType.valid(ctype):
 		ctype = ""
 	var castle_lv := maxi(int(bd.get("xp_level", 1)), 1)
+	var st := d.get("stats", {}) as Dictionary
 	# "tier" is the castle's look (it follows the castle level), "ctype" its build; the slot list draws a preview from them
-	return {"level": int(d.get("level", 1)), "difficulty": clampi(int(d.get("difficulty", 0)), 0, 1), "time": t, "ctype": ctype, "castle_level": castle_lv, "tier": Base.tier_of_level(castle_lv)}
+	return {"level": int(d.get("level", 1)), "difficulty": clampi(int(d.get("difficulty", 0)), 0, 1), "time": t, "ctype": ctype, "castle_level": castle_lv, "tier": Base.tier_of_level(castle_lv),
+		"name": clean_name(str(d.get("name", ""))), "play_time": int(float(st.get("time", 0.0)))}
+
+# What a save is called in the lists: the name the player gave it, else "Slot N".
+static func display_name(i: int, info: Dictionary) -> String:
+	var n := str(info.get("name", ""))
+	return n if n != "" else "%s %d" % [Loc.t("Slot"), i + 1]
+
+# A name as typed by the player, made safe: no control characters, single spaces, at most MAX_NAME letters.
+static func clean_name(s: String) -> String:
+	var out := ""
+	for ch in s.strip_edges():
+		if ch.unicode_at(0) >= 32:
+			out += ch
+	while out.contains("  "):
+		out = out.replace("  ", " ")
+	return out.substr(0, MAX_NAME).strip_edges()
+
+# Gives a saved slot a new name (an empty name goes back to "Slot N"). Works on the file, so it needs no running game.
+static func rename_slot(i: int, new_name: String) -> bool:
+	var d := read_slot(i)
+	if d.is_empty():
+		return false
+	var n := clean_name(new_name)
+	if n == "":
+		d.erase("name")
+	else:
+		d["name"] = n
+	if i == current_slot:
+		save_name = n
+	return _write_slot(i, d)
+
+static func play_time_text(sec: int) -> String:
+	return "%d:%02d:%02d" % [sec / 3600, (sec / 60) % 60, sec % 60]
 
 static func time_text(unix: int) -> String:
 	if unix <= 0:
@@ -132,6 +175,7 @@ static func delete_slot(i: int) -> void:
 				DirAccess.remove_absolute(p)         # else it would be copied into slot 1 again
 	if current_slot == i:
 		current_slot = -1
+		save_name = ""
 
 # Brings an older save up to the current format with safe defaults (so old saves keep working).
 static func migrate(d: Dictionary) -> Dictionary:

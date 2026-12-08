@@ -63,23 +63,107 @@ static func _radius_of(sp: int) -> float:
 		5: return 26.0
 	return 42.0
 
+static func _key(sp: int, shape: int, size: int) -> int:
+	return sp * 100 + clampi(size, 0, 2) * 10 + shape % 3
+
+# Paints one tree into an Image. Touches no shared state, so it is safe to run on a worker thread.
+static func _make_image(sp: int, shape: int, size: int) -> Image:
+	var key := _key(sp, shape, size)
+	var cv := _paint(sp, shape % 3, clampi(size, 0, 2))
+	_rough(cv.img, key)
+	cv.outline()
+	_soft_outline(cv.img)
+	_base_grass(cv.img, key)
+	return cv.img
+
 static func tex(sp: int, shape: int, size: int = 1) -> Texture2D:
-	var key := sp * 100 + clampi(size, 0, 2) * 10 + shape % 3
+	var key := _key(sp, shape, size)
 	if not _cache.has(key):
-		var cv := _paint(sp, shape % 3, clampi(size, 0, 2))
-		_rough(cv.img, key)
-		cv.outline()
-		_soft_outline(cv.img)
-		_base_grass(cv.img, key)
-		_cache[key] = ImageTexture.create_from_image(cv.img)
+		_tmutex.lock()
+		var img: Image = _timgs.get(key, null)          # painted already by the background workers?
+		_timgs.erase(key)
+		_tmutex.unlock()
+		if img == null:
+			img = _make_image(sp, shape, size)
+		_cache[key] = ImageTexture.create_from_image(img)
 	return _cache[key]
 
-# Paints every tree at load time (about a second), so no tree has to be painted while the game runs.
-static func warm() -> void:
+# ---------- painting in the background ----------
+# All 54 trees (6 kinds x 3 sizes x 3 shapes) take about three seconds to paint, which used to freeze the window when a
+# game started. Now the menu starts painting them on the worker threads (the thread pool spreads them over every CPU core),
+# and the loading screen waits for the rest. Textures are made on the main thread (pump), the painting is not.
+const COUNT := 54
+
+static var _tmutex := Mutex.new()
+static var _timgs: Dictionary = {}              # key -> painted Image, waiting for the main thread to make its texture
+static var _started: bool = false
+
+static func _job(sp: int, shape: int, size: int) -> void:
+	var img := _make_image(sp, shape, size)
+	_tmutex.lock()
+	_timgs[_key(sp, shape, size)] = img
+	_tmutex.unlock()
+
+# Starts painting every tree on the worker threads (call it once, while a menu is showing).
+static func start_prewarm() -> void:
+	if _started:
+		return
+	_started = true
+	CastleArt._pals()                       # fill the shared palettes here, not from a worker thread (same as MobArt.prewarm)
 	for sp in 6:
 		for sz in 3:
 			for sh in 3:
-				tex(sp, sh, sz)
+				WorkerThreadPool.add_task(_job.bind(sp, sh, sz), false, "tree sprite")
+
+# Main thread: turns finished images into textures (a few per call, so no frame takes long).
+static func pump(max_n: int = 6) -> void:
+	for i in max_n:
+		var key := -1
+		var img: Image = null
+		_tmutex.lock()
+		for k: int in _timgs:
+			key = k
+			img = _timgs[k]
+			break
+		if img != null:
+			_timgs.erase(key)
+		_tmutex.unlock()
+		if img == null:
+			return
+		if not _cache.has(key):
+			_cache[key] = ImageTexture.create_from_image(img)
+
+# 0..1: how many of the trees are painted.
+static func progress() -> float:
+	_tmutex.lock()
+	var waiting := _timgs.size()
+	_tmutex.unlock()
+	return clampf(float(_cache.size() + waiting) / float(COUNT), 0.0, 1.0)
+
+# True when every tree has its texture (nothing is left to wait for).
+static func is_ready() -> bool:
+	return _cache.size() >= COUNT
+
+# True while painting is under way or its results wait to be turned into textures.
+static func is_busy() -> bool:
+	return _started and _cache.size() < COUNT
+
+# Every tree, now. Normally the background painting is done by the time this is called and it returns at once; if not,
+# it waits for the workers (this is the safety net: the game never draws a tree that is not there).
+static func warm() -> void:
+	start_prewarm()
+	var t0 := Time.get_ticks_msec()
+	while _cache.size() < COUNT:
+		pump(64)
+		if _cache.size() >= COUNT:
+			break
+		if Time.get_ticks_msec() - t0 > 20000:         # a worker never answered: paint the rest here
+			for sp in 6:
+				for sz in 3:
+					for sh in 3:
+						tex(sp, sh, sz)
+			break
+		OS.delay_msec(2)
 
 static func _hash(x: int, y: int, seed: int) -> float:
 	return fposmod(sin(float(x) * 12.9898 + float(y) * 78.233 + float(seed) * 3.17) * 43758.5453, 1.0)

@@ -53,14 +53,16 @@ func _draw() -> void:
 	_draw_preview(Vector2(cx, ground), col)
 	# text: the name shrinks until it fits, the blurb is the play style only (the card list is in the tooltip)
 	var name_col := Color(1.0, 0.92, 0.7) if not locked else Color(0.7, 0.7, 0.76)
-	var nm := CastleType.cname(id)
+	var nm := Loc.t(CastleType.cname(id))         # drawn text is not translated by Godot: every string goes through Loc.t
 	var nfs := PixelUI.mfs(26)
 	while nfs > 14 and f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > size.x - 20.0:
 		nfs -= 1
 	draw_string_outline(f, Vector2(10.0, 236.0), nm, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20.0, nfs, 6, Color.BLACK)
 	draw_string(f, Vector2(10.0, 236.0), nm, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20.0, nfs, name_col)
-	var full := str(d["blurb"])
+	var full := Loc.t(str(d["blurb"]))
 	var cut := full.find("Cards:")
+	if cut < 0:
+		cut = full.find("Kartlar:")
 	var shown := (full.substr(0, cut) if cut > 0 else full).strip_edges()
 	var bcol := Color(0.9, 0.92, 0.96) if not locked else Color(0.62, 0.64, 0.7)
 	var fs := PixelUI.mfs(19)
@@ -77,7 +79,7 @@ func _draw() -> void:
 	if locked:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.03, 0.55))
 		_draw_lock(Vector2(cx, 96.0))
-		var msg := "Finish the game to unlock" if next_up else "Locked"
+		var msg := Loc.t("Finish the game to unlock") if next_up else Loc.t("Locked")
 		var mc := Color(1.0, 0.85, 0.4) if next_up else Color(0.7, 0.7, 0.75)
 		var mfs_ := PixelUI.mfs(18)
 		var mlines := _wrap(f, msg, mfs_, size.x - 24.0)       # "Finish the game to unlock" used to be cut off on one line
@@ -87,8 +89,9 @@ func _draw() -> void:
 			draw_string(f, Vector2(8.0, my), ml, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, mfs_, mc)
 			my += float(mfs_) * 1.3
 	elif hot:
-		draw_string_outline(f, Vector2(8.0, 384.0), "Click to choose", HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, PixelUI.mfs(18), 4, Color.BLACK)
-		draw_string(f, Vector2(8.0, 384.0), "Click to choose", HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, PixelUI.mfs(18), Color(1.0, 0.9, 0.5))
+		var pick_txt := Loc.t("Click to choose")
+		draw_string_outline(f, Vector2(8.0, 384.0), pick_txt, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, PixelUI.mfs(18), 4, Color.BLACK)
+		draw_string(f, Vector2(8.0, 384.0), pick_txt, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, PixelUI.mfs(18), Color(1.0, 0.9, 0.5))
 
 func _wrap(f: Font, text: String, fs: int, avail: float = -1.0) -> PackedStringArray:
 	var limit := avail if avail > 0.0 else size.x - 22.0

@@ -7,6 +7,8 @@ var _diff_box: VBoxContainer
 var _slot_box: VBoxContainer
 var _castle_box: VBoxContainer
 var _new_diff: int = 0
+var _slot_mode: String = "load"      # what the slot list is open for: "load" a save or "new" game
+var _slots: SaveSlotsPanel
 const K := 1.0                     # launcher size factor (buttons, text, logo)
 const PAGE_W := 860.0               # panel width: about 45% of the screen so the castle painting stays visible
 const MAIN_BTN_W := 480.0           # main-menu and Back buttons: narrower than the panel and centred
@@ -25,6 +27,7 @@ func _ready() -> void:
 	GameState.hub_mode = false
 	PixelUI.setup(get_tree())
 	MobArt.prewarm()
+	TreeArt.start_prewarm()              # paint the trees of the big maps now, while the menu is showing (about a second on the worker threads)
 	Settings.load_and_apply()
 	Cursors.set_mode(Cursors.Mode.ARROW)
 
@@ -90,10 +93,7 @@ func _ready() -> void:
 	_diff_box.add_theme_constant_override("separation", 12)
 	_diff_box.visible = false
 	stack.add_child(_diff_box)
-	_diff_box.add_child(PixelTitle.make("Choose your difficulty", int(30 * K)))
-	_diff_box.add_child(_button2("Beginner", Loc.t("The standard experience"), _pick_difficulty.bind(0), 700.0))
-	_diff_box.add_child(_button2("I Hate Myself", Loc.t("Denser waves, more rivals, double gold"), _pick_difficulty.bind(1), 700.0))
-	_diff_box.add_child(_button("Back", _show_main, MAIN_BTN_W))
+	_build_diff()
 
 	# ----- castle type (the build you start with) -----
 	_castle_box = VBoxContainer.new()
@@ -106,6 +106,15 @@ func _ready() -> void:
 	_slot_box.add_theme_constant_override("separation", 12)
 	_slot_box.visible = false
 	stack.add_child(_slot_box)
+	_slots = SaveSlotsPanel.new()
+	_slots.slot_picked.connect(_on_slot_picked)
+	_slots.back_pressed.connect(func() -> void:
+		if _slot_mode == "load":
+			_show_main()
+		else:
+			_open_castle_select())
+	_slots.changed.connect(_build_main)           # the Continue button follows the saves
+	_slot_box.add_child(_slots)
 
 	# ----- settings -----
 	_settings = SettingsPanel.new()
@@ -167,6 +176,25 @@ func _button(text: String, handler: Callable, width: float = 0.0) -> Button:
 		b.pressed.connect(handler)
 	return b
 
+func _build_diff() -> void:
+	for c in _diff_box.get_children():
+		_diff_box.remove_child(c)
+		c.queue_free()
+	_diff_box.add_child(PixelTitle.make("Choose your difficulty", int(30 * K)))
+	_diff_box.add_child(_button2("Beginner", Loc.t("The standard experience"), _pick_difficulty.bind(0), 700.0))
+	_diff_box.add_child(_button2("I Hate Myself", Loc.t("Denser waves, more rivals, double gold"), _pick_difficulty.bind(1), 700.0))
+	_diff_box.add_child(_button("Back", _show_main, MAIN_BTN_W))
+
+# The pages are built with already translated text (buttons with two lines, "Slot 1 - Wave 22"), which cannot be translated
+# again by itself: when the language changes, build the pages that are made of such text once more.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_TRANSLATION_CHANGED or _main_box == null or _diff_box == null:
+		return
+	_build_main()
+	_build_diff()
+	if _castle_box.visible:
+		_open_castle_select()                 # (the slot list builds itself again, see SaveSlotsPanel)
+
 func _build_main() -> void:
 	for c in _main_box.get_children():
 		_main_box.remove_child(c)
@@ -174,13 +202,18 @@ func _build_main() -> void:
 	var newest := GameState.newest_slot()
 	if newest >= 0:
 		var info := GameState.slot_info(newest)
-		var sub := "%s %d - %s %d - %s" % [Loc.t("Slot"), newest + 1, Loc.t("Wave"), int(info["level"]), Loc.t(GameState.DIFFICULTY_NAMES[int(info["difficulty"])])]
+		var sub := "%s  -  %s %d" % [GameState.display_name(newest, info), Loc.t("Wave"), int(info["level"])]
 		_main_box.add_child(_button2("Continue", sub, _load_slot.bind(newest), MAIN_BTN_W))
 		_main_box.add_child(_button("Load Game", _open_slots.bind("load"), MAIN_BTN_W))
 	_main_box.add_child(_button("New Game", _on_new_game, MAIN_BTN_W))
 	_main_box.add_child(_button2("The Hub", Loc.t("New mode"), _on_expedition, MAIN_BTN_W))
 	_main_box.add_child(_button("Settings", _on_settings, MAIN_BTN_W))
 	_main_box.add_child(_button("Quit", _on_quit, MAIN_BTN_W))
+
+# The finished trees become textures here, a few per frame, until all of them are there.
+func _process(_delta: float) -> void:
+	if TreeArt.is_busy():
+		TreeArt.pump(4)
 
 # Shows exactly one page (main, difficulty, slots, settings) and hides all the others.
 func _show_page(page: Control) -> void:
@@ -230,83 +263,25 @@ func _pick_castle(id: String) -> void:
 	CastleType.selected = id
 	_open_slots("new")
 
-# Lists the save slots. mode "load": pick one to load (or delete it). mode "new": pick where the new game is saved.
+# The save slots (see SaveSlotsPanel). mode "load": pick a save to play. mode "new": pick where the new game is saved.
 func _open_slots(mode: String) -> void:
+	_slot_mode = mode
 	_show_page(_slot_box)
-	for c in _slot_box.get_children():
-		_slot_box.remove_child(c)        # take them out at once so old rows never overlap the new list
-		c.queue_free()
-	_slot_box.add_child(PixelTitle.make("Load which save?" if mode == "load" else "Save the new game in which slot?", int(30 * K)))
-	for i in GameState.SLOT_COUNT:
-		var info := GameState.slot_info(i)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		_slot_box.add_child(row)
-		# a small living picture of the saved castle, so a save is recognised at a glance
-		if info.is_empty():
-			var pgap := Control.new()
-			pgap.custom_minimum_size = Vector2(SavePreview.W, SavePreview.H)
-			row.add_child(pgap)
-		else:
-			var prev := SavePreview.new()
-			prev.setup(int(info["tier"]), str(info["ctype"]), float(i))
-			row.add_child(prev)
-		var text := ""
-		if info.is_empty():
-			text = Loc.t("Slot %d  -  Empty") % (i + 1)
-		else:
-			text = Loc.t("Slot %d  -  Wave %d, %s   %s") % [i + 1, int(info["level"]), Loc.t(GameState.DIFFICULTY_NAMES[int(info["difficulty"])]), GameState.time_text(int(info["time"]))]
-			var tname := CastleType.cname(str(info["ctype"])) if str(info["ctype"]) != "" else "Castle"
-			text += "\n%s  -  %s %d" % [tname, Loc.t("Level"), int(info["castle_level"])]
-		var btn := _button(text, Callable())
-		btn.add_theme_font_size_override("font_size", PixelUI.mfs(int(22 * K)))
-		btn.add_theme_constant_override("line_spacing", 8)             # the two lines (slot / castle) used to touch each other and the border
-		btn.custom_minimum_size.y = 88.0
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(btn)
-		if mode == "load":
-			btn.disabled = info.is_empty()
-			btn.pressed.connect(_load_slot.bind(i))
-		else:
-			var armed := [false]
-			btn.pressed.connect(func() -> void:
-				if not info.is_empty() and not armed[0]:
-					armed[0] = true
-					Sfx.play("click")
-					btn.text = Loc.t("Click again to overwrite Slot %d") % (i + 1)
-					return
-				_start_new(i))
-		if not info.is_empty():
-			var del := Button.new()
-			del.text = "Delete"
-			del.add_theme_font_size_override("font_size", PixelUI.mfs(int(22 * K)))
-			del.custom_minimum_size = Vector2(180 * K, BTN_H)
-			del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			var confirm := [false]
-			del.pressed.connect(func() -> void:
-				if not confirm[0]:
-					confirm[0] = true
-					del.text = "Sure?"
-					Sfx.play("click")
-					return
-				GameState.delete_slot(i)
-				Sfx.play("click")
-				_build_main()
-				_open_slots.call_deferred(mode))
-			row.add_child(del)
-		else:
-			var gap := Control.new()                 # keeps empty rows the same width as the others
-			gap.custom_minimum_size = Vector2(180 * K, BTN_H)
-			gap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(gap)
-	_slot_box.add_child(_button("Back", _show_main if mode == "load" else _open_castle_select, MAIN_BTN_W))
+	_slots.open(mode, "Load which save?" if mode == "load" else "Save the new game in which slot?")
 
-func _start_new(slot: int) -> void:
+func _on_slot_picked(slot: int, save_name: String) -> void:
+	if _slot_mode == "load":
+		_load_slot(slot)
+	else:
+		_start_new(slot, save_name)
+
+func _start_new(slot: int, save_name: String) -> void:
 	Sfx.play("click")
 	GameState.difficulty = _new_diff
 	GameState.current_slot = slot
+	GameState.save_name = save_name
 	GameState.pending_load = {}
-	get_tree().change_scene_to_file("res://main.tscn")
+	LoadingScreen.go(get_tree(), "res://main.tscn")
 
 func _load_slot(slot: int) -> void:
 	Sfx.play("click")
@@ -315,19 +290,21 @@ func _load_slot(slot: int) -> void:
 		return
 	GameState.difficulty = clampi(int(save.get("difficulty", 0)), 0, 1)
 	GameState.current_slot = slot
+	GameState.save_name = GameState.clean_name(str(save.get("name", "")))
 	GameState.pending_load = save
-	get_tree().change_scene_to_file("res://main.tscn")
+	LoadingScreen.go(get_tree(), "res://main.tscn")
 
 # Phase 2: the safe hub with its own profile (castle, gold, inventory, stash). Maps are entered from the Map Table.
 func _on_expedition() -> void:
 	Sfx.play("click")
 	GameState.difficulty = 0
 	GameState.current_slot = -1
+	GameState.save_name = ""
 	GameState.pending_load = {}
 	GameState.dungeon_mode = false
 	GameState.map_mode = false
 	GameState.hub_mode = true
-	get_tree().change_scene_to_file("res://main.tscn")
+	LoadingScreen.go(get_tree(), "res://main.tscn")
 
 func _on_settings() -> void:
 	Sfx.play("click")

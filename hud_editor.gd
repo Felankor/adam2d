@@ -573,6 +573,6 @@ func _draw() -> void:
 	hw = minf(hw + 40.0, free_w)
 	var hline_h := float(hfs) + 8.0
 	var cx := (w.x - _panel.size.x) * 0.5 + (0.0 if _dock_right else _panel.size.x)
-	draw_style_box(PixelUI.box(PixelUI.WIN_BG, PixelUI.BRONZE, 2), Rect2(cx - hw * 0.5, 14.0, hw, 24.0 + hline_h * float(hlines.size())))
+	draw_style_box(PixelUI.slim(PixelUI.WIN_BG, PixelUI.BRONZE), Rect2(cx - hw * 0.5, 14.0, hw, 24.0 + hline_h * float(hlines.size())))
 	for hi in hlines.size():
 		PixelUI.text(self, Vector2(cx - hw * 0.5, 14.0 + 12.0 + float(hfs) + hline_h * float(hi)), hlines[hi], 20, PixelUI.CREAM, HORIZONTAL_ALIGNMENT_CENTER, hw, 0)

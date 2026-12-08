@@ -315,7 +315,7 @@ static func desc_of(id: String) -> String:
 static func value_text(o: Dictionary) -> String:
 	var id := str(o.get("id", ""))
 	if is_rule(id) or is_evo(id):
-		return str(info(id).get("val", ""))
+		return Loc.t(str(info(id).get("val", "")))
 	return Buffs.amount_text({"stat": str(info(id).get("stat", id)), "pts": int(o.get("pts", 0))})
 
 # How many cards with each tag the castle holds: {tag: count}.

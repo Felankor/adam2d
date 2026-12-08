@@ -130,7 +130,7 @@ static func setup(tree: SceneTree) -> void:
 		vsep.thickness = 3
 		vsep.vertical = true
 		_theme.set_stylebox("separator", "VSeparator", vsep)
-		_theme.set_stylebox("panel", "PanelContainer", frame(WIN_BG, BRONZE))
+		_theme.set_stylebox("panel", "PanelContainer", slim(WIN_BG, BRONZE))      # a panel nobody styled is an inner one: the windows set their own frame
 		_theme.set_color("font_color", "Label", CREAM)
 		_theme.set_color("font_outline_color", "Label", OUTLINE)
 		_theme.set_constant("outline_size", "Label", 0)
@@ -258,7 +258,7 @@ static func _button_box(state: String, margin: int = 14) -> StyleBox:
 		"disabled":
 			bg = Color(0.10, 0.10, 0.12)
 			border = Color(0.4, 0.4, 0.46)
-	var sb := frame(bg, border, 2, pressed)
+	var sb := slim(bg, border, 2, pressed)           # buttons sit inside windows: the slim frame (the window frame was 14 px per side here)
 	sb.content_margin_left = float(margin)
 	sb.content_margin_right = float(margin)
 	sb.content_margin_top = 8.0 + (2.0 if pressed else 0.0)
@@ -329,6 +329,69 @@ static func frame(bg: Color, border: Color, unit: int = 3, inverted: bool = fals
 		sb.texture = ImageTexture.create_from_image(img)
 		sb.set_texture_margin_all(float(m * unit))
 		sb.set_content_margin_all(float(m * unit))
+		_boxes[key] = sb
+	return (_boxes[key] as StyleBoxTexture).duplicate() as StyleBoxTexture
+
+# The slim frame for everything INSIDE a window (hover tips, buttons, input fields, sub-panels): the same bronze family as
+# the window frame, but 10 px thin instead of 21 so the text gets the room. From the outside in: dark outline, a lit
+# bronze edge, a brushed (dithered) band, a dark gap, a thin gold line, then the fill. Tiny rivets sit on the corners,
+# like on the window frame. `accent` tints the metal; `inverted` (a pressed button) swaps light and shadow.
+static func slim(bg: Color, accent: Color, unit: int = 2, inverted: bool = false) -> StyleBoxTexture:
+	var key := "S|%s|%s|%d|%s" % [bg.to_html(true), accent.to_html(true), unit, str(inverted)]
+	if not _boxes.has(key):
+		var art := 16
+		var m := 5
+		var metal := accent.lerp(Color(0.59, 0.39, 0.18), 0.5)
+		var hi := metal.lightened(0.65)
+		var light := metal.lightened(0.28)
+		var base := metal.darkened(0.08)
+		var mid := metal.darkened(0.32)
+		var dark := metal.darkened(0.58)
+		if inverted:
+			var t_hi := hi
+			var t_light := light
+			hi = dark
+			light = mid
+			mid = t_light
+			dark = t_hi
+		var line := bg.lerp(accent.lightened(0.45), 0.5)          # the thin gold line just inside the gap
+		line.a = maxf(bg.a, 0.9)
+		var px := {}
+		for y in art:
+			for x in art:
+				var d := mini(mini(x, y), mini(art - 1 - x, art - 1 - y))
+				var tl := (x + y) < (art - 1)
+				var ck := (x + y) % 2 == 0
+				var c := bg
+				match d:
+					0: c = OUTLINE
+					1: c = hi if tl else mid
+					2: c = (light if ck else base) if tl else (base if ck else mid)
+					3: c = bg.darkened(0.6)
+					4: c = line
+				px[Vector2i(x, y)] = c
+		# corner rivets: a 2x2 dome that sits in the band and the gap
+		for cc: Vector2i in [Vector2i(2, 2), Vector2i(art - 4, 2), Vector2i(2, art - 4), Vector2i(art - 4, art - 4)]:
+			px[cc] = hi if not inverted else base
+			px[cc + Vector2i(1, 0)] = light
+			px[cc + Vector2i(0, 1)] = light
+			px[cc + Vector2i(1, 1)] = dark
+		# soft corners
+		for cc: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(art - 1, 0), Vector2i(art - 2, 0), Vector2i(art - 1, 1), Vector2i(0, art - 1), Vector2i(1, art - 1), Vector2i(0, art - 2), Vector2i(art - 1, art - 1), Vector2i(art - 2, art - 1), Vector2i(art - 1, art - 2)]:
+			px.erase(cc)
+		for cc: Vector2i in [Vector2i(1, 1), Vector2i(art - 2, 1), Vector2i(1, art - 2), Vector2i(art - 2, art - 2)]:
+			px[cc] = OUTLINE
+		var img := Image.create(art * unit, art * unit, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		for k: Vector2i in px:
+			var col: Color = px[k]
+			for j in unit:
+				for i in unit:
+					img.set_pixel(k.x * unit + i, k.y * unit + j, col)
+		var sb := StyleBoxTexture.new()
+		sb.texture = ImageTexture.create_from_image(img)
+		sb.set_texture_margin_all(float(m * unit))
+		sb.set_content_margin_all(float(m * unit + 6))
 		_boxes[key] = sb
 	return (_boxes[key] as StyleBoxTexture).duplicate() as StyleBoxTexture
 
