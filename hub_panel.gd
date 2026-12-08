@@ -150,7 +150,7 @@ func _map_card(id: String) -> VBoxContainer:
 		Tip.attach(view, str(MapRun.NAMES[id]), "Defeat the boss of the previous region to open this expedition.", "skull")
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.custom_minimum_size.y = 52.0          # every card has the same height, so the buttons line up
+	info.custom_minimum_size.y = 76.0          # every card has the same height, so the buttons line up (the "Locked: clear the previous region first" text takes three lines)
 	col.add_child(info)
 	var btn: Button
 	if is_dungeon:
@@ -182,7 +182,8 @@ func _build_map() -> void:
 		grid.add_child(_map_card(id))
 	grid.add_child(_map_card("dungeon"))
 	# if the cards are taller than the screen leaves room for, the list scrolls instead of pushing the Close button off screen
-	var room := get_viewport_rect().size.y - 330.0
+	# (the window is scaled by the Menu size setting and never grows past 90% of the screen, so it has more room than the raw screen height)
+	var room := get_viewport_rect().size.y * 0.9 / maxf(Settings.menu_scale, 0.1) - 330.0
 	scroll.custom_minimum_size = Vector2(0, minf(grid.get_combined_minimum_size().y, room))
 	_holder.add_child(HSeparator.new())
 	var rb := _button("Click again to erase everything" if _reset_armed else "Reset all hub progress", _on_reset_click, 520.0, 20)

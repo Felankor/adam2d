@@ -62,12 +62,13 @@ class StatBar extends Control:
 		var fsz := TextFit.best_size(PixelUI.ui_font(), text, PixelUI.mfs(20), tw - 24.0)
 		var base_y := inn.position.y + inn.size.y * 0.5 + float(fsz) * 0.35
 		var cut := text.find("   ")
+		var ol := 7                 # a thick outline: the text sits on a bright, dithered liquid (red on red, light blue on light blue)
 		if cut > 0:
 			# name on the left, the numbers lined up on the right
-			PixelUI.text(self, Vector2(x + 12.0, base_y), text.substr(0, cut), fsz, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, -1, 4)
-			PixelUI.text(self, Vector2(x + 12.0, base_y), text.substr(cut).strip_edges(), fsz, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, tw - 24.0, 4)
+			PixelUI.text(self, Vector2(x + 12.0, base_y), text.substr(0, cut), fsz, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, -1, ol)
+			PixelUI.text(self, Vector2(x + 12.0, base_y), text.substr(cut).strip_edges(), fsz, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, tw - 24.0, ol)
 		else:
-			PixelUI.text(self, Vector2(x + 12.0, base_y), text, fsz, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, tw - 24.0, 4)
+			PixelUI.text(self, Vector2(x + 12.0, base_y), text, fsz, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, tw - 24.0, ol)
 
 # A section heading: a gold diamond, the title and a bronze rule running to the edge.
 class Ornament extends Control:

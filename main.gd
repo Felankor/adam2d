@@ -692,7 +692,11 @@ func _click_station() -> void:
 		_notify(Loc.t("Fly closer to the %s") % Loc.t(str(st["name"])), "hit", Color(1.0, 0.6, 0.3), "far")
 		return
 	Sfx.play("click")
-	if str(st["id"]) == "workshop":
+	_open_station(str(st["id"]))
+
+# Opens the window of a hub building (map, trader, stash, yard) or the Castle window (workshop).
+func _open_station(id: String) -> void:
+	if id == "workshop":
 		_open_castle("")
 		return
 	hub_panel.inv = inv
@@ -703,7 +707,7 @@ func _click_station() -> void:
 	hub_panel.tier = base.tier
 	hub_panel.level = base.xp_level
 	hub_panel.boss_left = _boss_times()
-	hub_panel.open(str(st["id"]))
+	hub_panel.open(id)
 	_update_pause()
 
 func _on_hub_sell(id: String, count: int) -> void:
@@ -2629,6 +2633,7 @@ func _on_hire(kind: String) -> void:
 #  F11 weather  F12 backdrop  ScrollLock hide enemies  F9 freeze enemies  F10 HUD  F4 ship wakes+markers  (F5-F8 belong to the Godot editor)
 # Test helpers (debug builds only):  F2 fill the Electrocharge bar  F3 call this chapter's boss  PageUp +1 level
 #  PageDown clear the wave and go on  Insert +100000 gold  End god mode (the window title shows it)
+#  Hub: Numpad 1-5 open Map Table, Trader, Stash, Shipyard, Castle Workshop
 var _dbg: Dictionary = {}
 
 func _debug_key(k: int) -> bool:
@@ -2684,6 +2689,11 @@ func _debug_key(k: int) -> bool:
 		KEY_INSERT:
 			coins += 100000
 			_update_label()
+			return true
+		KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5:
+			# in the hub: opens Map Table / Trader / Stash / Shipyard / Castle Workshop without flying there and clicking (testing)
+			if hub_field != null and not hub_panel.visible:
+				_open_station(["map", "trader", "stash", "yard", "workshop"][k - KEY_KP_1])
 			return true
 		KEY_KP_PERIOD:
 			base._fire(base.aim_angle, 40.0 * base.dmg_factor(), false)           # one shot of the held weapon at the mouse (testing: the test tool cannot hold the button)

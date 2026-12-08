@@ -74,7 +74,13 @@ func _btn(text: String, handler: Callable, w: float, h: float, font: int, toggle
 	b.text = text
 	b.toggle_mode = toggle
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(w, h)
+	# never narrower than its longest word: a button that is too narrow breaks "Cancel" into "Cance" / "l"
+	var fnt := PixelUI.ui_font()
+	var word_w := 0.0
+	for word in text.split(" "):
+		word_w = maxf(word_w, fnt.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.mfs(font)).x)
+	# (only for buttons with a set width: a width of 0 means "as wide as the text", and any minimum width would make TextFit shrink the text)
+	b.custom_minimum_size = Vector2(maxf(w, word_w + 28.0) if w > 0.0 else 0.0, h)
 	b.add_theme_font_size_override("font_size", PixelUI.mfs(font))
 	b.pressed.connect(handler)
 	return b
@@ -103,9 +109,18 @@ func _build_panel() -> void:
 	sb.set_content_margin_all(18)
 	_panel.add_theme_stylebox_override("panel", sb)
 	add_child(_panel)
+	# everything scrolls except the bottom buttons (Reset all / Cancel / Save & close), so they never fall off the screen
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	_panel.add_child(outer)
+	var body := ScrollContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(body)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	_panel.add_child(v)
+	v.add_theme_constant_override("separation", 6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(v)
 	_panel.minimum_size_changed.connect(_place_panel)
 
 	var head := HBoxContainer.new()
@@ -119,7 +134,7 @@ func _build_panel() -> void:
 	v.add_child(_label("Presets", 20, PixelUI.DIM))
 	var pr := HFlowContainer.new()
 	pr.add_theme_constant_override("h_separation", 6)
-	pr.add_theme_constant_override("v_separation", 6)
+	pr.add_theme_constant_override("v_separation", 4)
 	for n: String in HudLayout.PRESETS:
 		pr.add_child(_btn(n, _on_preset.bind(n), 90, 38, 18))
 	v.add_child(pr)
@@ -139,7 +154,7 @@ func _build_panel() -> void:
 	v.add_child(_label("Elements", 20, PixelUI.DIM))
 	var chips := HFlowContainer.new()
 	chips.add_theme_constant_override("h_separation", 6)
-	chips.add_theme_constant_override("v_separation", 6)
+	chips.add_theme_constant_override("v_separation", 4)
 	for id: String in HudLayout.IDS:
 		var b := _btn(HudLayout.NAMES[id], _select.bind(id), 0, 36, 16, true)
 		_chips[id] = b
@@ -148,7 +163,7 @@ func _build_panel() -> void:
 	v.add_child(HSeparator.new())
 
 	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 170)         # the settings of the chosen element always get a usable window
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
 	_props = VBoxContainer.new()
@@ -175,7 +190,7 @@ func _build_panel() -> void:
 	var done := _btn("Save & close", _on_done, 150, 46, 18)
 	done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(done)
-	v.add_child(bottom)
+	outer.add_child(bottom)
 
 func _place_panel() -> void:
 	var w := Settings.WORLD_SIZE
@@ -262,7 +277,8 @@ func _row(r: Array) -> Control:
 		sl.custom_minimum_size = Vector2(120, 28)
 		row.add_child(sl)
 		var vl := _label(_fmt(key, float(cur)), 18, PixelUI.GOLD)
-		vl.custom_minimum_size = Vector2(62, 0)
+		vl.custom_minimum_size = Vector2(84, 0)                      # "100%" used to break into "100" / "%"
+		vl.autowrap_mode = TextServer.AUTOWRAP_OFF
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(vl)
 		sl.value_changed.connect(func(val: float) -> void:
@@ -537,7 +553,26 @@ func _draw() -> void:
 			draw_rect(hr, Color(1.0, 0.85, 0.3))
 	# hint
 	var hint := Loc.t("Drag to move  -  corner square = size  -  arrow keys = nudge (Shift = x10)  -  Esc = save & close")
-	var hw := PixelUI.ui_font().get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.mfs(20)).x + 40.0
+	var hfont := PixelUI.ui_font()
+	var hfs := PixelUI.mfs(20)
+	var free_w := w.x - _panel.size.x - 24.0
+	# too long for one line (it ran off the left edge of the screen): break it at the dashes into as many lines as needed
+	var hlines: Array[String] = []
+	var cur := ""
+	for part in hint.split("  -  "):
+		var trial := part if cur == "" else cur + "  -  " + part
+		if cur != "" and hfont.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, hfs).x + 40.0 > free_w:
+			hlines.append(cur)
+			cur = part
+		else:
+			cur = trial
+	hlines.append(cur)
+	var hw := 0.0
+	for hl in hlines:
+		hw = maxf(hw, hfont.get_string_size(hl, HORIZONTAL_ALIGNMENT_LEFT, -1, hfs).x)
+	hw = minf(hw + 40.0, free_w)
+	var hline_h := float(hfs) + 8.0
 	var cx := (w.x - _panel.size.x) * 0.5 + (0.0 if _dock_right else _panel.size.x)
-	draw_style_box(PixelUI.box(PixelUI.WIN_BG, PixelUI.BRONZE, 2), Rect2(cx - hw * 0.5, 14.0, hw, 44.0))
-	PixelUI.text(self, Vector2(cx - hw * 0.5, 44.0), hint, 20, PixelUI.CREAM, HORIZONTAL_ALIGNMENT_CENTER, hw, 0)
+	draw_style_box(PixelUI.box(PixelUI.WIN_BG, PixelUI.BRONZE, 2), Rect2(cx - hw * 0.5, 14.0, hw, 24.0 + hline_h * float(hlines.size())))
+	for hi in hlines.size():
+		PixelUI.text(self, Vector2(cx - hw * 0.5, 14.0 + 12.0 + float(hfs) + hline_h * float(hi)), hlines[hi], 20, PixelUI.CREAM, HORIZONTAL_ALIGNMENT_CENTER, hw, 0)

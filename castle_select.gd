@@ -63,32 +63,47 @@ func _draw() -> void:
 	var cut := full.find("Cards:")
 	var shown := (full.substr(0, cut) if cut > 0 else full).strip_edges()
 	var bcol := Color(0.9, 0.92, 0.96) if not locked else Color(0.62, 0.64, 0.7)
-	var words := shown.split(" ")
-	var line := ""
-	var y := 266.0
 	var fs := PixelUI.mfs(19)
-	for w in words:
-		var test := w if line == "" else line + " " + w
-		if f.get_string_size(test, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 22.0 and line != "":
-			draw_string_outline(f, Vector2(11.0, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fs, 4, Color.BLACK)
-			draw_string(f, Vector2(11.0, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fs, bcol)
-			y += 24.0
-			line = w
-		else:
-			line = test
-	if line != "":
+	var lines := _wrap(f, shown, fs)
+	# a long blurb (Shield Castle, or any translation) gets smaller letters instead of running over the card's edge
+	while fs > 12 and 266.0 + float(fs) * 1.26 * float(lines.size() - 1) > size.y - 14.0:
+		fs -= 1
+		lines = _wrap(f, shown, fs)
+	var y := 266.0
+	for line in lines:
 		draw_string_outline(f, Vector2(11.0, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fs, 4, Color.BLACK)
 		draw_string(f, Vector2(11.0, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fs, bcol)
+		y += float(fs) * 1.26
 	if locked:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.03, 0.55))
 		_draw_lock(Vector2(cx, 96.0))
 		var msg := "Finish the game to unlock" if next_up else "Locked"
 		var mc := Color(1.0, 0.85, 0.4) if next_up else Color(0.7, 0.7, 0.75)
-		draw_string_outline(f, Vector2(8.0, 176.0), msg, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, PixelUI.mfs(18), 5, Color.BLACK)
-		draw_string(f, Vector2(8.0, 176.0), msg, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, PixelUI.mfs(18), mc)
+		var mfs_ := PixelUI.mfs(18)
+		var mlines := _wrap(f, msg, mfs_, size.x - 24.0)       # "Finish the game to unlock" used to be cut off on one line
+		var my := 168.0 if mlines.size() > 1 else 176.0
+		for ml in mlines:
+			draw_string_outline(f, Vector2(8.0, my), ml, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, mfs_, 5, Color.BLACK)
+			draw_string(f, Vector2(8.0, my), ml, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, mfs_, mc)
+			my += float(mfs_) * 1.3
 	elif hot:
 		draw_string_outline(f, Vector2(8.0, 384.0), "Click to choose", HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, PixelUI.mfs(18), 4, Color.BLACK)
 		draw_string(f, Vector2(8.0, 384.0), "Click to choose", HORIZONTAL_ALIGNMENT_CENTER, size.x - 16.0, PixelUI.mfs(18), Color(1.0, 0.9, 0.5))
+
+func _wrap(f: Font, text: String, fs: int, avail: float = -1.0) -> PackedStringArray:
+	var limit := avail if avail > 0.0 else size.x - 22.0
+	var out := PackedStringArray()
+	var line := ""
+	for w in text.split(" "):
+		var test: String = w if line == "" else line + " " + w
+		if f.get_string_size(test, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > limit and line != "":
+			out.append(line)
+			line = w
+		else:
+			line = test
+	if line != "":
+		out.append(line)
+	return out
 
 func _draw_lock(c: Vector2) -> void:
 	var out := Color(0.05, 0.05, 0.08)
