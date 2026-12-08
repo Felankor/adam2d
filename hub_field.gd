@@ -409,7 +409,7 @@ func _labels() -> void:
 		var c: Vector2 = s["pos"]
 		var hot := _hot == str(s["id"])
 		var txt := Loc.t(str(s["name"]))
-		var sw := 320.0
+		var sw := maxf(320.0, PixelUI.ui_font().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PixelUI.mfs(28)).x + 48.0)     # "Castle Workshop" did not fit the fixed plate
 		var r := Rect2(c + Vector2(-sw * 0.5, 100), Vector2(sw, 52))
 		ci.draw_style_box(PixelUI.plate(Color(0.07, 0.05, 0.04, 0.96), Color(1.0, 0.85, 0.3) if hot else PixelUI.BRONZE, 2), r)
 		PixelUI.text(ci, r.position + Vector2(0, 36), txt, 28, PixelUI.GOLD if hot else Color(1, 0.95, 0.8), HORIZONTAL_ALIGNMENT_CENTER, sw, 5)

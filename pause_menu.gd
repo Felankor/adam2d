@@ -16,7 +16,8 @@ var _settings: SettingsPanel
 var _help: HelpPanel
 var _quit_armed: bool = false
 var _quit_text: String = "Quit to Main Menu"
-var _quit_armed_text: String = "Click again to confirm (unsaved progress is lost)"
+var _quit_armed_text: String = "Click again to confirm"
+var _quit_warn: String = "Unsaved progress is lost"      # shown on the status line while the button is armed (too long for the button itself)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -102,7 +103,7 @@ func open() -> void:
 		_hist.queue_free()
 	_hist = null
 	if base_ref != null and not base_ref.card_log.is_empty():
-		_hist = CardHistory.make(base_ref, 600.0, 168.0)
+		_hist = CardHistory.make(base_ref, 600.0, 186.0)
 		_main_box.add_child(_hist)
 	visible = true
 	_status.text = ""
@@ -123,9 +124,11 @@ func go_back() -> bool:
 func configure_quit(text: String, armed_text: String) -> void:
 	_quit_text = text
 	_quit_armed_text = armed_text
+	_quit_warn = ""                     # hub and map modes keep their progress
 	_reset_quit()
 
 func set_status(text: String) -> void:
+	_status.add_theme_color_override("font_color", PixelUI.GOOD)
 	_status.text = text
 
 func _show_main() -> void:
@@ -135,6 +138,8 @@ func _show_main() -> void:
 	_reset_quit()
 
 func _reset_quit() -> void:
+	if _quit_armed and _quit_warn != "" and _status != null and _status.text == Loc.t(_quit_warn):
+		_status.text = ""
 	_quit_armed = false
 	_quit_btn.text = _quit_text
 
@@ -164,5 +169,8 @@ func _on_quit() -> void:
 	if not _quit_armed:
 		_quit_armed = true
 		_quit_btn.text = _quit_armed_text
+		if _quit_warn != "":
+			_status.add_theme_color_override("font_color", PixelUI.BAD)         # a warning, not a "saved" message
+			_status.text = Loc.t(_quit_warn)
 		return
 	quit_requested.emit()

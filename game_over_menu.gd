@@ -71,13 +71,20 @@ func open(info: String, retry_text: String) -> void:
 		_hist.queue_free()
 	_hist = null
 	if base_ref != null and not base_ref.card_log.is_empty():
-		_hist = CardHistory.make(base_ref, 640.0, 168.0)
+		_hist = CardHistory.make(base_ref, 640.0, 186.0)      # three whole rows of cells (58 px + 6 px gap), so nothing is cut in half
 		_box.add_child(_hist)
 		_box.move_child(_hist, _info.get_index() + 1)
-	_info.text = info
-	# the stats line (kills / gold / play time) is the last one and must stay on one line: shrink the font until it fits
-	var stats := info.get_slice("\n", info.get_slice_count("\n") - 1)
-	_info.add_theme_font_size_override("font_size", TextFit.best_size(PixelUI.ui_font(), stats, PixelUI.mfs(26), _info.custom_minimum_size.x - 4.0))
+	# the stats line (kills / gold / play time) is the last one: shrink the font until it fits on one line, but never below
+	# a readable size - the pixel font is one em wide per letter, so the line only fits at about 10 px. Then it goes one figure per line.
+	var lines := info.split("\n")
+	var stats := lines[lines.size() - 1]
+	var fs := TextFit.best_size(PixelUI.ui_font(), stats, PixelUI.mfs(26), _info.custom_minimum_size.x - 4.0)
+	var readable := PixelUI.mfs(22)
+	if fs < readable:
+		lines[lines.size() - 1] = stats.replace("   ", "\n")
+		fs = readable
+	_info.text = "\n".join(lines)
+	_info.add_theme_font_size_override("font_size", fs)
 	_retry.text = retry_text
 	modulate.a = 0.0
 	visible = true

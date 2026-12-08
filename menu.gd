@@ -260,6 +260,8 @@ func _open_slots(mode: String) -> void:
 			text += "\n%s  -  %s %d" % [tname, Loc.t("Level"), int(info["castle_level"])]
 		var btn := _button(text, Callable())
 		btn.add_theme_font_size_override("font_size", PixelUI.mfs(int(22 * K)))
+		btn.add_theme_constant_override("line_spacing", 8)             # the two lines (slot / castle) used to touch each other and the border
+		btn.custom_minimum_size.y = 88.0
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(btn)
 		if mode == "load":

@@ -203,7 +203,7 @@ func _draw_levelup(s: Vector2) -> void:
 			return
 		t = 0.9
 	var fade := clampf(t / 0.15, 0.0, 1.0) * clampf((LEVELUP_TIME - t) / 0.7, 0.0, 1.0)
-	var c := Vector2(s.x * 0.5, 330.0)
+	var c := Vector2(s.x * 0.5, 150.0)         # above the level-up dialog (it opens at once and starts at y~240), not hidden behind it
 	# bounce: pops in big, settles to 1.0
 	var sc := 1.0
 	if t < 0.3:
@@ -1154,10 +1154,10 @@ func _draw_skills(s: Vector2) -> void:
 # The key of a skill in a small bronze plate that sits on the top-left corner of its slot (it grows with long names
 # like "Space"), so the slot itself stays clear for the icon.
 func _key_badge(slot: Rect2, txt: String) -> void:
-	var w := maxf(28.0, _tw("skills", txt, 14) + 16.0)
-	var pr := Rect2(slot.position + Vector2(-7.0, -9.0), Vector2(w, 28.0))
+	var w := maxf(34.0, _tw("skills", txt, 18) + 18.0)
+	var pr := Rect2(slot.position + Vector2(-9.0, -11.0), Vector2(w, 34.0))
 	ci.draw_style_box(PixelUI.plate(Color(0.13, 0.09, 0.06, 0.98), PixelUI.BRONZE, 2), pr)
-	_tx(Vector2(pr.position.x, pr.position.y + 19.0), txt, 14, Color(1.0, 0.9, 0.5), HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 3)
+	_tx(Vector2(pr.position.x, pr.position.y + 24.0), txt, 18, Color(1.0, 0.9, 0.5), HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 3)
 
 # Electrocharge (Shield Castle): a glass tube in a bronze beam, built like the health and mana tubes (see TubeArt),
 # right above the health / shield bars and centred on them (so it moves with them when the HUD is edited). A white

@@ -124,6 +124,7 @@ func _ready() -> void:
 		ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ds.custom_minimum_size = Vector2(296, 130)
+		ds.size_flags_vertical = Control.SIZE_EXPAND_FILL      # the description takes the spare height, so tag, hint and button line up on all three cards
 		ds.add_theme_font_size_override("font_size", PixelUI.mfs(22))
 		ds.add_theme_color_override("font_color", Color(0.88, 0.82, 0.72))
 		ds.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.02))
