@@ -240,8 +240,8 @@ func _draw_impl() -> void:
 				var b := Vector2(cos(fa), sin(fa)) * 8.0 * power
 				var tip := b + Vector2(cos(fa), sin(fa)) * fl
 				var side := Vector2(-sin(fa), cos(fa)) * 5.0 * power * a
-				draw_colored_polygon(PackedVector2Array([b - side, tip, b + side]), Color(1.0, 0.4, 0.08, a))
-				draw_colored_polygon(PackedVector2Array([b - side * 0.5, b + (tip - b) * 0.7, b + side * 0.5]), Color(1.0, 0.85, 0.3, a))
+				PixelFx.poly(self,PackedVector2Array([b - side, tip, b + side]), Color(1.0, 0.4, 0.08, a))
+				PixelFx.poly(self,PackedVector2Array([b - side * 0.5, b + (tip - b) * 0.7, b + side * 0.5]), Color(1.0, 0.85, 0.3, a))
 			for p in _parts:
 				PixelFx.square(self, p[0], p[2] * a, Color(1.0, 0.6, 0.15, a))
 		"elem_poison":
@@ -270,8 +270,8 @@ func _draw_impl() -> void:
 				var d := (p[1] as Vector2).normalized()
 				var s: float = p[2] * 1.4 * (0.5 + 0.5 * a)
 				var o := Vector2(-d.y, d.x) * s * 0.4
-				draw_colored_polygon(PackedVector2Array([q + d * s * 1.6, q + o, q - d * s, q - o]), Color(0.72, 0.93, 1.0, a))
-				draw_colored_polygon(PackedVector2Array([q + d * s * 1.6, q + o, q]), Color(1.0, 1.0, 1.0, a))
+				PixelFx.poly(self,PackedVector2Array([q + d * s * 1.6, q + o, q - d * s, q - o]), Color(0.72, 0.93, 1.0, a))
+				PixelFx.poly(self,PackedVector2Array([q + d * s * 1.6, q + o, q]), Color(1.0, 1.0, 1.0, a))
 		"death_gore":
 			# hit by a bullet or a rocket: a red mist, drops of blood and a few chunks fly out
 			var bl := [Color(0.55, 0.04, 0.06), Color(0.82, 0.1, 0.1), Color(0.32, 0.02, 0.04)]
@@ -298,8 +298,8 @@ func _draw_impl() -> void:
 				var fx0 := (float(fi) - 2.5) * 5.0 * power
 				var fh := (22.0 + 16.0 * sin(t * 20.0 + float(fi) * 1.7)) * power * (1.0 - t * 0.8)
 				var fb := Vector2(fx0, 4.0 * power)
-				draw_colored_polygon(PackedVector2Array([fb + Vector2(-5.0 * power, 0.0), fb + Vector2(sin(t * 14.0 + float(fi)) * 3.0, -fh), fb + Vector2(5.0 * power, 0.0)]), Color(1.0, 0.38, 0.07, 0.9 * a))
-				draw_colored_polygon(PackedVector2Array([fb + Vector2(-2.5 * power, 0.0), fb + Vector2(0.0, -fh * 0.65), fb + Vector2(2.5 * power, 0.0)]), Color(1.0, 0.85, 0.3, a))
+				PixelFx.poly(self,PackedVector2Array([fb + Vector2(-5.0 * power, 0.0), fb + Vector2(sin(t * 14.0 + float(fi)) * 3.0, -fh), fb + Vector2(5.0 * power, 0.0)]), Color(1.0, 0.38, 0.07, 0.9 * a))
+				PixelFx.poly(self,PackedVector2Array([fb + Vector2(-2.5 * power, 0.0), fb + Vector2(0.0, -fh * 0.65), fb + Vector2(2.5 * power, 0.0)]), Color(1.0, 0.85, 0.3, a))
 			for pp in _parts:
 				PixelFx.square(self, pp[0], float(pp[2]) * 0.8 * a, Color(1.0, 0.6 - 0.2 * t, 0.15, a))
 		"death_elec":
@@ -354,8 +354,8 @@ func _draw_impl() -> void:
 				var idir := (ip[1] as Vector2).normalized()
 				var isz: float = float(ip[2]) * 1.5 * (0.5 + 0.5 * a)
 				var iof := Vector2(-idir.y, idir.x) * isz * 0.4
-				draw_colored_polygon(PackedVector2Array([iq + idir * isz * 1.6, iq + iof, iq - idir * isz, iq - iof]), Color(0.72, 0.93, 1.0, a))
-				draw_colored_polygon(PackedVector2Array([iq + idir * isz * 1.6, iq + iof, iq]), Color(1.0, 1.0, 1.0, a))
+				PixelFx.poly(self,PackedVector2Array([iq + idir * isz * 1.6, iq + iof, iq - idir * isz, iq - iof]), Color(0.72, 0.93, 1.0, a))
+				PixelFx.poly(self,PackedVector2Array([iq + idir * isz * 1.6, iq + iof, iq]), Color(1.0, 1.0, 1.0, a))
 		"wood_burst":
 			# bits of a tree flying apart: wood chunks, leaves, embers, and a puff of dust
 			PixelFx.disc(self, Vector2.ZERO, 16.0 * power * (0.5 + t), Color(0.55, 0.5, 0.4, 0.28 * a))

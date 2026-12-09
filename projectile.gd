@@ -204,8 +204,8 @@ func _draw_impl() -> void:
 				var w := 7.0 * (1.0 - u * 0.6)
 				var len := (30.0 + 16.0 * float(i % 2)) * fl
 				var side := nrm * sin(_t * 30.0 + float(i) * 1.7) * 4.0 * u
-				draw_colored_polygon(PackedVector2Array([nrm * w, -dir * len + side, -nrm * w]), Color(1.0, 0.35 + 0.2 * u, 0.08, 0.8 - 0.15 * u))
-			draw_colored_polygon(PackedVector2Array([nrm * 5.0, -dir * 20.0 * fl, -nrm * 5.0]), Color(1.0, 0.85, 0.3, 0.95))
+				PixelFx.poly(self,PackedVector2Array([nrm * w, -dir * len + side, -nrm * w]), Color(1.0, 0.35 + 0.2 * u, 0.08, 0.8 - 0.15 * u))
+			PixelFx.poly(self,PackedVector2Array([nrm * 5.0, -dir * 20.0 * fl, -nrm * 5.0]), Color(1.0, 0.85, 0.3, 0.95))
 			PixelFx.disc(self, Vector2.ZERO, 8.0, Color(1.0, 0.55, 0.12))
 			PixelFx.disc(self, Vector2.ZERO, 5.0, Color(1.0, 0.97, 0.75))
 			for i in 3:
@@ -221,7 +221,7 @@ func _draw_impl() -> void:
 			for k in 2:
 				var d := Vector2.RIGHT.rotated(sa + float(k) * PI * 0.5)
 				var o := d.orthogonal()
-				draw_colored_polygon(PackedVector2Array([d * 12.0, o * 4.0, -d * 12.0, -o * 4.0]), Color(0.7, 0.93, 1.0) if k == 0 else Color(0.9, 0.99, 1.0))
+				PixelFx.poly(self,PackedVector2Array([d * 12.0, o * 4.0, -d * 12.0, -o * 4.0]), Color(0.7, 0.93, 1.0) if k == 0 else Color(0.9, 0.99, 1.0))
 			PixelFx.disc(self, Vector2.ZERO, 3.5, Color.WHITE)
 		elif pois:
 			# a glob of poison: bubbles inside, drops that fall off behind

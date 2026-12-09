@@ -60,9 +60,7 @@ func _draw() -> void:
 	draw_string_outline(f, Vector2(10.0, 236.0), nm, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20.0, nfs, 6, Color.BLACK)
 	draw_string(f, Vector2(10.0, 236.0), nm, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20.0, nfs, name_col)
 	var full := Loc.t(str(d["blurb"]))
-	var cut := full.find("Cards:")
-	if cut < 0:
-		cut = full.find("Kartlar:")
+	var cut := full.find(Loc.t("Cards:"))               # the marker is translated like the text it sits in
 	var shown := (full.substr(0, cut) if cut > 0 else full).strip_edges()
 	var bcol := Color(0.9, 0.92, 0.96) if not locked else Color(0.62, 0.64, 0.7)
 	var fs := PixelUI.mfs(19)

@@ -95,9 +95,9 @@ func _draw_impl() -> void:
 		var h := (20.0 + 22.0 * fl + float(i % 3) * 6.0) * fade * grow
 		var w := 8.0 + 4.0 * fl
 		var sw := sin(_t * 5.0 + float(i)) * 4.0
-		draw_colored_polygon(PackedVector2Array([base + Vector2(-w, 0), base + Vector2(-w * 0.6, -h * 0.45), base + Vector2(sw, -h), base + Vector2(w * 0.6, -h * 0.45), base + Vector2(w, 0)]), Color(0.9, 0.22, 0.05, 0.9 * fade))
-		draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 0.62, 0), base + Vector2(sw * 0.7, -h * 0.74), base + Vector2(w * 0.62, 0)]), Color(1.0, 0.58, 0.1, 0.95 * fade))
-		draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 0.28, 0), base + Vector2(sw * 0.4, -h * 0.42), base + Vector2(w * 0.28, 0)]), Color(1.0, 0.95, 0.55, fade))
+		PixelFx.poly(self,PackedVector2Array([base + Vector2(-w, 0), base + Vector2(-w * 0.6, -h * 0.45), base + Vector2(sw, -h), base + Vector2(w * 0.6, -h * 0.45), base + Vector2(w, 0)]), Color(0.9, 0.22, 0.05, 0.9 * fade))
+		PixelFx.poly(self,PackedVector2Array([base + Vector2(-w * 0.62, 0), base + Vector2(sw * 0.7, -h * 0.74), base + Vector2(w * 0.62, 0)]), Color(1.0, 0.58, 0.1, 0.95 * fade))
+		PixelFx.poly(self,PackedVector2Array([base + Vector2(-w * 0.28, 0), base + Vector2(sw * 0.4, -h * 0.42), base + Vector2(w * 0.28, 0)]), Color(1.0, 0.95, 0.55, fade))
 	# embers rising and a little smoke
 	for k in 10:
 		var ph := fposmod(_t * 0.8 + float(k) * 0.1, 1.0)

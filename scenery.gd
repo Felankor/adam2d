@@ -366,10 +366,10 @@ func _draw_tree(out: Color, fl: float, hurt: float) -> void:
 			var y := -th * 0.45 - float(i) * radius * 0.62
 			var w := radius * (1.0 - float(i) * 0.26) * shrink
 			var tri := PackedVector2Array([Vector2(-w, y), Vector2(w, y), Vector2(sway * 0.4, y - radius * 0.85)])
-			draw_colored_polygon(tri, out)
-			draw_colored_polygon(PackedVector2Array([Vector2(-w + 3.0, y - 1.0), Vector2(0.0, y - 1.0), Vector2(sway * 0.4, y - radius * 0.8)]), _tint(lit, fl))
-			draw_colored_polygon(PackedVector2Array([Vector2(0.0, y - 1.0), Vector2(w - 3.0, y - 1.0), Vector2(sway * 0.4, y - radius * 0.8)]), _tint(dk, fl))
-			draw_colored_polygon(PackedVector2Array([Vector2(-w * 0.35, y - radius * 0.5), Vector2(w * 0.35, y - radius * 0.5), Vector2(sway * 0.4, y - radius * 0.82)]), Color(0.95, 0.97, 1.0, 0.85))
+			PixelFx.poly(self,tri, out)
+			PixelFx.poly(self,PackedVector2Array([Vector2(-w + 3.0, y - 1.0), Vector2(0.0, y - 1.0), Vector2(sway * 0.4, y - radius * 0.8)]), _tint(lit, fl))
+			PixelFx.poly(self,PackedVector2Array([Vector2(0.0, y - 1.0), Vector2(w - 3.0, y - 1.0), Vector2(sway * 0.4, y - radius * 0.8)]), _tint(dk, fl))
+			PixelFx.poly(self,PackedVector2Array([Vector2(-w * 0.35, y - radius * 0.5), Vector2(w * 0.35, y - radius * 0.5), Vector2(sway * 0.4, y - radius * 0.82)]), Color(0.95, 0.97, 1.0, 0.85))
 	elif theme == 7 or theme == 1:
 		# dead / charred tree: bare branches (with embers in Hell)
 		for i in 4:
@@ -427,9 +427,9 @@ func _draw_tree_fire(fierce: bool) -> void:
 		var h := (20.0 + 22.0 * fl2) * (1.6 if fierce else 1.0)
 		var w := 11.0 if fierce else 7.0
 		var sw := sin(_t * 6.0 + float(i)) * 3.0
-		draw_colored_polygon(PackedVector2Array([b + Vector2(-w, 0), b + Vector2(-w * 0.5, -h * 0.5), b + Vector2(sw, -h), b + Vector2(w * 0.5, -h * 0.5), b + Vector2(w, 0)]), Color(0.95, 0.3, 0.06, 0.92))
-		draw_colored_polygon(PackedVector2Array([b + Vector2(-w * 0.55, 0), b + Vector2(sw * 0.7, -h * 0.72), b + Vector2(w * 0.55, 0)]), Color(1.0, 0.62, 0.12, 0.95))
-		draw_colored_polygon(PackedVector2Array([b + Vector2(-w * 0.25, 0), b + Vector2(sw * 0.4, -h * 0.4), b + Vector2(w * 0.25, 0)]), Color(1.0, 0.95, 0.6, 0.95))
+		PixelFx.poly(self,PackedVector2Array([b + Vector2(-w, 0), b + Vector2(-w * 0.5, -h * 0.5), b + Vector2(sw, -h), b + Vector2(w * 0.5, -h * 0.5), b + Vector2(w, 0)]), Color(0.95, 0.3, 0.06, 0.92))
+		PixelFx.poly(self,PackedVector2Array([b + Vector2(-w * 0.55, 0), b + Vector2(sw * 0.7, -h * 0.72), b + Vector2(w * 0.55, 0)]), Color(1.0, 0.62, 0.12, 0.95))
+		PixelFx.poly(self,PackedVector2Array([b + Vector2(-w * 0.25, 0), b + Vector2(sw * 0.4, -h * 0.4), b + Vector2(w * 0.25, 0)]), Color(1.0, 0.95, 0.6, 0.95))
 	for k in (7 if fierce else 3):
 		var ph := fposmod(_t * 0.8 + float(k) * 0.14 + _seed, 1.0)
 		PixelFx.square(self, Vector2(sin(float(k) * 3.1 + _seed) * spread, cy * 0.8 - ph * 60.0), 3.0 * (1.0 - ph * 0.5), Color(1.0, 0.65 - 0.3 * ph, 0.15, 1.0 - ph))

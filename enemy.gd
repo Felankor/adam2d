@@ -1538,7 +1538,7 @@ func _draw_armor_tag(origin: Vector2, ci: CanvasItem = null) -> void:
 	var pts := PackedVector2Array([Vector2(0, 0), Vector2(11, 0), Vector2(11, 7), Vector2(5.5, 13), Vector2(0, 7)])
 	for i in pts.size():
 		pts[i] += origin
-	cv.draw_colored_polygon(pts, Color(0.55, 0.75, 0.95, 0.95))
+	PixelFx.poly(cv,pts, Color(0.55, 0.75, 0.95, 0.95))
 	var outline := pts.duplicate()
 	outline.append(pts[0])
 	cv.draw_polyline(outline, Color.WHITE, 1.5)
@@ -2269,7 +2269,7 @@ func _draw_void_lesser(s: float) -> void:
 # ---------- Space biome looks ----------
 
 func _poly(pts: Array, col: Color) -> void:
-	draw_colored_polygon(PackedVector2Array(pts), col)
+	PixelFx.poly(self,PackedVector2Array(pts), col)
 
 # Draws a polygon and its mirror image (top/bottom) so ships are symmetric.
 func _poly_sym(pts: Array, col: Color) -> void:

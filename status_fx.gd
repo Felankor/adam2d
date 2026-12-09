@@ -93,10 +93,10 @@ func _burn(r: float, t: float) -> void:
 		var h := (cr * 0.45 + cr * 0.45 * fl + float(i % 3) * cr * 0.1) * fade
 		var w := cr * 0.16 + 2.0
 		var sway := sin(t * 5.0 + float(i)) * 3.0
-		draw_colored_polygon(PackedVector2Array([b + Vector2(-w, 0), b + Vector2(-w * 0.55, -h * 0.5), b + Vector2(sway, -h), b + Vector2(w * 0.55, -h * 0.5), b + Vector2(w, 0)]), Color(0.9, 0.22, 0.05, 0.8 * fade))
-		draw_colored_polygon(PackedVector2Array([b + Vector2(-w * 0.6, 0), b + Vector2(sway * 0.7, -h * 0.72), b + Vector2(w * 0.6, 0)]), Color(1.0, 0.58, 0.1, 0.9 * fade))
+		PixelFx.poly(self,PackedVector2Array([b + Vector2(-w, 0), b + Vector2(-w * 0.55, -h * 0.5), b + Vector2(sway, -h), b + Vector2(w * 0.55, -h * 0.5), b + Vector2(w, 0)]), Color(0.9, 0.22, 0.05, 0.8 * fade))
+		PixelFx.poly(self,PackedVector2Array([b + Vector2(-w * 0.6, 0), b + Vector2(sway * 0.7, -h * 0.72), b + Vector2(w * 0.6, 0)]), Color(1.0, 0.58, 0.1, 0.9 * fade))
 		if not lite:
-			draw_colored_polygon(PackedVector2Array([b + Vector2(-w * 0.28, 0), b + Vector2(sway * 0.4, -h * 0.42), b + Vector2(w * 0.28, 0)]), Color(1.0, 0.95, 0.55, 0.95 * fade))
+			PixelFx.poly(self,PackedVector2Array([b + Vector2(-w * 0.28, 0), b + Vector2(sway * 0.4, -h * 0.42), b + Vector2(w * 0.28, 0)]), Color(1.0, 0.95, 0.55, 0.95 * fade))
 	if lite:
 		return
 	# embers and smoke drifting up from the whole body
@@ -144,7 +144,7 @@ func _poison(r: float, t: float) -> void:
 		var dp := fposmod(t * 0.8 + float(k) * 0.33, 1.0)
 		var dx := (float(k) - 1.0) * r * 0.5
 		var dy := r * 0.5 + dp * r * 0.7
-		draw_colored_polygon(PackedVector2Array([Vector2(dx, dy - 5.0), Vector2(dx + 3.0, dy), Vector2(dx, dy + 3.0), Vector2(dx - 3.0, dy)]), Color(0.45, 1.0, 0.25, (1.0 - dp) * fade))
+		PixelFx.poly(self,PackedVector2Array([Vector2(dx, dy - 5.0), Vector2(dx + 3.0, dy), Vector2(dx, dy + 3.0), Vector2(dx - 3.0, dy)]), Color(0.45, 1.0, 0.25, (1.0 - dp) * fade))
 
 # --- chilled ---
 func _chill(r: float, t: float, n: int) -> void:
@@ -157,8 +157,8 @@ func _chill(r: float, t: float, n: int) -> void:
 		var an := float(i) * 2.399 + _seed
 		var c := Vector2(cos(an), sin(an) * 0.9) * r * 0.9
 		var s := 3.0 + 2.5 * k
-		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 1.6), c + Vector2(s * 0.7, 0), c + Vector2(0, s * 1.2), c + Vector2(-s * 0.7, 0)]), Color(0.7, 0.93, 1.0, 0.9))
-		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 1.6), c + Vector2(s * 0.7, 0), c + Vector2(0, -s * 0.2)]), Color(1.0, 1.0, 1.0, 0.9))
+		PixelFx.poly(self,PackedVector2Array([c + Vector2(0, -s * 1.6), c + Vector2(s * 0.7, 0), c + Vector2(0, s * 1.2), c + Vector2(-s * 0.7, 0)]), Color(0.7, 0.93, 1.0, 0.9))
+		PixelFx.poly(self,PackedVector2Array([c + Vector2(0, -s * 1.6), c + Vector2(s * 0.7, 0), c + Vector2(0, -s * 0.2)]), Color(1.0, 1.0, 1.0, 0.9))
 	for f in 4:
 		var ph := fposmod(t * 0.45 + float(f) * 0.25, 1.0)
 		PixelFx.square(self, Vector2(sin(float(f) * 3.3 + t) * r * 0.8, -r * 0.9 + ph * r * 1.8), 2.5, Color(0.9, 0.98, 1.0, 1.0 - ph))
@@ -174,9 +174,9 @@ func _frozen(r: float, t: float, left: float) -> void:
 	draw_set_transform(Vector2(0.0, r * 0.7), 0.0, Vector2(1.0, SQ * 0.5))
 	PixelFx.disc(self, Vector2.ZERO, w * 1.2, Color(0.55, 0.85, 1.0, 0.3 * thaw))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	draw_colored_polygon(pts, Color(0.55, 0.82, 1.0, 0.42 * (0.6 + 0.4 * thaw)))
-	draw_colored_polygon(PackedVector2Array([pts[0], pts[7], pts[6], pts[5], o + Vector2(-w * 0.2, h)]), Color(0.85, 0.97, 1.0, 0.22 * thaw))
-	draw_colored_polygon(PackedVector2Array([pts[1], pts[2], pts[3], pts[4], o + Vector2(w * 0.25, h)]), Color(0.2, 0.45, 0.85, 0.2))
+	PixelFx.poly(self,pts, Color(0.55, 0.82, 1.0, 0.42 * (0.6 + 0.4 * thaw)))
+	PixelFx.poly(self,PackedVector2Array([pts[0], pts[7], pts[6], pts[5], o + Vector2(-w * 0.2, h)]), Color(0.85, 0.97, 1.0, 0.22 * thaw))
+	PixelFx.poly(self,PackedVector2Array([pts[1], pts[2], pts[3], pts[4], o + Vector2(w * 0.25, h)]), Color(0.2, 0.45, 0.85, 0.2))
 	var ol := pts.duplicate()
 	ol.append(pts[0])
 	draw_polyline(ol, Color(OUT.r, OUT.g, OUT.b, 0.7), 5.0)

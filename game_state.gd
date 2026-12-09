@@ -62,9 +62,11 @@ static func write_save(data: Dictionary) -> bool:
 		data["name"] = save_name
 	else:
 		data.erase("name")
+	data["saved_at"] = int(Time.get_unix_time_from_system())       # when the game was saved: renaming a save must not make it look new
 	return _write_slot(i, data)
 
 static func _write_slot(i: int, data: Dictionary) -> bool:
+	_info_cache.erase(i)
 	var f := FileAccess.open(_tmp(i), FileAccess.WRITE)
 	if f == null:
 		return false
@@ -98,14 +100,30 @@ static func read_slot(i: int) -> Dictionary:
 	return d
 
 # Short description of a slot for the menus ({} when the slot is empty).
+static var _info_cache: Dictionary = {}          # slot -> {p, mt, info}: the lists ask for all 8 slots often, a parse of a whole save each time was too much
+
 static func slot_info(i: int) -> Dictionary:
-	var d := read_slot(i)
-	if d.is_empty():
-		return {}
+	init_saves()
 	var p := slot_path(i)
 	if not FileAccess.file_exists(p):
 		p = _bak(i)
-	var t := int(FileAccess.get_modified_time(p))
+		if not FileAccess.file_exists(p):
+			_info_cache.erase(i)
+			return {}
+	var mt := int(FileAccess.get_modified_time(p))
+	var hit: Dictionary = _info_cache.get(i, {})
+	if not hit.is_empty() and str(hit["p"]) == p and int(hit["mt"]) == mt:
+		return hit["info"] as Dictionary
+	var info := _build_info(i, mt)
+	if not info.is_empty():
+		_info_cache[i] = {"p": p, "mt": mt, "info": info}
+	return info
+
+static func _build_info(i: int, file_time: int) -> Dictionary:
+	var d := read_slot(i)
+	if d.is_empty():
+		return {}
+	var t := int(d.get("saved_at", file_time))      # old saves have no stamp: the file's time
 	var bd := d.get("base", {}) as Dictionary
 	var ctype := str(bd.get("ctype", ""))
 	if ctype != "" and not CastleType.valid(ctype):
@@ -125,17 +143,29 @@ static func display_name(i: int, info: Dictionary) -> String:
 static func clean_name(s: String) -> String:
 	var out := ""
 	for ch in s.strip_edges():
-		if ch.unicode_at(0) >= 32:
+		if _printable(ch.unicode_at(0)):
 			out += ch
 	while out.contains("  "):
 		out = out.replace("  ", " ")
 	return out.substr(0, MAX_NAME).strip_edges()
 
+# Not a control character, not an invisible one (zero-width, bidi marks that could flip the name around).
+static func _printable(c: int) -> bool:
+	if c < 32 or (c >= 127 and c <= 159):
+		return false
+	if (c >= 0x200B and c <= 0x200F) or (c >= 0x202A and c <= 0x202E) or (c >= 0x2060 and c <= 0x206F) or c == 0xFEFF:
+		return false
+	return true
+
 # Gives a saved slot a new name (an empty name goes back to "Slot N"). Works on the file, so it needs no running game.
+# The save keeps its own time stamp: a rename must not make an old save the "newest" one (Continue opens that).
 static func rename_slot(i: int, new_name: String) -> bool:
 	var d := read_slot(i)
 	if d.is_empty():
 		return false
+	if not d.has("saved_at"):
+		var p := slot_path(i) if FileAccess.file_exists(slot_path(i)) else _bak(i)
+		d["saved_at"] = int(FileAccess.get_modified_time(p))
 	var n := clean_name(new_name)
 	if n == "":
 		d.erase("name")
@@ -166,6 +196,7 @@ static func newest_slot() -> int:
 	return best
 
 static func delete_slot(i: int) -> void:
+	_info_cache.erase(i)
 	for p in [slot_path(i), _bak(i), _tmp(i)]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)

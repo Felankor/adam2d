@@ -228,7 +228,7 @@ static func _warden(b: Base, ci: CanvasItem, r: float, anim: float, gy: float) -
 		ci.draw_rect(Rect2(p.x - 1.0, p.y - 45.0, 3.0, 46.0), Color(0.6, 0.42, 0.24, a))
 		var wave := sin(anim * 5.0 + float(i) * 1.3)
 		var pts := PackedVector2Array([Vector2(p.x + 2.0, p.y - 45.0), Vector2(p.x + 26.0, p.y - 40.0 + wave * 4.0), Vector2(p.x + 20.0, p.y - 31.0 + wave * 3.0), Vector2(p.x + 26.0, p.y - 24.0 + wave * 4.0), Vector2(p.x + 2.0, p.y - 26.0)])
-		ci.draw_colored_polygon(pts, Color(0.28, 0.75, 0.38, a))
+		PixelFx.poly(ci,pts, Color(0.28, 0.75, 0.38, a))
 		ci.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[4]]), Color(0.85, 1.0, 0.85, 0.7 * a), 2.0)
 	_rise(ci, 14, rad, gy, r * 1.7, anim, LEAF, 6.0, 0.4, a)
 
@@ -251,8 +251,8 @@ static func _rain(b: Base, ci: CanvasItem, r: float, anim: float, gy: float) -> 
 		var p := Vector2(cos(an) * rad, gy + sin(an) * rad * SQ)
 		var fl := 0.55 + 0.45 * sin(anim * 12.0 + float(i) * 1.9)
 		var h := (16.0 + 12.0 * fl) * (1.0 if sin(an) > -0.3 else 0.8)
-		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-6.0, 0.0), p + Vector2(6.0, 0.0), p + Vector2(0.0, -h)]), Color(1.0, 0.4, 0.08, 0.9 * a))
-		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-3.0, 0.0), p + Vector2(3.0, 0.0), p + Vector2(0.0, -h * 0.65)]), Color(1.0, 0.85, 0.35, 0.95 * a))
+		PixelFx.poly(ci,PackedVector2Array([p + Vector2(-6.0, 0.0), p + Vector2(6.0, 0.0), p + Vector2(0.0, -h)]), Color(1.0, 0.4, 0.08, 0.9 * a))
+		PixelFx.poly(ci,PackedVector2Array([p + Vector2(-3.0, 0.0), p + Vector2(3.0, 0.0), p + Vector2(0.0, -h * 0.65)]), Color(1.0, 0.85, 0.35, 0.95 * a))
 	_rise(ci, 8, rad, gy, r * 2.0, anim, Color(0.18, 0.14, 0.14), 12.0, 0.25, a * 0.55)
 
 # Swarm Strike: green chevrons running around the castle and speed lines.
@@ -271,6 +271,6 @@ static func _swarm(b: Base, ci: CanvasItem, r: float, anim: float, gy: float) ->
 		var d := Vector2(-sin(an), cos(an))
 		var n := Vector2(cos(an), sin(an))
 		var pts := PackedVector2Array([p + d * 14.0, p - d * 6.0 + n * 9.0, p - d * 1.0, p - d * 6.0 - n * 9.0])
-		ci.draw_colored_polygon(pts, Color(0.5, 1.0, 0.7, 0.9 * a))
+		PixelFx.poly(ci,pts, Color(0.5, 1.0, 0.7, 0.9 * a))
 		for k in 3:
 			PixelFx.square(ci, p - d * (14.0 + 9.0 * float(k)), 5.0 - float(k), Color(0.5, 1.0, 0.7, (0.5 - 0.15 * float(k)) * a))

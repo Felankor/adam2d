@@ -1296,6 +1296,7 @@ const TR := {
 	"Nothing in the Stash is lost when your castle falls.": "Kalen düşse de Depodaki hiçbir şey kaybolmaz.",
 	"On a map or in the Dungeon you lose 10% of your XP when you fall, but you keep your items and gold.": "Haritada ya da Zindan'da düşersen XP'nin %10'unu kaybedersin ama eşyalarını ve altınını korursun.",
 	"In the hub, fly close to a building and click it to use it.": "Üste bir binaya yaklaş ve kullanmak için tıkla.",
+	"Cards:": "Kartlar:",
 }
 
 static var _registered: bool = false

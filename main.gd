@@ -405,6 +405,8 @@ func _save_game() -> void:
 
 # The Save window picked a slot: the running game moves into it (autosave keeps writing there from now on).
 func _save_to_slot(slot: int, save_name: String) -> void:
+	var old_slot := GameState.current_slot
+	var old_name := GameState.save_name
 	GameState.current_slot = slot
 	GameState.save_name = save_name
 	var data := _make_save_data()
@@ -413,6 +415,8 @@ func _save_to_slot(slot: int, save_name: String) -> void:
 		pause_menu.set_status(Loc.t("Game saved. You will resume at the start of Wave %d.") % level)
 		_notify(Loc.t("Game saved"), "star", Color(1.0, 0.85, 0.3), "save")
 	else:
+		GameState.current_slot = old_slot             # a failed save must not move the autosave to another slot
+		GameState.save_name = old_name
 		pause_menu.set_status(Loc.t("Could not save the game."))
 
 func _open_hud_editor() -> void:
@@ -2640,7 +2644,7 @@ func _on_hire(kind: String) -> void:
 #  F11 weather  F12 backdrop  ScrollLock hide enemies  F9 freeze enemies  F10 HUD  F4 ship wakes+markers  (F5-F8 belong to the Godot editor)
 # Test helpers (debug builds only):  F2 fill the Electrocharge bar  F3 call this chapter's boss  PageUp +1 level
 #  PageDown clear the wave and go on  Insert +100000 gold  End god mode (the window title shows it)
-#  Hub: Numpad 1-5 open Map Table, Trader, Stash, Shipyard, Castle Workshop
+#  Hub: Numpad 1-5 open Map Table, Trader, Stash, Shipyard, Castle Workshop   KP Enter: shape atlas on/off (to compare frame times)
 var _dbg: Dictionary = {}
 
 func _debug_key(k: int) -> bool:
@@ -2793,6 +2797,10 @@ func _debug_key(k: int) -> bool:
 			for cid in ["ap_fire", "ap_ember", "ap_frost", "ap_shatter", "ap_poison", "ap_plague", "ap_static", "ap_blast", "ap_split"]:
 				base.cards[cid] = maxi(int(base.cards.get(cid, 0)), 1)
 			name = "ammo cards"
+		KEY_KP_ENTER:
+			PixelFx.use_atlas = not PixelFx.use_atlas       # A/B for the shape atlas: off draws every shape from its own picture, as before
+			name = "atlas off"
+			_dbg[name] = not PixelFx.use_atlas
 		KEY_HOME:
 			# shows the next skill effect for 20 s (Sanctuary, Overcharge, Barrier, Fortress, Phantom, Warden, Rain, Swarm)
 			var fx_ids := ["aegis", "boost", "barrier", "fort", "phantom", "warden", "rain", "swarm"]
@@ -2904,9 +2912,10 @@ var _storm_aim: StormField = null          # the aiming ring while the Storm Fie
 
 func _input(event: InputEvent) -> void:
 	# a text field (a save's name) owns the keyboard: P, I, Tab, the skill keys and the debug keys are letters then
-	var focus := get_viewport().gui_get_focus_owner() as LineEdit
-	if focus != null and focus.editable and focus.is_visible_in_tree():
-		return
+	if event is InputEventKey:
+		var focus := get_viewport().gui_get_focus_owner() as LineEdit
+		if focus != null and focus.editable and focus.is_visible_in_tree():
+			return
 	var dk := event as InputEventKey
 	if dk != null and dk.pressed and not dk.echo and OS.is_debug_build() and _debug_key(int(dk.keycode)):
 		return

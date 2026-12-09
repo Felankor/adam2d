@@ -92,7 +92,10 @@ static func tex(sp: int, shape: int, size: int = 1) -> Texture2D:
 # All 54 trees (6 kinds x 3 sizes x 3 shapes) take about three seconds to paint, which used to freeze the window when a
 # game started. Now the menu starts painting them on the worker threads (the thread pool spreads them over every CPU core),
 # and the loading screen waits for the rest. Textures are made on the main thread (pump), the painting is not.
-const COUNT := 54
+const KINDS := 6                # oak, spruce, birch, poplar, willow, bush
+const SHAPES := 3
+const SIZE_CLASSES := 3
+const COUNT := KINDS * SHAPES * SIZE_CLASSES      # 54: every loop below uses the same numbers, so the count can never drift from them
 
 static var _tmutex := Mutex.new()
 static var _timgs: Dictionary = {}              # key -> painted Image, waiting for the main thread to make its texture
@@ -110,9 +113,9 @@ static func start_prewarm() -> void:
 		return
 	_started = true
 	CastleArt._pals()                       # fill the shared palettes here, not from a worker thread (same as MobArt.prewarm)
-	for sp in 6:
-		for sz in 3:
-			for sh in 3:
+	for sp in KINDS:
+		for sz in SIZE_CLASSES:
+			for sh in SHAPES:
 				WorkerThreadPool.add_task(_job.bind(sp, sh, sz), false, "tree sprite")
 
 # Main thread: turns finished images into textures (a few per call, so no frame takes long).
@@ -158,9 +161,9 @@ static func warm() -> void:
 		if _cache.size() >= COUNT:
 			break
 		if Time.get_ticks_msec() - t0 > 20000:         # a worker never answered: paint the rest here
-			for sp in 6:
-				for sz in 3:
-					for sh in 3:
+			for sp in KINDS:
+				for sz in SIZE_CLASSES:
+					for sh in SHAPES:
 						tex(sp, sh, sz)
 			break
 		OS.delay_msec(2)

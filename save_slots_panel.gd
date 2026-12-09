@@ -46,6 +46,14 @@ class GlyphButton extends Button:
 			draw_line(c + Vector2(-5.0, 5.0), c + Vector2(6.0, -6.0), col, 5.0)     # the pencil
 			draw_rect(Rect2(c + Vector2(-9.0, 5.0), Vector2(5.0, 5.0)), col)         # its tip
 
+func _ready() -> void:
+	visibility_changed.connect(func() -> void:
+		if not is_visible_in_tree():                  # a hidden panel must not keep the keyboard in a text field
+			for e in [_name_edit, _rename_edit]:
+				var le := e as LineEdit
+				if le != null and is_instance_valid(le) and le.has_focus():
+					le.release_focus())
+
 func open(p_mode: String, p_title: String) -> void:
 	mode = p_mode
 	title_text = p_title
@@ -329,5 +337,10 @@ func _on_rename(i: int) -> void:
 func _commit_rename(i: int, text: String) -> void:
 	_renaming = -1
 	GameState.rename_slot(i, text)
+	# later, not now: this can run while the click that ended the editing is still on its way to the button under the mouse,
+	# and building the cards again at once would swallow that click
+	_refresh.call_deferred()
+
+func _refresh() -> void:
 	rebuild()
 	changed.emit()

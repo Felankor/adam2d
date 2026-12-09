@@ -27,6 +27,7 @@ func _ready() -> void:
 	GameState.hub_mode = false
 	PixelUI.setup(get_tree())
 	MobArt.prewarm()
+	PixelFx.prewarm()                    # the shape atlas (a few milliseconds), so the first fight does not build it
 	TreeArt.start_prewarm()              # paint the trees of the big maps now, while the menu is showing (about a second on the worker threads)
 	Settings.load_and_apply()
 	Cursors.set_mode(Cursors.Mode.ARROW)
