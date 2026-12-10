@@ -7,6 +7,7 @@ const TILE_SCALE := 1.5
 
 var _tiles: Array[Backdrop] = []
 var _cell: Vector2i = Vector2i(1000000, 1000000)
+var _sheet: Node2D = null                  # the Deep Ocean map's picture (it has animated waves, see Backdrop.ocean_map_material)
 var _map_b: int = -1                       # >= 0: this grid shows the big bounded map of that biome instead of the endless tile
 
 func _init() -> void:
@@ -21,10 +22,21 @@ func _ready() -> void:
 
 func setup(biome: int, use_map: bool = true) -> void:
 	_map_b = -1
+	if _sheet != null:
+		_sheet.queue_free()
+		_sheet = null
 	if use_map and MapWorld.has(biome):
 		_map_b = biome
 		MapWorld.activate(biome)
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST           # crisp: the map's pixels are the size of the sprites' pixels
+		if biome == 6:
+			var sheet := MapSheet.new()
+			sheet.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			sheet.material = Backdrop.ocean_map_material()
+			sheet.tex = MapWorld.texture(biome)
+			sheet.rect = MapWorld.map_rect(biome)
+			add_child(sheet)
+			_sheet = sheet
 	else:
 		MapWorld.active = -1
 	for t in _tiles:
@@ -55,15 +67,32 @@ func _draw() -> void:
 	draw_rect(Rect2(r.position.x - big, r.end.y, r.size.x + big * 2.0, big), abyss)
 	draw_rect(Rect2(r.position.x - big, r.position.y, big, r.size.y), abyss)
 	draw_rect(Rect2(r.end.x, r.position.y, big, r.size.y), abyss)
+	if _sheet != null:
+		return
 	draw_texture_rect(MapWorld.texture(_map_b), r, false, Color(0.86, 0.86, 0.86))
+	edge_shade(self, r)
+
+# A dark gradient along the inside of the map's edge.
+static func edge_shade(ci: CanvasItem, r: Rect2) -> void:
 	for k in 6:
 		var a := 0.3 * (1.0 - float(k) / 6.0)
 		var w := 40.0 * float(k + 1)
 		var c := Color(0.0, 0.0, 0.05, a * 0.35)
-		draw_rect(Rect2(r.position.x, r.position.y, r.size.x, w), c)
-		draw_rect(Rect2(r.position.x, r.end.y - w, r.size.x, w), c)
-		draw_rect(Rect2(r.position.x, r.position.y, w, r.size.y), c)
-		draw_rect(Rect2(r.end.x - w, r.position.y, w, r.size.y), c)
+		ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, w), c)
+		ci.draw_rect(Rect2(r.position.x, r.end.y - w, r.size.x, w), c)
+		ci.draw_rect(Rect2(r.position.x, r.position.y, w, r.size.y), c)
+		ci.draw_rect(Rect2(r.end.x - w, r.position.y, w, r.size.y), c)
+
+# The picture of a map drawn on its own node (so a shader can animate it without touching the abyss and the edge shading around it).
+class MapSheet extends Node2D:
+	var tex: Texture2D
+	var rect: Rect2
+
+	func _draw() -> void:
+		if tex == null:
+			return
+		draw_texture_rect(tex, rect, false, Color(0.86, 0.86, 0.86))
+		BackdropGrid.edge_shade(self, rect)
 
 static var _grain: Texture2D = null
 

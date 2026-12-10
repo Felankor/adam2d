@@ -155,6 +155,9 @@ func _build_game_page() -> VBoxContainer:
 			Sfx.play("click")
 			edit_hud_pressed.emit()))
 	else:
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0, 10)
+		page.add_child(gap)
 		var hud_hint := Label.new()
 		hud_hint.text = "Edit the HUD layout while playing: Esc > Settings > Edit HUD layout"
 		hud_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

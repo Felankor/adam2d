@@ -227,6 +227,7 @@ static func _style_controls(th: Theme) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		th.set_stylebox(state, "OptionButton", _button_box(state, 10))
 	th.set_stylebox("focus", "OptionButton", StyleBoxEmpty.new())
+	th.set_constant("arrow_margin", "OptionButton", 16)
 	th.set_color("font_color", "OptionButton", Color(0.95, 0.93, 0.85))
 	th.set_color("font_hover_color", "OptionButton", Color(1.0, 0.95, 0.6))
 	var pp := _flat(Color(0.09, 0.06, 0.04, 0.98), gold, 3)

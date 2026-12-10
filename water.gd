@@ -56,6 +56,8 @@ static func _hash(x: int, y: int) -> float:
 
 # The colour of one water pixel at depth `dep` (in small-map pixels), `det` = fine noise 0..1.
 const RAMP_MUD := [Color(0.56, 0.56, 0.34), Color(0.45, 0.47, 0.3), Color(0.36, 0.4, 0.27), Color(0.29, 0.33, 0.24), Color(0.23, 0.27, 0.21), Color(0.18, 0.21, 0.18), Color(0.13, 0.16, 0.14), Color(0.09, 0.11, 0.1)]
+const RAMP_ALPINE := [Color(0.74, 0.87, 0.9), Color(0.57, 0.77, 0.85), Color(0.43, 0.65, 0.77), Color(0.33, 0.53, 0.69), Color(0.26, 0.43, 0.6), Color(0.2, 0.35, 0.5), Color(0.15, 0.28, 0.42), Color(0.1, 0.21, 0.34)]      # a cold, grey-green glacial tarn
+const FOAM_ALPINE := Color(0.9, 0.96, 1.0)
 const FOAM := Color(0.92, 0.98, 0.95)
 const FOAM_MUD := Color(0.72, 0.74, 0.5)
 

@@ -845,11 +845,20 @@ static func _soldier(f: int, ang: float, role: int) -> Cv:
 			pants = _P(["606070", "8a8a9a", "b4b4c4", "d8d8e6"])
 			skin = _P(["8a8a9a", "b0b0c0", "d6d6e4", "f0f0fa"])
 			sw *= 0.6
-		7, 8, 9, 10:   # Cursed Soldiers: the default soldier in a dark violet tone with sickly green skin
+		7, 8, 9, 10:   # Cursed Soldiers: dark violet with sickly green skin; each kind gets its own tone
 			jac = _P(["1a1428", "2e2244", "4a3a6a", "6a5496"])
 			hel = _P(["100c1c", "1e1832", "32284c", "4a3e6c"])
 			pants = _P(["0e0a18", "1a1428", "2a2040", "3a3058"])
 			skin = _P(["2a382a", "44583f", "6a8668", "8aa888"])
+			if role == 8:       # rocketeer: plum and crimson
+				jac = _P(["2a0c20", "4a1a40", "74306a", "a0509a"])
+				hel = _P(["200818", "3c1232", "5e2252", "80386e"])
+			elif role == 9:     # gunner: steel blue
+				jac = _P(["141a2c", "26324c", "40507c", "6478b0"])
+				hel = _P(["0e1220", "1c2640", "32426a", "4c5e90"])
+			elif role == 10:    # grenadier: bruise brown-violet
+				jac = _P(["1e1a24", "3a2e36", "5c4a48", "826c5e"])
+				hel = _P(["161220", "2a2236", "403450", "5a4c6e"])
 		3:   # Sinner: all black, unarmed
 			jac = _P(["030303", "0c0c0e", "18181c", "282830"])
 			hel = _P(["020202", "08080a", "101014", "1c1c22"])
@@ -860,8 +869,13 @@ static func _soldier(f: int, ang: float, role: int) -> Cv:
 			jac = _P(["1f2a14", "2f4020", "47602f", "6a8a45"])
 			hel = _P(["1c2614", "2c3a1e", "3e5229", "567338"])
 			pants = _P(["14160f", "22261a", "343a28", "47503a"])
-	s.cap(Vector3(sw, -1.8, 1.5), Vector3(sw * 0.5, -1.8, 6.5), 1.6, pants)
-	s.cap(Vector3(-sw, 1.8, 1.5), Vector3(-sw * 0.5, 1.8, 6.5), 1.6, pants)
+	if role == 6:       # the soul floats: a tapering tail of mist instead of legs
+		for i in 4:
+			var tr := 3.0 - float(i) * 0.55
+			s.ell(Vector3(-0.8 - float(i) * 2.0, sin(float(f) * 1.57 + float(i)) * 0.9, 6.0 - float(i) * 1.3), Vector3(tr + 0.6, tr, tr), pants)
+	else:
+		s.cap(Vector3(sw, -1.8, 1.5), Vector3(sw * 0.5, -1.8, 6.5), 1.6, pants)
+		s.cap(Vector3(-sw, 1.8, 1.5), Vector3(-sw * 0.5, 1.8, 6.5), 1.6, pants)
 	s.ell(Vector3(0, 0, 9.5), Vector3(2.6, 4.0, 4.4), jac)
 	if role == 0 or role == 4:
 		s.ell(Vector3(-2.8, 0, 10), Vector3(1.6, 2.6, 3.0), _P(["0e1409", "1a2310", "2a3a1a", "3a5024"]))
@@ -879,7 +893,7 @@ static func _soldier(f: int, ang: float, role: int) -> Cv:
 		s.ell(Vector3(4.2, -3.4, 8.4), Vector3(1.2, 1.2, 1.2), skin)
 		s.ell(Vector3(5.2, 3.0, 9.0), Vector3(1.2, 1.2, 1.2), skin)
 	var metal := _P(["14141e", "2a2a3a", "44445a", "64647e"])
-	if role == 0 or role == 4:
+	if role == 0:
 		s.cap(Vector3(-2, 3.0, 9.4), Vector3(9.5, 3.0, 9.4), 0.9, _P(["0a0b08", "1c1e18", "2e3126", "444838"]))
 	if role == 7:                                        # cursed rifleman
 		s.cap(Vector3(-2, 3.0, 9.4), Vector3(9.5, 3.0, 9.4), 0.9, metal)
@@ -902,8 +916,9 @@ static func _soldier(f: int, ang: float, role: int) -> Cv:
 	s.ell(Vector3(0.4, 0, 15.2), Vector3(3.1, 3.1, 3.2), skin)
 	s.ell(Vector3(0.0, 0, 16.9), Vector3(3.7, 3.7, 2.3), hel)
 	var eye := _hx("d060ff") if role >= 7 else _hx("a8d8ff") if role == 6 else _hx("ff2020") if role == 3 else _hx("0a0a0a")
-	s.ell(Vector3(3.2, -1.2, 15.4), Vector3(0.5, 0.5, 0.5), [eye])
-	s.ell(Vector3(3.2, 1.2, 15.4), Vector3(0.5, 0.5, 0.5), [eye])
+	var er := 0.8 if role == 3 or role == 6 else 0.5
+	s.ell(Vector3(3.2, -1.2, 15.4), Vector3(er, er, er), [eye])
+	s.ell(Vector3(3.2, 1.2, 15.4), Vector3(er, er, er), [eye])
 	if role == 4:       # gold shoulder boards and a bronze belt
 		for sy: float in [-4.0, 4.0]:
 			s.ell(Vector3(0.0, sy, 12.6), Vector3(1.4, 1.5, 0.7), _P(["4a2e06", "86580a", "c08c18", "e8b82a"]))
@@ -918,6 +933,55 @@ static func _soldier(f: int, ang: float, role: int) -> Cv:
 	if role == 1:
 		s.cap(Vector3(2.0, -5.0, 10.0), Vector3(2.0, -5.0, 19.0), 0.5, _P(["3a2a18", "5a4a30", "7a6a48"]))
 		s.ell(Vector3(0.5, -5.0, 17.5), Vector3(0.8, 3.0, 2.0), _P(["b8b8c0", "e8e8ee", "ffffff", "ffffff"]))
+	var gold := _P(["2a1808", "7a4c1c", "d4a850", "f0d890"])
+	var steel := _P(["2a2a3a", "505a70", "8a96b0", "c8d2e6"])
+	var wood := _P(["2a1a0c", "4a3018", "6a4a28"])
+	match role:
+		0:          # soldier: a helmet rim, a bedroll on the pack
+			s.ell(Vector3(0.0, 0, 16.2), Vector3(4.5, 4.5, 0.6), hel)
+			s.ell(Vector3(-3.6, 0, 13.4), Vector3(1.3, 2.6, 1.0), _P(["3a2e18", "5e4a2a", "86683c"]))
+		1:          # refugee: a deep hood and a sack of belongings on the back
+			s.ell(Vector3(-0.8, 0, 16.6), Vector3(3.8, 4.0, 3.0), hel)
+			s.ell(Vector3(-4.4, 0, 11.4), Vector3(2.6, 3.4, 3.4), _P(["3a2a18", "6a5030", "98784a"]))
+			s.cap(Vector3(-4.4, 0, 14.4), Vector3(-4.4, 0, 15.6), 0.6, wood)
+		2:          # medic: a red cross on the helmet, a red satchel, a white pack
+			s.ell(Vector3(0.0, 0, 19.0), Vector3(2.6, 0.7, 0.5), _P(["8a1010", "e02020", "ff6060"]))
+			s.ell(Vector3(0.0, 0, 19.0), Vector3(0.7, 2.6, 0.5), _P(["8a1010", "e02020", "ff6060"]))
+			s.ell(Vector3(-3.4, 0, 12.4), Vector3(1.6, 3.2, 1.6), _P(["a8b4a8", "d8e2d8", "ffffff"]))
+			s.ell(Vector3(-1.0, 5.2, 9.0), Vector3(1.3, 1.1, 1.6), _P(["6a1010", "b02020", "e04040"]))
+		3:          # sinner: horns, a ragged black cloak, a burning chest
+			s.cap(Vector3(0.0, -2.0, 18.0), Vector3(-1.4, -3.8, 21.6), 0.6, _P(["2a2420", "5a5048", "8a7e70"]))
+			s.cap(Vector3(0.0, 2.0, 18.0), Vector3(-1.4, 3.8, 21.6), 0.6, _P(["2a2420", "5a5048", "8a7e70"]))
+			s.ell(Vector3(-4.2, 0, 9.4), Vector3(3.4, 4.6, 0.9), _P(["020202", "0a0a0c", "141418"]))
+			s.ell(Vector3(2.2, 0, 11.6), Vector3(0.8, 1.4, 0.6), _P(["801010", "e03020", "ff8060"]))
+		4:          # guard: a red plume, a spear with a steel head, a round shield
+			s.cap(Vector3(-0.4, 0, 18.4), Vector3(-3.6, 0, 20.6), 0.9, _P(["5a0a0a", "a01818", "e03030"]))
+			s.cap(Vector3(5.4, 3.2, 8.0), Vector3(5.4, 3.2, 25.0), 0.5, wood)
+			s.cone(Vector3(5.4, 3.2, 27.2), 1.0, 2.2, steel)
+			s.ell(Vector3(3.0, -5.4, 10.4), Vector3(0.9, 2.8, 3.2), gold)
+			s.ell(Vector3(3.2, -5.4, 10.4), Vector3(0.6, 1.6, 1.9), _P(["0e1632", "2c4896", "486cc4"]))
+		5:          # crew: a hat ridge and a toolbox
+			s.ell(Vector3(0.0, 0, 19.2), Vector3(3.0, 0.8, 0.5), _P(["8a6a0c", "d0a020", "f8d048"]))
+			s.ell(Vector3(-3.2, 0, 10.4), Vector3(1.6, 2.6, 2.0), _P(["3a0a0a", "8a1c1c", "c03030"]))
+		6:          # soul: big glowing eyes, a wispy veil trailing from the head
+			s.ell(Vector3(-2.2, 0, 17.0), Vector3(2.6, 3.0, 1.8), hel.slice(1))
+			s.ell(Vector3(-5.0, 0, 15.0), Vector3(2.4, 2.0, 1.4), hel.slice(0, 3))
+		7:          # cursed rifleman: a hood and a glowing muzzle
+			s.ell(Vector3(-0.8, 0, 16.6), Vector3(3.6, 3.9, 3.0), hel)
+			s.ell(Vector3(10.2, 3.0, 9.4), Vector3(0.8, 0.8, 0.8), _P(["6a1ac8", "b080ff"]))
+		8:          # cursed rocketeer: a visor and a heavy pauldron
+			s.ell(Vector3(2.6, 0, 15.8), Vector3(1.2, 2.6, 0.9), _P(["a01870", "ff40c0"]))
+			s.ell(Vector3(0.0, 4.4, 13.4), Vector3(2.4, 2.1, 1.5), hel)
+			s.ell(Vector3(0.0, -4.4, 13.4), Vector3(2.4, 2.1, 1.5), hel)
+		9:          # cursed gunner: broad plated shoulders and a red visor
+			s.ell(Vector3(0.0, 0, 9.8), Vector3(3.2, 5.4, 4.8), jac)
+			s.ell(Vector3(0.0, 5.6, 13.0), Vector3(2.4, 2.2, 1.7), steel)
+			s.ell(Vector3(0.0, -5.6, 13.0), Vector3(2.4, 2.2, 1.7), steel)
+			s.ell(Vector3(2.8, 0, 15.8), Vector3(1.2, 2.8, 0.9), _P(["801010", "ff3030"]))
+		10:         # cursed grenadier: a gas mask with two filters
+			s.ell(Vector3(2.8, 0, 14.6), Vector3(1.3, 1.8, 1.5), steel)
+			s.ell(Vector3(3.6, -1.6, 14.0), Vector3(0.9, 0.9, 0.9), _P(["2a3a1a", "6a8a3a"]))
+			s.ell(Vector3(3.6, 1.6, 14.0), Vector3(0.9, 0.9, 0.9), _P(["2a3a1a", "6a8a3a"]))
 	return s.render(26, 34, 26.0)
 
 static func _bee(f: int, ang: float) -> Cv:
@@ -1335,18 +1399,27 @@ static func _troll(f: int, ang: float, v: int) -> Cv:
 		gy += 10.0 * k
 	return s.render(w, h, gy)
 
-static func _pillar(f: int, ang: float) -> Cv:
-	var s := Scene3.new(ang)
+static func _pillar(_f: int, _ang: float) -> Cv:
+	# the Elite Titan's pillar: a round column (so it looks the same from every side) on a wide base, with glowing rune bands, a carved
+	# capital with a brazier on top, cracks and chipped stone around the rim.
+	var s := Scene3.new(0.0)
 	var st := _P(["26262c", "46464e", "6e6e78", "98989f"])
-	var cr := _P(["a03008", "ff7418", "ffc040"])
-	s.ell(Vector3(0, 0, 2), Vector3(8, 8, 3), st)
-	s.cap(Vector3(0, 0, 3), Vector3(0, 0, 26), 6.0, st)
-	s.ell(Vector3(0, 0, 27), Vector3(7.5, 7.5, 2.6), st.slice(1))
-	for p: Array in [[-3.0, 2.0], [3.0, -2.0], [1.0, 4.0]]:
-		s.ell(Vector3(float(p[0]) * 1.4, float(p[1]) * 1.4, 14.0 + float(p[0])), Vector3(0.9, 0.9, 3.2), cr)
-	s.cone(Vector3(-3, -1, 29), 2.4, 4.5, st.slice(1))
-	s.cone(Vector3(3, 2, 29), 2.0, 3.2, st.slice(1))
-	return s.render(44, 56, 44.0)
+	var cr := _P(["a03008", "ff7418", "ffc040", "fff0a0"])
+	s.cyl(Vector3(0, 0, 2.0), 10.0, 2.0, st.slice(0, 3))                      # wide stepped base
+	s.cyl(Vector3(0, 0, 5.0), 8.0, 1.2, st)
+	s.cyl(Vector3(0, 0, 15.5), 5.6, 9.5, st)                                  # the shaft
+	for z: float in [9.0, 15.5, 22.0]:                                        # glowing rune bands round it
+		s.cyl(Vector3(0, 0, z), 5.9, 0.6, cr)
+	s.cyl(Vector3(0, 0, 26.6), 7.4, 1.6, st.slice(1))                         # carved capital
+	s.cyl(Vector3(0, 0, 28.6), 6.0, 0.6, st)
+	s.ell(Vector3(0, 0, 30.0), Vector3(3.6, 3.6, 2.2), cr)                    # the brazier flame
+	s.cone(Vector3(0, 0, 33.4), 2.2, 3.4, cr.slice(1))
+	for p: Array in [[-3.0, 2.0], [3.0, -2.0], [1.0, 4.0]]:                  # cracks glowing through the shaft
+		s.ell(Vector3(float(p[0]) * 1.5, float(p[1]) * 1.5, 14.0 + float(p[0])), Vector3(0.9, 0.9, 3.2), cr.slice(0, 3))
+	for i in 5:                                                               # broken stone round the foot
+		var a := TAU * float(i) / 5.0 + 0.5
+		s.box(Vector3(11.0 * cos(a), 11.0 * sin(a), 1.4), Vector3(1.8, 1.6, 1.4), st, _rz(a * 2.0))
+	return s.render(48, 64, 48.0)
 
 # The mechanized vehicles, seen from above like the tanks. v 0: the machine-gun carrier (olive armoured car on six wheels, a
 # turret with a machine gun and an ammo box). v 1: the C4 car (a light sand-coloured buggy with C4 blocks tied on the back,
@@ -1409,29 +1482,58 @@ static func _mech(f: int, ang: float, v: int = 0) -> Cv:
 		s.ell(Vector3(9.9, sy, 6.4), Vector3(0.55, 0.55, 0.55), [_hx("ffe9a0")])
 	return s.render(42, 40, 30.0)
 static func _aegis(ang: float) -> Cv:
+	# the Aegis: a compact armoured warship. A dark hull with swept wings, two engines, dorsal turrets and a gold emitter dish
+	# with a cyan core at the bow (the energy shield is drawn around it separately).
 	var s := Scene3.new(ang)
-	s.ell(Vector3(0, 0, 6), Vector3(7, 7, 5.5), _P(["1c2030", "343c52", "545e7c", "7a86a8", "a0aed0"]))
-	s.ell(Vector3(-1.5, 0, 9.5), Vector3(3.6, 3.6, 2.2), _P(["10121c", "1c2030", "2a3044"]))
-	s.ell(Vector3(4.5, 0, 8), Vector3(2.2, 2.2, 2.2), _P(["8a6a10", "d8a820", "ffd860"]))
-	return s.render(26, 30, 22.0)
+	var hull := _P(["1c2030", "343c52", "545e7c", "7a86a8", "a0aed0"])
+	var dark := _P(["0a0c14", "141828", "222840", "343c58"])
+	var gold := _P(["5a3c08", "a87818", "e8b830", "ffe880"])
+	var cyan := _P(["0a4a5a", "20b0c8", "90f0ff"])
+	for sg: float in [-1.0, 1.0]:
+		s.ell(Vector3(-3.5, sg * 6.6, 5.2), Vector3(5.0, 3.4, 1.2), hull, _rz(sg * -0.5))      # swept wings
+		s.ell(Vector3(-9.0, sg * 3.2, 5.4), Vector3(2.4, 2.0, 2.0), dark)                       # engines
+		s.ell(Vector3(-11.4, sg * 3.2, 5.4), Vector3(1.2, 1.1, 1.1), _P(["c85a10", "ff9a30", "ffe080"]))
+		s.cap(Vector3(0.5, sg * 3.6, 9.4), Vector3(4.5, sg * 3.6, 9.8), 0.45, dark)            # turret barrels
+		s.ell(Vector3(0.0, sg * 3.6, 9.2), Vector3(1.5, 1.5, 1.1), dark)
+	s.cap(Vector3(-7.0, 0, 6.0), Vector3(6.0, 0, 6.0), 3.3, hull)                               # fuselage
+	s.ell(Vector3(-1.5, 0, 9.0), Vector3(5.2, 3.0, 1.6), dark)                                 # dorsal armour
+	s.ell(Vector3(7.4, 0, 6.4), Vector3(2.8, 3.0, 3.0), gold)                                  # the emitter dish
+	s.ell(Vector3(9.0, 0, 6.4), Vector3(1.2, 1.4, 1.4), cyan)
+	return s.render(32, 34, 24.0)
 
 static func _worm(f: int, ang: float, grey: bool = false) -> Cv:
+	# a ringed body that tapers to the tail, a plated head with eyes and two pincers; the Earthworm is the pale grey cousin
 	var s := Scene3.new(ang)
 	var pal := _P(["3a0408", "5c0a10", "8a1418", "b02a30", "d04048"])
+	var band := _P(["1c0204", "34060a", "560c10", "7a1418", "9a242a"])
 	var head := _P(["5a0a10", "8a1418", "c42a32", "e85058"])
-	if grey:      # Earthworm: the grey cousin of the Bloodworm
+	var bone := _P(["8a7a60", "c8b890", "f0e4c0"])
+	var mouth := _P(["200204", "3a0408"])
+	var eyec := _hx("ffe040")
+	if grey:
 		pal = _P(["1c1c1e", "34343a", "54545c", "7a7a84", "a0a0aa"])
+		band = _P(["0c0c0e", "1c1c20", "30303a", "4a4a54", "66666e"])
 		head = _P(["2a2a2e", "4a4a52", "74747e", "9a9aa6"])
-	for i in range(6, 0, -1):
-		var y := sin(float(f) * 1.57 - float(i) * 0.9) * 1.8
-		var r := 3.6 if i < 4 else 2.8
-		s.ell(Vector3(float(-i) * 3.6 + 3.0, y, r + 0.5), Vector3(r + 0.5, r, r), pal)
-	s.ell(Vector3(4.5, 0, 5), Vector3(4.2, 3.8, 3.8), head)
-	s.ell(Vector3(8, 0, 4.2), Vector3(2.2, 2.0, 1.0), _P(["200204", "3a0408"]) if not grey else _P(["0a0a0c", "1c1c20"]))
-	var eyec := _hx("ffe040") if not grey else _hx("d8e8ff")
-	s.ell(Vector3(6.2, -2.0, 6.6), Vector3(0.7, 0.7, 0.7), [eyec])
-	s.ell(Vector3(6.2, 2.0, 6.6), Vector3(0.7, 0.7, 0.7), [eyec])
-	return s.render(52, 44, 30.0)
+		bone = _P(["60646c", "9aa0aa", "d0d6e0"])
+		mouth = _P(["0a0a0c", "1c1c20"])
+		eyec = _hx("d8e8ff")
+	var y0 := sin(float(f) * 1.57) * 1.6
+	for i in range(8, 0, -1):
+		var y := sin(float(f) * 1.57 - float(i) * 0.8) * 1.8
+		var r := 1.9 + float(8 - i) * 0.2 + (0.5 if i < 4 else 0.0)
+		s.ell(Vector3(float(-i) * 3.3 + 2.0, y, r + 0.4), Vector3(r + 0.9, r + 0.2, r), pal if i % 2 == 0 else band)
+		if not grey and i % 2 == 0 and i < 8:
+			s.cone(Vector3(float(-i) * 3.3 + 2.0, y, r * 2.0 + 0.2), 0.9, 1.4, bone)       # a spine on every other ring
+	if grey:      # the pale saddle of an earthworm
+		s.ell(Vector3(-2.0, sin(float(f) * 1.57 - 0.9) * 1.8, 4.2), Vector3(2.2, 3.6, 3.9), _P(["4a3a34", "7a625a", "a8908a", "d0b8b0"]))
+	s.ell(Vector3(5.0, y0, 4.8), Vector3(4.8, 4.4, 4.2), head)                              # head
+	s.ell(Vector3(5.2, y0, 8.6), Vector3(3.2, 3.0, 1.4), band)                              # armoured brow plate
+	s.ell(Vector3(8.6, y0, 3.6), Vector3(1.8, 2.8, 2.3), mouth)                             # mouth
+	for sg: float in [-1.0, 1.0]:
+		s.cap(Vector3(8.0, y0 + sg * 3.0, 3.6), Vector3(12.0, y0 + sg * 1.3, 3.0), 0.95, bone)    # pincers
+		s.ell(Vector3(6.4, y0 + sg * 2.4, 7.4), Vector3(0.9, 0.9, 0.9), [eyec])                  # eyes
+		s.cap(Vector3(8.2, y0 + sg * 1.2, 4.6), Vector3(8.6, y0 + sg * 1.2, 2.6), 0.45, bone)   # fangs
+	return s.render(64, 44, 30.0)
 
 static func _hunter(f: int, ang: float) -> Cv:
 	var s := Scene3.new(ang)
@@ -1537,69 +1639,47 @@ static func _corvette(f: int, ang: float) -> Cv:
 	return s.render(40, 34, 24.0)
 
 static func _golem(f: int, ang: float, mud: bool = false) -> Cv:
+	# a Stone Golem: boulder shoulders and fists, a sunken head with glowing eyes, a rune core burning on its back.
+	# The Mud Golem is the same frame in clay, with moss, hanging roots and amber cracks.
 	var s := Scene3.new(ang)
 	var sw: float = [0.0, 2.2, 0.0, -2.2][f % 4]
 	var rock := _P(["1c1a1a", "342e2c", "564e4a", "7a706a", "9a908a"])
 	var dk := _P(["0c0a0a", "1c1818", "2e2826", "443c38", "564e4a"])
+	var glow := _P(["c05a08", "ff8a20", "ffd060"])
 	if mud:
 		rock = _P(["1e1208", "3a2410", "5e3c1c", "86602e", "a8804a"])
 		dk = _P(["0e0804", "20140a", "32200e", "4a3016", "5e3c1c"])
-	s.ell(Vector3(sw, -5, 5), Vector3(3.6, 3.4, 5.2), dk)
-	s.ell(Vector3(-sw, 5, 5), Vector3(3.6, 3.4, 5.2), dk)
-	s.ell(Vector3(0, 0, 15), Vector3(7.5, 10, 8.5), rock)
-	s.ell(Vector3(-2, -5, 21), Vector3(4.5, 4.5, 3.5), rock)
-	s.ell(Vector3(-3, 5, 20), Vector3(4.5, 4, 3.5), rock)
-	s.ell(Vector3(0, -11, 18), Vector3(4.2, 4.2, 5.0), rock)
-	s.ell(Vector3(0, 11, 18), Vector3(4.2, 4.2, 5.0), rock)
-	s.cap(Vector3(0, -11, 17), Vector3(5 + sw, -12.5, 10), 3.0, rock)
-	s.cap(Vector3(0, 11, 17), Vector3(5 - sw, 12.5, 10), 3.0, rock)
-	s.ell(Vector3(6 + sw, -12.5, 9), Vector3(4, 4, 4), rock)
-	s.ell(Vector3(6 - sw, 12.5, 9), Vector3(4, 4, 4), rock)
-	s.ell(Vector3(3, 0, 24), Vector3(4.2, 4.2, 3.6), dk)
-	var g := _P(["c05a08", "ff8a20", "ffd060"])
-	s.ell(Vector3(6.8, -1.6, 16.5), Vector3(0.8, 0.8, 3.0), g)
-	s.ell(Vector3(6.8, 1.6, 15.5), Vector3(0.8, 0.8, 3.0), g)
-	s.ell(Vector3(-6.8, -2, 15), Vector3(0.8, 0.9, 4), g)
-	s.ell(Vector3(6.8, -1.6, 24.6), Vector3(0.6, 0.9, 0.6), [_hx("ffb040")])
-	s.ell(Vector3(6.8, 1.6, 24.6), Vector3(0.6, 0.9, 0.6), [_hx("ffb040")])
+		glow = _P(["a04a08", "e88018", "ffc850"])
+	for sg: float in [-1.0, 1.0]:
+		var z := sw * sg
+		s.cap(Vector3(z * 0.5, sg * 4.6, 12), Vector3(z, sg * 5.0, 3.0), 3.4, dk)                 # thick legs
+		s.ell(Vector3(z + 1.2, sg * 5.0, 1.8), Vector3(4.4, 3.6, 2.0), rock)                      # feet
+	s.ell(Vector3(0, 0, 15), Vector3(7.5, 9.0, 7.0), rock)                                       # torso
+	s.ell(Vector3(1.5, 0, 10.4), Vector3(5.2, 7.0, 3.6), dk)                                     # belly plate
+	s.ell(Vector3(-6.5, 0, 18), Vector3(3.6, 5.4, 3.6), rock)                                    # boulders on the back
+	for sg: float in [-1.0, 1.0]:
+		var sz := -sw * sg
+		s.ell(Vector3(-0.5, sg * 10, 19.5), Vector3(5.0, 4.6, 4.2), rock)                         # shoulders
+		s.cone(Vector3(-0.5, sg * 10, 24.0), 1.8, 2.2, dk)
+		s.cap(Vector3(0, sg * 10.5, 17), Vector3(6.0 + sz, sg * 13.5, 8.5), 2.9, rock)             # arms
+		s.ell(Vector3(8.2 + sz, sg * 14.0, 7.0), Vector3(4.6, 4.3, 4.3), rock)                     # fists
+		s.ell(Vector3(8.4 + sz, sg * 14.0, 10.4), Vector3(2.8, 2.4, 0.8), dk)
+		s.ell(Vector3(6.4, sg * 1.7, 24.4), Vector3(1.0, 1.0, 1.0), glow)                         # eyes
+	s.ell(Vector3(4.6, 0, 23.4), Vector3(4.4, 4.6, 3.8), dk)                                     # head
+	s.ell(Vector3(7.0, 0, 25.6), Vector3(1.8, 4.0, 1.0), rock)                                   # brow
+	s.ell(Vector3(-5.0, 0, 22.6), Vector3(2.8, 2.8, 0.9), glow)                                  # the core on its back
+	s.ell(Vector3(-5.0, 0, 23.0), Vector3(1.4, 1.4, 0.6), glow.slice(1))
+	s.ell(Vector3(-1.5, 4.5, 24.6), Vector3(0.7, 3.2, 0.5), glow)                                # cracks
+	s.ell(Vector3(-2.5, -4.0, 24.2), Vector3(0.7, 2.6, 0.5), glow)
 	if mud:
-		# clay bands across the body, moss on the shoulders and head, a glowing crack and dripping mud
 		var moss := _P(["0e2a12", "1c4a1e", "2e7a2c", "4aa83c"])
-		s.ell(Vector3(0, 0, 12.2), Vector3(7.7, 10.2, 0.9), dk)
-		s.ell(Vector3(0, 0, 17.6), Vector3(7.6, 10.1, 0.8), dk)
-		s.ell(Vector3(-2, -5, 24.2), Vector3(2.8, 2.6, 1.0), moss)
-		s.ell(Vector3(-3, 5, 23.6), Vector3(2.6, 2.4, 1.0), moss)
-		s.ell(Vector3(2.5, 0.5, 27.4), Vector3(1.8, 1.6, 1.0), moss)
-		s.ell(Vector3(-1.0, 3.0, 27.0), Vector3(1.0, 1.0, 0.8), moss)
-		s.ell(Vector3(7.5, 0.2, 15.0), Vector3(0.6, 0.7, 3.6), _P(["a04a08", "e88018", "ffc850"]))
-		s.ell(Vector3(7.3, -2.6, 12.4), Vector3(0.5, 0.6, 1.8), _P(["a04a08", "e88018", "ffc850"]))
-		for sg: float in [-1.0, 1.0]:
-			s.cap(Vector3(6.0 + sw * sg * -1.0, sg * 12.6, 6.0), Vector3(6.0 + sw * sg * -1.0, sg * 12.6, 2.0), 1.1, dk)
-			s.ell(Vector3(6.0 + sw * sg * -1.0, sg * 12.6, 1.6), Vector3(1.6, 1.6, 1.0), dk)
-		s.ell(Vector3(-5.5, 0, 22), Vector3(2.0, 3.0, 2.6), dk)      # a mud lump on the back
-	return s.render(40, 50, 38.0)
-
-static func _demon_scene(f: int, ang: float, k: float) -> Scene3:
-	var s := Scene3.new(ang)
-	var fl: float = [0.0, 0.35, 0.6, 0.35][f % 4]
-	var mem := _P(["0c0104", "1c0206", "340408", "4a0810"])
-	var arm := _P(["2a0408", "50080e", "7a1218"])
-	var red := _P(["3a0408", "70101a", "b01c24", "e04048"])
-	var bone := _P(["8a8070", "c8c0b0", "e8e0d0"])
-	for sg: float in [-1.0, 1.0]:
-		s.ell(Vector3(-6, sg * 10, 14.6 - fl * 3.0) * k, Vector3(6.5, 9, 0.8) * k, mem, _rz(sg * 0.45) * _rx(-sg * (0.15 + fl * 0.5)))
-		for tip: Vector3 in [Vector3(-6, 20, 17), Vector3(-12, 16, 16), Vector3(-14, 8, 14)]:
-			s.cap(Vector3(-1, sg * 3, 15) * k, Vector3(tip.x, sg * tip.y, tip.z + fl * 8.0) * k, 0.9 * k, arm)
-	s.cap(Vector3(-4, 0, 8) * k, Vector3(-12, 3, 5) * k, 0.9 * k, _P(["340408", "70101a"]))
-	s.ell(Vector3(-13, 3.5, 4.5) * k, Vector3(2.2, 1.0, 1.0) * k, _P(["c05a08", "ff9020", "ffd060"]))
-	s.cap(Vector3(-2, -2, 4) * k, Vector3(-2, -2, 0.5) * k, 1.6 * k, _P(["340408", "560a10"]))
-	s.cap(Vector3(-2, 2, 4) * k, Vector3(-2, 2, 0.5) * k, 1.6 * k, _P(["340408", "560a10"]))
-	s.ell(Vector3(-1, 0, 10) * k, Vector3(4.6, 4.8, 6.0) * k, red)
-	s.ell(Vector3(3.5, 0, 17.5) * k, Vector3(4, 4, 4) * k, red)
-	for sg: float in [-1.0, 1.0]:
-		s.cap(Vector3(3, sg * 2.5, 20.5) * k, Vector3(6, sg * 5.5, 26) * k, 0.9 * k, bone)
-		s.ell(Vector3(7.0, sg * 1.9, 18.2) * k, Vector3(0.6, 0.7, 0.6) * k, [_hx("ffe030")])
-	return s
+		s.ell(Vector3(-0.5, 10, 23.4), Vector3(3.0, 2.8, 1.0), moss)
+		s.ell(Vector3(-0.5, -10, 23.4), Vector3(2.8, 2.6, 1.0), moss)
+		s.ell(Vector3(3.6, 0, 26.6), Vector3(2.4, 2.0, 1.0), moss)
+		for sg: float in [-1.0, 1.0]:                                                             # roots hanging from the arms
+			s.cap(Vector3(3.0, sg * 12.4, 12.0), Vector3(3.4, sg * 13.0, 5.0), 0.6, moss.slice(0, 3))
+			s.cap(Vector3(8.2 - sw * sg, sg * 17.8, 6.0), Vector3(8.2 - sw * sg, sg * 18.4, 1.6), 0.9, dk)
+	return s.render(48, 58, 40.0)
 
 const _DK := 1.5
 
@@ -1607,26 +1687,35 @@ static func _dv(x: float, y: float, z: float) -> Vector3:
 	return Vector3(x, y, z) * _DK
 
 # The detailed Demon: muscular body, spiked pauldrons, swept horns, fiery-clawed bat wings, a flame in its hand.
-static func _demon(f: int, ang: float) -> Cv:
+static func _demon(f: int, ang: float, lord: bool = false) -> Cv:
 	var s := Scene3.new(ang)
 	var fl: float = [0.0, 0.35, 0.6, 0.35][f % 4]
 	var swing := f >= 4
 	var sp := clampi(f - 4, 0, 3)
 	var sw: float = [0.0, 2.0, 0.0, -2.0][f % 4] if not swing else 0.0
 	var fk: float = [0.0, 1.0, 0.0, 1.0][f % 4]
-	var skin := _P(["1a0206", "3c0609", "621018", "8c1a22"])
-	var dsk := _P(["0a0102", "1c0306", "30060a", "4a0c10"])
-	var mem := _P(["0c0106", "220409", "3c0810", "5e0e18"])
+	var skin := _P(["2a040a", "5c0c14", "8c1c24", "c03232"])
+	var dsk := _P(["100204", "280508", "420a10", "661218"])
+	var mem := _P(["1a0208", "3a0810", "66101c", "962432"])
 	var bone := _P(["5a5040", "9a8e78", "d8ccb0", "f4ecd4"])
 	var iron := _P(["14121a", "262430", "3c3a4c", "5a586c"])
 	var ember := _P(["a03008", "ff7418", "ffc040", "fff0a0"])
-	var pec := _P(["3c0609", "621018", "8c1a22", "b02a30"])
+	var pec := _P(["5c0c14", "8c1c24", "b02c30", "d84a48"])
+	var eye := _P(["ffe030", "fff8a0"])
+	if lord:      # the Hell Lord: black obsidian skin split by lava, bronze armour, red eyes
+		skin = _P(["0a080e", "1a1620", "2c2636", "443c52"])
+		dsk = _P(["040306", "0c0a10", "181420", "28222e"])
+		pec = _P(["1a1620", "2c2636", "443c52", "5e546c"])
+		iron = _P(["1c1008", "3c2210", "6a3c18", "9a5c28"])
+		eye = _P(["ff3010", "ffc060"])
+		mem = _P(["0a0610", "160c1c", "261830", "3a2848"])      # charred wings; the fingers burn
+	var wb := ember.slice(0, 3) if lord else bone
 	for sg: float in [-1.0, 1.0]:                       # bat wings: bone fingers, scalloped membrane, glowing claw tips
 		var root := Vector3(-2, sg * 5, 21)
 		var tips: Array = [Vector3(-4, sg * 27, 26 + fl * 9), Vector3(-13, sg * 24, 22 + fl * 8), Vector3(-20, sg * 16, 19 + fl * 6), Vector3(-23, sg * 8, 16 + fl * 4)]
 		for i in 4:
 			var t: Vector3 = tips[i]
-			s.cap(root * _DK, t * _DK, 0.95 * _DK, bone)
+			s.cap(root * _DK, t * _DK, 0.95 * _DK, wb)
 			s.ell(t * _DK, Vector3(1, 1, 1) * _DK, ember.slice(1) if (i + f) % 4 == 0 else ember.slice(0, 2))
 		var pts: Array = tips.duplicate()
 		pts.append(Vector3(-6, sg * 3.5, 13))
@@ -1692,12 +1781,22 @@ static func _demon(f: int, ang: float) -> Cv:
 	for sy: float in [-1.0, 1.0]:
 		s.cap(_dv(7.2, sy * 1.4, 22.6), _dv(7.8, sy * 1.6, 21.2), 0.55 * _DK, bone)   # fangs
 		s.ell(_dv(6.8, sy * 2.0, 26.8), _dv(1.5, 1.6, 0.9), dsk)                      # brow
-		s.ell(_dv(7.0, sy * 1.7, 26.0), _dv(0.55, 0.8, 0.5), _P(["ffe030", "fff8a0"]))   # eyes
+		s.ell(_dv(7.0, sy * 1.7, 26.0), _dv(0.55, 0.8, 0.5), eye)   # eyes
 		s.cap(_dv(2.4, sy * 3.4, 28.2), _dv(-0.5, sy * 7.2, 32.5), 1.4 * _DK, bone)   # swept horns
 		s.cap(_dv(-0.5, sy * 7.2, 32.5), _dv(-4.5, sy * 8.0, 38.0), 0.95 * _DK, bone.slice(1))
 		s.cap(_dv(-4.5, sy * 8.0, 38.0), _dv(-6.0, sy * 6.4, 41.0), 0.6 * _DK, bone.slice(2))
 		s.ell(_dv(1.2, sy * 4.2, 29.2), _dv(1.2, 1.2, 1.0), iron)
 		s.cap(_dv(3.2, sy * 1.4, 30.0), _dv(1.6, sy * 1.4, 33.0), 0.7 * _DK, bone)
+	if lord:      # lava cracks over the body, a crown of bone spikes, flames on the shoulders
+		for crack: Array in [[1.2, -4.5, 17.0, 0.6, 1.0, 2.6], [2.4, 4.2, 18.0, 0.6, 1.0, 2.2], [3.4, 0.0, 15.0, 0.8, 1.2, 2.4], [1.8, -3.0, 12.6, 0.6, 0.9, 1.4], [1.8, 3.4, 13.0, 0.6, 0.9, 1.4]]:
+			s.ell(_dv(crack[0], crack[1], crack[2]), _dv(crack[3], crack[4], crack[5]), ember.slice(0, 3))
+		for i in 5:
+			var cy := (float(i) - 2.0) * 2.2
+			var up := 5.0 + (2.0 - absf(float(i) - 2.0)) * 2.4
+			s.cap(_dv(2.0, cy, 29.0), _dv(1.2 - absf(cy) * 0.15, cy * 1.3, 29.0 + up), 0.7 * _DK, bone)
+			s.ell(_dv(1.2 - absf(cy) * 0.15, cy * 1.3, 29.6 + up), _dv(0.8, 0.8, 1.0), ember.slice(2))
+		for sy: float in [-1.0, 1.0]:
+			s.ell(_dv(0.6, sy * 8.0, 27.0 + fl * 0.8), _dv(1.9, 1.9, 3.2 + fl), ember.slice(0, 3))
 	return s.render(112, 120, 70.0)
 
 static func _void(f: int) -> Cv:
@@ -1720,60 +1819,142 @@ static func _b_leaves(f: int) -> Cv:
 	return s.render(84, 66, 38.0)
 
 static func _b_garden(ang: float) -> Cv:
+	# the Garden Beast: a giant flytrap. A bulb body, a toothed maw, a frill of petals behind the head and two eyes on stalks.
 	var s := Scene3.new(ang)
-	s.ell(Vector3(0, 0, 9), Vector3(16, 16, 10), _P(["10401a", "1f6a28", "33953f", "5cc060"]))
-	for i in 6:
-		var a := TAU * float(i) / 6.0 + 0.3
-		s.ell(Vector3(11.0 * cos(a), 11.0 * sin(a), 14.5), Vector3(4.6, 4.6, 3.6), _P(["a02a58", "e05088", "ff80ac", "ffb0cc"]))
-	s.ell(Vector3(0, 0, 17.5), Vector3(8, 8, 3.6), _P(["a08010", "e0b820", "ffd840", "fff088"]))
-	for sy: float in [-1.0, 1.0]:
-		s.ell(Vector3(13.2, sy * 4.5, 13), Vector3(2.6, 2.6, 2.8), _P(["05060a", "14180c"]))
-		s.ell(Vector3(15.2, sy * 4.5, 13.6), Vector3(0.8, 0.8, 0.8), [_hx("fff060")])
-	return s.render(56, 60, 42.0)
+	var leaf := _P(["081e0c", "10401a", "1f6a28", "33953f", "5cc060"])
+	var leafd := _P(["06140a", "0c2c12", "154a1c", "23702c"])
+	var pet := _P(["7a1c46", "b83a70", "e05088", "ff80ac", "ffc0d8"])
+	var gum := _P(["3a0a18", "7a1430", "b02448", "e04068"])
+	var bone := _P(["a89868", "e0d4a0", "fff4cc"])
+	for sg: float in [-1.0, 1.0]:                                  # creeping vines with a leaf at each tip
+		s.cap(Vector3(-3, sg * 8, 4), Vector3(-6, sg * 19, 2.5), 1.7, leafd)
+		s.cap(Vector3(-6, sg * 19, 2.5), Vector3(2, sg * 22, 2), 1.3, leafd)
+		s.ell(Vector3(5, sg * 22, 2.4), Vector3(4.5, 2.2, 0.9), leaf, _rz(sg * -0.5))
+		s.cap(Vector3(-7, sg * 6, 4), Vector3(-17, sg * 11, 2.4), 1.4, leafd)
+		s.ell(Vector3(-19, sg * 12, 2.6), Vector3(4, 2, 0.9), leaf, _rz(sg * 0.6))
+	s.ell(Vector3(-3, 0, 9), Vector3(12, 12.5, 9.5), leaf)           # the bulb
+	s.ell(Vector3(-3, 0, 8.2), Vector3(12.6, 13.1, 1.1), leafd)      # a dark band round its belly
+	for i in 7:                                                      # a frill of petals fanned out behind the head
+		var a := PI * 0.5 + 0.35 + (PI - 0.7) * float(i) / 6.0
+		s.ell(Vector3(10.0 * cos(a) - 1.0, 10.0 * sin(a), 17.0), Vector3(6.2, 2.8, 1.3), pet, _rz(a) * Basis(Vector3(0, 1, 0), -0.55))
+	for i in 5:                                                      # thorns down the back
+		var ty := -7.0 + float(i) * 3.5
+		s.cone(Vector3(-9.0, ty, 14.0 - absf(ty) * 0.35), 1.4, 2.2, bone)
+	s.ell(Vector3(9.5, 0, 7.6), Vector3(8.6, 5.6, 1.4), gum)         # the throat, seen between the two open lobes
+	for sg: float in [-1.0, 1.0]:                                    # the trap: two lobes opened like a V, pink inside, toothed along the rim
+		s.ell(Vector3(9.5, sg * 5.6, 12.0), Vector3(8.6, 5.4, 1.5), leaf, _rx(sg * 0.9))
+		s.ell(Vector3(9.5, sg * 4.5, 12.9), Vector3(8.1, 5.0, 0.7), pet, _rx(sg * 0.9))
+		for i in 6:
+			var tx := 4.6 + float(i) * 1.95
+			var u := (tx - 9.5) / 8.6
+			var sc := sqrt(maxf(1.0 - u * u, 0.0))
+			s.cap(Vector3(tx, sg * (5.6 + 3.36 * sc), 12.0 + 4.23 * sc), Vector3(tx, sg * (4.9 + 2.9 * sc), 15.4 + 4.2 * sc), 0.75, bone)
+	for sg: float in [-1.0, 1.0]:                                    # eyes on stalks
+		s.cap(Vector3(0, sg * 4.5, 16), Vector3(1.5, sg * 6.0, 23), 0.95, leaf)
+		s.ell(Vector3(1.5, sg * 6.0, 24.5), Vector3(2.6, 2.6, 2.6), _P(["a0a8b0", "e0e6ea", "ffffff"]))
+		s.ell(Vector3(3.8, sg * 6.0, 24.8), Vector3(1.1, 1.2, 1.2), _P(["a07800", "ffd020"]))
+		s.ell(Vector3(4.6, sg * 6.0, 24.9), Vector3(0.5, 0.6, 0.8), [Color.BLACK])
+	return s.render(68, 64, 42.0)
 
 static func _b_mud(ang: float) -> Cv:
+	# the Mud Colossus: a hunched brute of clay. A small dark torso, boulder shoulders, long arms with huge fists planted out in front,
+	# a pale clay mask with tusks and glowing eyes, and cracks that glow on its back.
 	var s := Scene3.new(ang)
-	var side := _P(["1e1206", "3e2810", "5a3a1a", "74502a"])
-	s.ell(Vector3(2, -15, 6), Vector3(7, 7, 6), side)
-	s.ell(Vector3(2, 15, 6), Vector3(7, 7, 6), side)
-	s.ell(Vector3(0, 0, 8), Vector3(16, 16, 10), _P(["2e1c0a", "5a3a1a", "7a5228", "9a7440"]))
-	for i in 6:
-		var a := TAU * float(i) / 6.0 + 0.3
-		s.ell(Vector3(12.5 * cos(a), 12.5 * sin(a), 15), Vector3(4.6, 2.6, 1.8), _P(["5a5040", "8a7a62", "a89478", "c8b898"]), _rz(a + 1.57))
-	for sy: float in [-1.0, 1.0]:
-		s.ell(Vector3(13.5, sy * 4.5, 11), Vector3(2.4, 2.4, 2.4), _P(["0e0602", "1e1006", "3a2208"]))
-		s.ell(Vector3(15.4, sy * 4.5, 11), Vector3(0.8, 0.8, 0.8), [_hx("ffb030")])
-	return s.render(60, 62, 42.0)
+	s.us = 1.3                                                       # bosses are scaled for a body about 16 art pixels across
+	var body := _P(["140a04", "26180a", "3a2610", "523618"])
+	var mud := _P(["1e1206", "3e2810", "5a3a1a", "7a5228", "9a7440"])
+	var lim := _P(["3a2610", "5e3e1c", "86602e", "ac8444", "d0b078"])
+	var mdk := _P(["0e0804", "1e1206", "32200e", "46301a"])
+	var clay := _P(["5a5040", "8a7a62", "a89478", "c8b898"])
+	var glow := _P(["a04a08", "e88018", "ffc850"])
+	var moss := _P(["0e2a12", "1c4a1e", "2e7a2c", "4aa83c"])
+	s.ell(Vector3(0, 0, 0.8), Vector3(21, 21, 0.7), mdk)             # a puddle round its feet
+	for sg: float in [-1.0, 1.0]:
+		s.ell(Vector3(-5, sg * 7, 5), Vector3(5.0, 4.6, 5.0), mdk)   # stumpy legs
+	s.ell(Vector3(-4, 0, 12), Vector3(10, 10.5, 8), body)            # torso
+	s.ell(Vector3(-10, 0, 16), Vector3(6, 8, 4.5), body)             # the hump on its back
+	for sg: float in [-1.0, 1.0]:
+		s.ell(Vector3(0, sg * 11.5, 17), Vector3(4.8, 4.6, 4.6), lim)                # boulder shoulders
+		s.ell(Vector3(0, sg * 11.5, 20.8), Vector3(3.0, 2.6, 1.2), clay)
+		s.cap(Vector3(1, sg * 12, 15), Vector3(10, sg * 14.5, 8), 3.2, lim)         # upper arms
+		s.cap(Vector3(10, sg * 14.5, 8), Vector3(16.5, sg * 14, 5.5), 3.4, lim)     # forearms reaching forward
+		s.ell(Vector3(19.5, sg * 13.5, 5.8), Vector3(5.4, 5.2, 5.2), lim)           # fists
+		s.ell(Vector3(19.5, sg * 13.5, 10.6), Vector3(3.8, 3.4, 1.0), clay)          # clay knuckle plates
+		s.ell(Vector3(-7, sg * 5, 19.6), Vector3(3.0, 2.6, 1.0), moss)
+		s.cap(Vector3(15.4, sg * 3.8, 12.0), Vector3(18.6, sg * 4.6, 15.8), 0.9, clay)   # tusks
+		s.ell(Vector3(17.6, sg * 2.6, 17.4), Vector3(1.2, 1.2, 1.2), glow)                 # eyes
+	s.ell(Vector3(12.0, 0, 15.5), Vector3(5.2, 5.4, 4.6), lim)       # head, low between the shoulders
+	s.ell(Vector3(15.4, 0, 15.8), Vector3(2.5, 4.4, 3.4), clay)      # a clay mask over the face
+	s.ell(Vector3(17.0, 0, 19.2), Vector3(1.3, 4.8, 1.0), mdk)       # heavy brow
+	s.ell(Vector3(17.8, 0, 13.2), Vector3(1.0, 3.0, 0.9), mdk)       # mouth
+	s.ell(Vector3(-12, 0, 20), Vector3(2.6, 2.4, 1.0), moss)
+	s.ell(Vector3(-2.0, 3.0, 19.8), Vector3(0.8, 4.4, 0.6), glow)    # glowing cracks across its back, where the camera sees them
+	s.ell(Vector3(-4.0, -4.0, 20.2), Vector3(0.8, 3.6, 0.6), glow)
+	s.ell(Vector3(-9.0, 0, 20.4), Vector3(3.2, 0.7, 0.6), glow)
+	s.ell(Vector3(3.0, 0, 18.4), Vector3(3.0, 0.7, 0.6), glow)
+	return s.render(104, 88, 58.0)
 
 static func _b_titan(ang: float) -> Cv:
+	# the Stone Titan: slabs of rock for a body, a visor of fire for a face, glowing runes across the chest and shoulders.
 	var s := Scene3.new(ang)
-	var rock := _P(["22242c", "3c4048", "5e626e", "80848f"])
-	s.ell(Vector3(0, 0, 10), Vector3(15, 15, 11), rock)
-	for i in 8:
-		var a := TAU * float(i) / 8.0 + 0.2
-		s.ell(Vector3(12.0 * cos(a), 12.0 * sin(a), 7), Vector3(5.5, 5.5, 5), rock)
-	s.ell(Vector3(0, 0, 18.5), Vector3(9.5, 9.5, 3.6), _P(["30343c", "4c505a", "6e727e", "9296a2"]))
-	for i in 5:
-		var a := TAU * float(i) / 5.0 + 0.4
-		s.ell(Vector3(6.5 * cos(a), 6.5 * sin(a), 21.4), Vector3(5, 0.9, 0.6), _P(["c05a08", "ff8a20", "ffc060"]), _rz(a))
-	s.ell(Vector3(0, 0, 21.6), Vector3(2.6, 2.6, 1.0), _P(["c05a08", "ff9a20", "ffd060"]))
-	for sy: float in [-1.0, 1.0]:
-		s.ell(Vector3(13.5, sy * 3.6, 14), Vector3(2.0, 2.0, 1.6), _P(["c05a08", "ffa020", "ffe080"]))
-	return s.render(56, 60, 42.0)
+	var rock := _P(["20222a", "383c46", "565a68", "7a7e8c", "9a9eac"])
+	var rdk := _P(["0c0e12", "181a20", "262a32", "383c46"])
+	var fire := _P(["a04808", "e87818", "ffb840", "fff0a0"])
+	for sg: float in [-1.0, 1.0]:
+		s.box(Vector3(-1, sg * 7, 5), Vector3(5, 4.5, 5), rdk)                        # legs
+		s.box(Vector3(2, sg * 7, 1.6), Vector3(6.5, 5.2, 1.6), rock)                   # feet
+	s.box(Vector3(-1, 0, 11), Vector3(7, 9, 4), rdk)                                   # pelvis
+	s.box(Vector3(0, 0, 18), Vector3(9, 12, 6), rock)                                  # chest block
+	for sg: float in [-1.0, 1.0]:
+		s.box(Vector3(0, sg * 15, 22), Vector3(6, 5, 5), rock, _rz(sg * 0.2))          # shoulder boulders
+		s.cone(Vector3(0, sg * 15, 29), 2.4, 3.0, rdk)
+		s.box(Vector3(0, sg * 15, 27.2), Vector3(3.4, 0.6, 0.2), fire)                 # a rune on each shoulder
+		s.cap(Vector3(0, sg * 15, 19), Vector3(9, sg * 19.5, 9), 3.8, rdk)             # arms
+		s.box(Vector3(11, sg * 19.5, 6.5), Vector3(5, 4.6, 4.6), rock, _rz(sg * -0.15))   # fists
+		s.box(Vector3(11, sg * 19.5, 11.3), Vector3(3.0, 0.6, 0.2), fire)
+	s.box(Vector3(8, 0, 26), Vector3(5, 5.4, 4.2), rock)                               # head
+	s.box(Vector3(11.4, 0, 22.4), Vector3(1.4, 4.0, 1.2), rdk)                         # jaw
+	s.box(Vector3(11.8, 0, 29.5), Vector3(1.4, 4.4, 0.35), fire)                       # the fire visor, on the top-front edge of the head
+	for i in 3:
+		s.cone(Vector3(4.0 - float(i) * 1.5, (float(i) - 1.0) * 4.0, 32.0), 1.6, 3.0, rock)   # crown of stone spikes
+	s.box(Vector3(2, 0, 24.3), Vector3(6.0, 0.7, 0.2), fire)                           # runes across the top of the chest
+	s.box(Vector3(2, 0, 24.3), Vector3(0.7, 8.0, 0.2), fire)
+	s.box(Vector3(-5, 0, 24.3), Vector3(1.4, 4.0, 0.2), fire)
+	for i in 4:                                                                        # rock chips on the back
+		s.box(Vector3(-8.0, -6.0 + float(i) * 4.0, 23.0 + float(i % 2) * 2.0), Vector3(2.6, 2.2, 2.6), rock, _rz(float(i)) * _rx(0.4))
+	return s.render(76, 68, 44.0)
 
 static func _b_void(f: int, ang: float) -> Cv:
+	# the Void Eye: a dark orb with a great eye, writhing tentacles behind it and a ring of shards circling it.
 	var s := Scene3.new(ang)
-	s.ell(Vector3(0, 0, 17), Vector3(15, 15, 15), _P(["06020c", "12051f", "220a38", "380f5c"]))
-	for p: Vector3 in [Vector3(-7, -6, 26), Vector3(-10, 3, 22), Vector3(-4, 9, 12), Vector3(8, -9, 24), Vector3(10, 6, 12), Vector3(-12, -2, 17), Vector3(2, 12, 24)]:
-		s.ell(p, Vector3(0.9, 0.9, 0.9), [_hx("9a70e0")])
-	s.ell(Vector3(12, 0, 17), Vector3(4.5, 6.5, 6.5), _P(["a8a0c0", "dcd6ec", "f6f2ff"]))
+	var sw := 1.0 if f == 0 else -1.0
+	var vd := _P(["0a0414", "1a0a30", "2c1458", "46248a"])
+	var shard := _P(["2a1060", "4a20a0", "8050e0", "c8a8ff"])
+	for i in 5:                                                      # tentacles
+		var k := float(i) - 2.0
+		var alt := 1.0 if i % 2 == 0 else -1.0
+		var p0 := Vector3(-8, k * 4.0, 13)
+		var p1 := Vector3(-14, k * 7.0 + sw * 2.5 * alt, 10)
+		var p2 := Vector3(-20, k * 9.5 - sw * 3.0 * alt, 6.5)
+		var p3 := Vector3(-25, k * 11.0 + sw * 3.5 * alt, 3.5)
+		s.cap(p0, p1, 2.6, vd)
+		s.cap(p1, p2, 1.9, vd)
+		s.cap(p2, p3, 1.2, vd)
+		s.ell(p3, Vector3(1.0, 1.0, 1.0), _P(["6a1ac8", "b080ff"]))
+	s.ell(Vector3(0, 0, 16), Vector3(14, 14, 14), _P(["06020c", "12051f", "220a38", "380f5c"]))     # the orb
+	for p: Vector3 in [Vector3(-4, -9, 25), Vector3(-9, 5, 26), Vector3(-10, -6, 9)]:
+		s.ell(p, Vector3(2.0, 0.8, 0.6), _P(["6a1ac8", "b080ff"]), _rz(0.8))                       # glowing cracks
+	s.ell(Vector3(5, 0, 27), Vector3(6.4, 7.4, 6.6), _P(["a8a0c0", "dcd6ec", "f6f2ff"]))        # the eyeball, rolled up out of the orb to face the camera
 	var iris := _P(["4a1090", "7a30d0", "a060f0"]) if f == 0 else _P(["90081a", "d01a30", "ff5060"])
-	s.ell(Vector3(15.2, 0, 17), Vector3(2.4, 3.4, 3.4), iris)
-	s.ell(Vector3(17.4, 0, 17), Vector3(1.2, 1.5, 1.5), [Color.BLACK])
-	return s.render(48, 58, 44.0)
+	s.ell(Vector3(8.0, 0.6, 31.4), Vector3(3.6, 3.8, 3.4), iris)
+	s.ell(Vector3(10.4, 1.2, 33.8), Vector3(1.0, 1.1, 1.0), [Color.BLACK])
+	for i in 6:                                                      # shards circling the orb
+		var a := TAU * float(i) / 6.0 + float(f) * 0.5
+		s.box(Vector3(22.0 * cos(a), 22.0 * sin(a), 14.0 + 4.0 * sin(a * 2.0)), Vector3(1.3, 1.3, 3.8), shard, _rz(a) * _rx(0.5))
+	return s.render(68, 72, 46.0)
 
 static func _b_hell(f: int, ang: float) -> Cv:
-	return _demon_scene(f, ang, 1.6).render(72, 84, 56.0)
+	return _demon(f, ang, true)
 
 static func _stalker(f: int, ang: float) -> Cv:
 	var s := Scene3.new(ang)
@@ -1837,54 +2018,81 @@ static func _feathers(s: Scene3, sg: float, fl: float, n: int, base_len: float, 
 		var th := sg * (PI / 2.0 - 0.55 + float(i) * 0.38)
 		var c := Vector3(1.0 + cos(th) * ln * 0.55, sin(th) * ln * 0.55, z0 + fl * float(i) * 0.9)
 		var pal: Array = wing.slice((i % 2) * 2, (i % 2) * 2 + 2)
-		s.ell(c, Vector3(ln * 0.55, 1.9, 0.8), pal, _rz(th) * _rx(-sg * (0.12 + fl * 0.5)))
+		s.ell(c, Vector3(ln * 0.55, 2.4, 0.8), pal, _rz(th) * _rx(-sg * (0.12 + fl * 0.5)))
+		var tip := Vector3(1.0 + cos(th) * ln * 1.08, sin(th) * ln * 1.08, z0 + fl * float(i) * 0.9 + 0.4)
+		s.ell(tip, Vector3(1.0, 1.0, 0.8), _P(["8a6a18", "d8b040"]))           # a gold tip on every feather
 
 static func _herald(f: int, ang: float) -> Cv:
+	# a Herald: a gold-armoured angel. Slate-blue under-wings behind bright feathers, a blue-white robe, a golden halo and a staff of light
 	var s := Scene3.new(ang)
 	var fl: float = [0.0, 0.6][f % 2]
-	var wing := _P(["9090aa", "c0c0d6", "e6e6f4", "fffff6"])
-	var armor := _P(["8a7a40", "c8a848", "f0d070", "fff0a0"])
-	var robe := _P(["a8a8c0", "d0d0e4", "eeeef8", "ffffff"])
+	var under := _P(["3a4274", "566298", "7a88c0", "a0b0e0"])
+	var wing := _P(["a8b0d4", "d0d8f0", "f0f4ff", "ffffff"])
+	var armor := _P(["6a5420", "b08a30", "e8c050", "fff0a0"])
+	var robe := _P(["5a6490", "8a98c8", "b8c4e8", "e4ecff"])
 	var glow := _P(["c89818", "ffd850", "fff8c0"])
 	for sg: float in [-1.0, 1.0]:
-		_feathers(s, sg, fl, 5, 17.0, 15.0, wing)
+		_feathers(s, sg, fl * 0.7, 5, 19.0, 13.0, under)                    # the under-wings, longer and darker
+		_feathers(s, sg, fl, 4, 14.0, 16.0, wing)                           # the bright feathers in front
 		s.cap(Vector3(2, sg * 4.5, 18), Vector3(7, sg * 8.5, 13), 1.7, robe)
 		s.ell(Vector3(8, sg * 8.8, 12.5), Vector3(1.7, 1.7, 1.7), armor)
+		s.ell(Vector3(1.0, sg * 5.2, 19.6), Vector3(2.4, 2.4, 1.6), armor)  # gold shoulder plates
 	s.cone(Vector3(-1, 0, 9), 6.2, 8, robe)
-	s.ell(Vector3(0, 0, 15), Vector3(4.8, 5.6, 4.8), armor)
+	s.ell(Vector3(0, 0, 15), Vector3(4.8, 5.6, 4.8), armor)                 # breastplate
+	s.ell(Vector3(2.4, 0, 16.4), Vector3(1.2, 1.3, 1.3), _P(["104a7a", "40b0f0", "c0f0ff"]))   # a gem on it
 	for k in 10:
 		var t := float(k) * PI / 5.0
-		s.ell(Vector3(0.5 + 4.6 * cos(t), 4.6 * sin(t), 26.8), Vector3(1.0, 1.0, 0.7), glow)
-	s.ell(Vector3(1, 0, 22), Vector3(3.4, 3.4, 3.4), robe)
-	s.ell(Vector3(3.7, 0, 22.4), Vector3(0.9, 2.2, 0.7), [_hx("202030")])
-	s.ell(Vector3(5.5, 0, 16), Vector3(1.6, 1.6, 1.6), glow)
-	return s.render(60, 52, 36.0)
+		s.ell(Vector3(0.5 + 4.8 * cos(t), 4.8 * sin(t), 27.4), Vector3(1.1, 1.1, 0.8), glow)    # the halo
+	s.ell(Vector3(1, 0, 22), Vector3(3.4, 3.4, 3.4), _P(["a07050", "d8a880", "f4d0b0"]))        # the face
+	s.ell(Vector3(1.4, 0, 23.6), Vector3(3.5, 3.6, 2.0), armor)             # a gold circlet helm
+	s.ell(Vector3(3.7, 0, 22.2), Vector3(0.9, 2.2, 0.7), [_hx("202030")])
+	s.cap(Vector3(6.0, -6.4, 9.0), Vector3(6.0, -6.4, 27.0), 0.5, armor)    # a staff of light in one hand
+	s.ell(Vector3(6.0, -6.4, 28.6), Vector3(2.0, 2.0, 2.0), glow)
+	s.ell(Vector3(6.0, -6.4, 28.8), Vector3(1.0, 1.0, 1.0), glow.slice(2))
+	return s.render(64, 56, 38.0)
 
 static func _b_seraph(f: int, ang: float) -> Cv:
+	# the Seraph: six wings in three colours (deep blue, silver, gold) with an eye on every wing, a golden body and a double halo
 	var s := Scene3.new(ang)
 	var fl: float = [0.0, 0.5][f % 2]
-	var wing := _P(["8484a4", "b4b4d0", "e0e0f0", "fffff6"])
+	var tier_pal: Array = [
+		_P(["2a3268", "485696", "6c7cc4", "98a8e8"]),
+		_P(["7a84b4", "a4aedc", "d0d8f4", "f4f6ff"]),
+		_P(["8a6a18", "c89c30", "f0d060", "fff4b0"]),
+	]
 	var armor := _P(["8a7030", "c8a040", "f0d068", "fff0a0"])
-	var robe := _P(["8a8aac", "b8b8d8", "e4e4f4", "ffffff"])
+	var robe := _P(["5a6490", "8a98c8", "b8c4e8", "e4ecff"])
 	var glow := _P(["c89818", "ffd850", "fff8c0"])
 	var dark := _P(["10101c", "1c1c30"])
 	var tiers := [[5, 34.0, 22.0], [5, 28.0, 25.0], [4, 22.0, 28.0]]
 	for t in 3:
 		var tr: Array = tiers[t]
 		for sg: float in [-1.0, 1.0]:
-			_feathers(s, sg, fl * (1.0 - float(t) * 0.2), int(tr[0]), float(tr[1]), float(tr[2]), wing)
+			_feathers(s, sg, fl * (1.0 - float(t) * 0.2), int(tr[0]), float(tr[1]), float(tr[2]), tier_pal[t])
+			var ea := sg * (PI / 2.0 - 0.55 + 1.5 * 0.38)                   # an eye in the middle of each wing
+			var el := float(tr[1]) * 0.8
+			var ep := Vector3(1.0 + cos(ea) * el * 0.55, sin(ea) * el * 0.55, float(tr[2]) + 1.4 + float(t))
+			s.ell(ep, Vector3(2.4, 2.4, 1.0), _P(["e8e8f4", "ffffff"]))
+			s.ell(ep + Vector3(0, 0, 0.5), Vector3(1.3, 1.3, 1.0), _P(["a07800", "ffd020"]))
+			s.ell(ep + Vector3(0, 0, 0.9), Vector3(0.6, 0.6, 0.8), [Color.BLACK])
 	s.cone(Vector3(-2, 0, 11), 12, 12, robe)
 	s.ell(Vector3(0, 0, 22), Vector3(9, 10.5, 8), armor)
+	s.ell(Vector3(5.6, 0, 22.6), Vector3(2.2, 2.4, 2.4), _P(["104a7a", "40b0f0", "c0f0ff"]))   # a gem in the breastplate
 	for k in 14:
 		var a := float(k) * PI / 7.0
-		s.ell(Vector3(1.0 + 7.0 * cos(a), 7.0 * sin(a), 42.5), Vector3(1.5, 1.5, 1.0), glow)
-	s.ell(Vector3(1, 0, 32), Vector3(5.6, 5.6, 5.6), robe)
+		s.ell(Vector3(1.0 + 7.0 * cos(a), 7.0 * sin(a), 42.5), Vector3(1.5, 1.5, 1.0), glow)    # the halo
+	for k in 10:
+		var a2 := float(k) * PI / 5.0 + 0.3
+		s.ell(Vector3(1.0 + 4.6 * cos(a2), 4.6 * sin(a2), 46.0), Vector3(1.1, 1.1, 0.8), glow.slice(1))   # a smaller one above it
+	s.ell(Vector3(1, 0, 32), Vector3(5.6, 5.6, 5.6), _P(["a07050", "d8a880", "f4d0b0"]))
+	s.ell(Vector3(1.4, 0, 35.4), Vector3(5.8, 5.8, 3.0), armor)             # a gold helm
 	s.ell(Vector3(6, 0, 32.5), Vector3(1.2, 3.2, 1.0), dark)
 	for sg: float in [-1.0, 1.0]:
 		s.cap(Vector3(3, sg * 8, 28), Vector3(11, sg * 13, 20), 2.6, robe)
 		s.ell(Vector3(12, sg * 13.5, 19), Vector3(3, 3, 3), armor)
+		s.ell(Vector3(2.0, sg * 9.0, 30.0), Vector3(3.6, 3.6, 2.4), armor)  # pauldrons
 	s.ell(Vector3(9, 0, 23), Vector3(2.8, 2.8, 2.8), glow)
-	return s.render(120, 104, 66.0)
+	return s.render(120, 108, 68.0)
 
 const _PET := ["120208", "3a0a1c", "66143a", "952a58", "c4547c"]
 const _TEETH := ["b8b090", "e8e4cc", "ffffee"]
@@ -1958,6 +2166,7 @@ const _SEA_TEETH := ["b8c8d0", "e4eef2", "ffffff"]
 const _SEA_LURE := ["18a088", "40f0d0", "c8fff4"]
 
 static func _angler(f: int, ang: float) -> Cv:
+	# a deep-sea angler: a sail fin, two-lobed tail, flank lights, a fanged jaw and a glowing lure on a stalk
 	var s := Scene3.new(ang)
 	var k: float = [0.0, 1.0, 0.0, -1.0][f % 4] * 2.6
 	var sk := _P(_SEA_SK)
@@ -1969,25 +2178,35 @@ static func _angler(f: int, ang: float) -> Cv:
 		s.cap(Vector3(l.x, l.y * 0.6, 6.5), Vector3(l.x + l.z, l.y * 1.35, 1.6), 1.5, skd)
 		s.ell(Vector3(l.x + l.z + 0.8, l.y * 1.35, 1.3), Vector3(2.4, 2.0, 1.0), skd)
 	s.cap(Vector3(-9, 0, 10), Vector3(-15, k * 0.6, 9), 2.0, sk)
-	s.ell(Vector3(-17, k * 0.8, 9), Vector3(2.6, 5.0, 1.2), skd)
+	for sg: float in [-1.0, 1.0]:                                                  # a two-lobed tail fin
+		s.ell(Vector3(-17.5, k * 0.8 + sg * 3.4, 9), Vector3(3.6, 2.4, 1.0), skd, _rz(sg * 0.55))
 	s.ell(Vector3(-1, 0, 11), Vector3(10.5, 6.6, 6.4), sk)
 	s.ell(Vector3(-1, 0, 9), Vector3(9, 5.4, 3.6), belly)
+	s.ell(Vector3(-3, 0, 18.4), Vector3(7.5, 0.9, 3.4), sk)                       # the sail fin
 	for x: float in [-5.0, -1.0, 3.0]:
 		s.cone(Vector3(x, 0, 16.8), 1.6, 3.2, skd)
+	for sg: float in [-1.0, 1.0]:
+		s.ell(Vector3(2.5, sg * 8.6, 10), Vector3(4.2, 2.8, 0.8), skd, _rz(sg * 0.6))        # pectoral fins
+		for i in 4:                                                                  # glowing spots along the flank
+			s.ell(Vector3(-7.0 + float(i) * 3.8, sg * 5.6, 12.6), Vector3(0.8, 0.8, 0.8), lure)
 	s.ell(Vector3(8, 0, 12), Vector3(6.5, 6.0, 5.6), sk)
 	s.ell(Vector3(13.5, 0, 13.5), Vector3(4.5, 5.0, 2.6), skd)
 	s.ell(Vector3(13, 0, 9), Vector3(5.0, 5.2, 2.0), skd)
 	for yy: float in [-3.6, -1.2, 1.2, 3.6]:
 		s.cone(Vector3(15.8, yy, 12.0), 0.8, 2.0, teeth)
 		s.cone(Vector3(15.4, yy * 0.9, 10.5), 0.8, 2.0, teeth)
+	for sg: float in [-1.0, 1.0]:
+		s.cone(Vector3(16.4, sg * 4.6, 11.4), 1.0, 3.0, teeth)                       # two long fangs
 	s.cap(Vector3(8, 0, 16), Vector3(10.5, 0, 23), 0.8, skd)
 	s.cap(Vector3(10.5, 0, 23), Vector3(16, 0, 24), 0.7, skd)
-	s.ell(Vector3(16.8, 0, 23.8), Vector3(2.4, 2.4, 2.4), lure)
+	s.ell(Vector3(16.8, 0, 23.8), Vector3(2.9, 2.9, 2.9), lure)                     # the glowing lure
 	for sg: float in [-1.0, 1.0]:
-		s.ell(Vector3(10.5, sg * 4.0, 16), Vector3(1.7, 1.5, 1.4), [_hx("ffe848")])
-	return s.render(60, 52, 34.0)
+		s.ell(Vector3(10.5, sg * 4.0, 16), Vector3(1.9, 1.7, 1.5), [_hx("ffe848")])
+		s.ell(Vector3(11.6, sg * 4.0, 16.2), Vector3(0.7, 0.7, 0.9), [Color.BLACK])
+	return s.render(64, 56, 36.0)
 
 static func _b_leviathan(f: int, ang: float) -> Cv:
+	# the Leviathan: a long sea serpent with a spined back, a sail fin, a fluked tail, a tusked head and a huge glowing lure
 	var s := Scene3.new(ang)
 	var w: float = [0.0, 1.0, 0.0, -1.0][f % 4] * 2.0
 	var sk := _P(_SEA_SK)
@@ -1995,33 +2214,46 @@ static func _b_leviathan(f: int, ang: float) -> Cv:
 	var belly := _P(_SEA_BELLY)
 	var teeth := _P(_SEA_TEETH)
 	var lure := _P(_SEA_LURE)
-	for i in 4:
-		var t := float(i) / 3.0
-		var x := -12.0 - float(i) * 8.0
-		var y := sin(float(i) * 1.1 + float(f) * 0.8) * 7.0 * (0.4 + t)
-		var r := 10.0 - 6.0 * t
-		s.ell(Vector3(x, y, r + 2.0), Vector3(r + 1.0, r, r), sk)
-		if i % 2 == 0:
-			s.cone(Vector3(x, y, r * 2.0 + 1.5), 1.8, 3.2 - 1.6 * t, skd)
-	s.ell(Vector3(-6, 0, 14), Vector3(14, 11, 9.5), sk)
+	var ex := 0.0
+	var ey := 0.0
+	for i in 7:                                                      # the body: seven segments that curl along the swim
+		var t := float(i) / 6.0
+		var x := -12.0 - float(i) * 6.4
+		var y := sin(float(i) * 1.0 + float(f) * 0.8) * 6.0 * (0.3 + t)
+		var r := 10.5 - 7.0 * t
+		s.ell(Vector3(x, y, r + 2.0), Vector3(r + 1.4, r, r), sk)
+		s.cone(Vector3(x, y, r * 2.0 + 2.0), 1.8, 3.4 - 1.6 * t, skd)
+		ex = x
+		ey = y
+	for sg: float in [-1.0, 1.0]:                                    # tail fluke
+		s.ell(Vector3(ex - 5.0, ey + sg * 5.4, 4.0), Vector3(6.4, 3.2, 1.0), skd, _rz(sg * 0.7))
+	s.ell(Vector3(-6, 0, 14), Vector3(14, 11.5, 9.5), sk)            # the trunk
 	s.ell(Vector3(-6, 0, 11), Vector3(12, 9, 5), belly)
-	for x: float in [-10.0, -4.0, 2.0]:
-		s.cone(Vector3(x, 0, 23), 2.6, 5, skd)
+	s.ell(Vector3(-8, 0, 25.0), Vector3(12, 1.0, 5.5), sk)          # a sail fin down the back
+	for x: float in [-12.0, -6.0, 0.0]:
+		s.cone(Vector3(x, 0, 23.5), 2.4, 4.4, skd)
+	for i in 5:
+		s.ell(Vector3(-16.0 + float(i) * 4.5, 2.8, 23.0), Vector3(0.9, 0.9, 0.9), lure)           # glowing studs along the spine
+		s.ell(Vector3(-16.0 + float(i) * 4.5, -2.8, 23.0), Vector3(0.9, 0.9, 0.9), lure)
 	for sg: float in [-1.0, 1.0]:
-		s.ell(Vector3(-4, sg * 14, 10), Vector3(9, 3.2, 1.2), skd, _rz(sg * 0.5) * _rx(-sg * (0.25 + 0.1 * w)))
-	s.ell(Vector3(12, 0, 15), Vector3(9.5, 9, 8), sk)
-	s.ell(Vector3(20, 0, 17), Vector3(7, 7.2, 3.4), skd)
-	s.ell(Vector3(19, 0, 10.5), Vector3(7.5, 7.2, 2.6), skd)
+		s.ell(Vector3(-2, sg * 14.5, 10), Vector3(10, 3.6, 1.2), skd, _rz(sg * 0.5) * _rx(-sg * (0.25 + 0.1 * w)))   # long side fins
+	s.ell(Vector3(12, 0, 15), Vector3(10, 9.5, 8.2), sk)             # the head
+	for sg: float in [-1.0, 1.0]:
+		s.ell(Vector3(16, sg * 5.4, 21.4), Vector3(4.2, 2.2, 1.6), skd)                           # heavy brow ridges
+	s.ell(Vector3(21, 0, 17.4), Vector3(7.6, 7.6, 3.4), skd)         # upper jaw
+	s.ell(Vector3(20, 0, 10.6), Vector3(8.2, 7.6, 2.8), skd)         # lower jaw
 	for yy: float in [-5.0, -2.5, 0.0, 2.5, 5.0]:
-		s.cone(Vector3(25.5, yy, 15.2), 1.1, 3.0, teeth)
-		s.cone(Vector3(24.5, yy * 0.9, 12.0), 1.1, 3.0, teeth)
-	s.cap(Vector3(10, 0, 20), Vector3(15, 0, 31), 1.2, skd)
-	s.cap(Vector3(15, 0, 31), Vector3(24, 0, 33), 1.0, skd)
-	s.ell(Vector3(25.5, 0, 33), Vector3(4, 4, 4), lure)
+		s.cone(Vector3(26.0, yy, 15.2), 1.2, 3.2, teeth)
+		s.cone(Vector3(25.0, yy * 0.9, 12.2), 1.2, 3.2, teeth)
 	for sg: float in [-1.0, 1.0]:
-		s.ell(Vector3(17, sg * 6.4, 21), Vector3(2.6, 2.2, 2.0), [_hx("ffe848")])
-		s.ell(Vector3(18, sg * 6.4, 21), Vector3(1.1, 1.1, 1.1), [_hx("fff8c0")])
-	return s.render(112, 92, 56.0)
+		s.cone(Vector3(24.5, sg * 6.4, 12.0), 1.5, 5.0, teeth)                                    # tusks
+	s.cap(Vector3(10, 0, 21), Vector3(15, 0, 32), 1.3, skd)          # the lure stalk
+	s.cap(Vector3(15, 0, 32), Vector3(24, 0, 34), 1.1, skd)
+	s.ell(Vector3(25.5, 0, 34), Vector3(5.2, 5.2, 5.2), lure)
+	for sg: float in [-1.0, 1.0]:
+		s.ell(Vector3(17, sg * 6.4, 21.5), Vector3(2.8, 2.4, 2.2), [_hx("ffe848")])
+		s.ell(Vector3(18.4, sg * 6.4, 21.7), Vector3(1.0, 1.0, 1.4), [Color.BLACK])
+	return s.render(120, 96, 58.0)
 
 const _SH_HULL := ["20262e", "323a48", "4a5466", "6a768c", "8e9ab2"]
 const _SH_DECK := ["3a4250", "565f70", "78849a", "a2aec4"]
@@ -2824,25 +3056,51 @@ static func _fallen(f: int, ang: float) -> Cv:
 	return s.render(150, 140, 82.0)
 
 static func _wisp(f: int, ang: float) -> Cv:
+	# a Soul Wisp: a blue spirit flame with hollow eyes, a curling tail that sways and sparks circling it
 	var s := Scene3.new(ang)
+	s.us = 1.3
 	var b := float(f % 2) * 1.0
-	var glow := _P(["a8c8ff", "d8e8ff", "ffffff"])
-	var tail := _P(["8098d8", "b0c8f8", "e0ecff"])
-	s.ell(Vector3(2, 0, 13.0 + b), Vector3(4.2, 4.2, 4.2), glow)
-	s.ell(Vector3(-4, 0, 12.5 + b), Vector3(3.2, 3.0, 3.0), tail)
-	s.ell(Vector3(-8.5, 0.8, 12.0 + b), Vector3(2.4, 2.2, 2.2), tail)
-	s.ell(Vector3(-12, -0.6, 11.6 + b), Vector3(1.6, 1.5, 1.5), tail)
-	s.ell(Vector3(4.2, -1.3, 14.0 + b), Vector3(0.8, 0.8, 0.8), _P(["303050"]))
-	s.ell(Vector3(4.2, 1.3, 14.0 + b), Vector3(0.8, 0.8, 0.8), _P(["303050"]))
-	return s.render(40, 40, 22.0)
+	var core := _P(["2a46a0", "5a84e0", "9cc4ff", "e4f2ff"])
+	var tail := _P(["1c3280", "3c62c8", "74a0f0", "b8d8ff"])
+	var sw := 1.0 if f % 2 == 0 else -1.0
+	var tz := 12.0 + b
+	for i in 5:                                                      # the tail: blobs shrinking and drifting sideways
+		var k := float(i) + 1.0
+		var r := 3.4 - k * 0.45
+		s.ell(Vector3(2.0 - k * 3.4, sw * k * 0.7 * (1.0 if i % 2 == 0 else -1.0), tz - k * 0.5), Vector3(r + 0.4, r, r), tail)
+	s.ell(Vector3(2, 0, tz + 1.0), Vector3(5.0, 4.8, 4.8), core)     # the head
+	s.cone(Vector3(1.5, 0, tz + 8.0), 1.9, 3.2, core)                # flame tongues licking up from it
+	s.cone(Vector3(-1.5, 2.2 * sw, tz + 7.0), 1.3, 2.4, tail)
+	s.cone(Vector3(-0.5, -2.6 * sw, tz + 6.4), 1.1, 2.0, tail)
+	for sg: float in [-1.0, 1.0]:
+		s.ell(Vector3(5.6, sg * 1.9, tz + 2.0), Vector3(1.0, 1.3, 1.5), _P(["080c20", "10183c"]))   # hollow eyes
+		s.ell(Vector3(6.4, sg * 1.9, tz + 2.6), Vector3(0.4, 0.5, 0.5), [Color.WHITE])
+	for i in 4:                                                      # sparks circling it
+		var a := TAU * float(i) / 4.0 + float(f) * 0.9
+		s.ell(Vector3(2.0 + 8.0 * cos(a), 8.0 * sin(a), tz + 1.0 + 2.0 * sin(a * 2.0)), Vector3(0.9, 0.9, 0.9), _P(["74a0f0", "e4f2ff"]))
+	return s.render(64, 58, 31.0)
 
 static func _fighter(f: int, ang: float) -> Cv:
+	# a carrier fighter: a grey swept-wing jet with a glass canopy, wing missiles, twin tail fins and an afterburner
 	var s := Scene3.new(ang)
-	var wh := _P(_SH_WH)
-	s.ell(Vector3(0, 0, 12), Vector3(8, 1.6, 1.6), wh)
-	s.ell(Vector3(-2, 0, 12), Vector3(4, 9, 0.8), wh)
+	var hull := _P(["2c3442", "444e60", "64708a", "8e9ab4", "c0cad8"])
+	var dark := _P(["14181e", "222830", "343c48", "4a5462"])
+	var glass := _P(["0a2038", "2a6a9a", "90d8ff"])
+	var burn := _P(["c85a10", "ff9a30", "ffe080"])
+	var zf := 12.0
 	for sg: float in [-1.0, 1.0]:
-		s.ell(Vector3(-6, sg * 3.5, 12), Vector3(2.4, 1.0, 0.7), wh.slice(0, 3))
-	s.ell(Vector3(3, 0, 13.3), Vector3(2.0, 0.8, 0.7), _P(["2a4a6a", "4a7aa0"]))
-	s.ell(Vector3(-8, 0, 12), Vector3(1.0, 0.6, 0.6), _P(_SH_LT))
-	return s.render(36, 36, 22.0)
+		var wa := atan2(sg * 8.5, -9.0)
+		s.ell(Vector3(-1.5, sg * 6.2, zf - 0.2), Vector3(6.4, 3.0, 0.6), hull, _rz(wa))          # swept wing
+		s.cap(Vector3(3.4, sg * 1.8, zf - 0.2), Vector3(-6.0, sg * 10.6, zf - 0.2), 0.7, dark)   # its leading edge
+		s.cap(Vector3(0.5, sg * 6.0, zf - 1.0), Vector3(6.5, sg * 5.4, zf - 1.0), 0.45, _P(["a0a8b4", "e0e6ee"]))   # missile
+		s.ell(Vector3(7.2, sg * 5.4, zf - 1.0), Vector3(0.6, 0.5, 0.5), _P(["8a1818", "d02828"]))
+		s.ell(Vector3(-7.2, sg * 10.4, zf - 0.1), Vector3(0.8, 0.8, 0.8), [Color.html("ff3030") if sg < 0.0 else Color.html("30ff60")])   # wing-tip lights
+		s.ell(Vector3(-9.2, sg * 3.2, zf), Vector3(2.4, 2.2, 0.5), hull.slice(0, 4))             # tail planes
+		s.ell(Vector3(-9.0, sg * 1.6, zf + 2.6), Vector3(2.6, 0.5, 2.8), hull.slice(1), _rx(sg * 0.25))    # twin fins
+	s.cap(Vector3(-9.0, 0, zf), Vector3(8.0, 0, zf), 1.7, hull)                                   # fuselage
+	s.ell(Vector3(9.6, 0, zf), Vector3(3.4, 1.3, 1.3), dark)                                      # nose
+	s.ell(Vector3(2.6, 0, zf + 1.4), Vector3(3.2, 1.2, 1.0), glass)                               # canopy
+	s.ell(Vector3(-9.6, 0, zf), Vector3(1.8, 1.6, 1.6), dark)                                     # exhaust
+	var bl := 2.4 + float(f % 2) * 1.2
+	s.ell(Vector3(-11.0 - bl * 0.5, 0, zf), Vector3(bl, 1.1, 1.1), burn)                          # afterburner
+	return s.render(40, 40, 24.0)

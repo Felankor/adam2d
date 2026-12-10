@@ -60,8 +60,14 @@ static func build_map(b: int, w: int, h: int) -> Dictionary:
 	bd.H = h
 	bd._map_mode = true
 	var low := bd._build()
-	var img := bd._hi_render() if bd._fld.size() > 0 else low
-	var out := {"img": img, "solid": bd._water if bd._water.size() > 0 else bd._solid, "props": bd._props, "w": w, "h": h}
+	var img := bd._hi_render() if bd._fld.has("np") else low
+	var water := bd._water
+	if water.is_empty():                                   # a map painted at the tile's pixel size: the liquid is 1, the mask wants the class byte
+		water = bd._solid.duplicate()
+		for i in water.size():
+			if water[i] == 1:
+				water[i] = 255
+	var out := {"img": img, "solid": water, "props": bd._props, "w": w, "h": h}
 	bd.free()
 	return out
 
@@ -250,7 +256,7 @@ func _tone(v: float, cols: Array, x: int, y: int) -> Color:
 	var i := int(f)
 	var frac := f - float(i)
 	if _map_mode and _smooth:                          # (only used when asked for: the big map is painted with bands, like the sprites)
-		return (cols[i] as Color).lerp(cols[i + 1], frac * frac * (3.0 - 2.0 * frac))
+		return (cols[i] as Color).lerp(cols[i + 1], floorf(frac * 3.0) / 3.0)          # three flat bands between two colours
 	var thr: float = (float(BAYER[(y & 3) * 4 + (x & 3)]) + 0.5) / 16.0
 	var a: Color = cols[i]
 	var b: Color = cols[i + 1]
@@ -573,6 +579,57 @@ func _map_shape(lvl: PackedInt32Array) -> void:
 				if dx * dx + dy * dy < 1.0:
 					lvl[y * W + x] = 0
 
+# Cold tarns in the lowest valley floors of the mountains: small ponds (shallow at the rim, deeper in the middle by water.gd). They keep
+# clear of the castle, every zone of the expedition and the boss, of the map's edge and of each other.
+func _map_tarns(lvl: PackedInt32Array, h: PackedFloat32Array) -> void:
+	if biome != 2:
+		return
+	var keep: Array = [Vector2(0.5, 0.5)]
+	for z: Dictionary in MapRun.zones_of("mountains"):
+		keep.append(Vector2(0.5, 0.5) + (z["at"] as Vector2) / MapWorld.MAP_SIZE)
+	keep.append(Vector2(0.5, 0.5) + (MapRun.BOSS_AT["mountains"] as Vector2) / MapWorld.MAP_SIZE)
+	var cand: Array = []
+	var step := 16
+	for y in range(step, H - step, step):
+		for x in range(step, W - step, step):
+			cand.append([h[y * W + x], x, y])
+	cand.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var placed: Array = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for c: Array in cand:
+		if placed.size() >= 9:
+			break
+		var nx := float(int(c[1])) / float(W)
+		var ny := float(int(c[2])) / float(H)
+		if nx < 0.07 or nx > 0.93 or ny < 0.1 or ny > 0.9:
+			continue
+		var ok := true
+		for k: Vector2 in keep:
+			if absf(k.x - nx) < 0.1 and absf(k.y - ny) < 0.14:
+				ok = false
+				break
+		if not ok:
+			continue
+		for q: Vector2 in placed:
+			if absf(q.x - nx) < 0.14 and absf(q.y - ny) < 0.2:
+				ok = false
+				break
+		if not ok:
+			continue
+		placed.append(Vector2(nx, ny))
+		var rx := float(W) * rng.randf_range(0.016, 0.03)
+		var ry := rx * rng.randf_range(0.55, 0.8)
+		var cx := float(int(c[1]))
+		var cy := float(int(c[2]))
+		var ph := rng.randf() * TAU
+		for y in range(maxi(int(cy - ry * 1.5), 0), mini(int(cy + ry * 1.5), H)):
+			for x in range(maxi(int(cx - rx * 1.5), 0), mini(int(cx + rx * 1.5), W)):
+				var wob := 1.0 + 0.2 * sin(float(x) * 0.09 + ph) + 0.14 * sin(float(y) * 0.13 + ph * 2.0)
+				var e := (float(x) - cx) * (float(x) - cx) / (rx * rx) + (float(y) - cy) * (float(y) - cy) / (ry * ry)
+				if e < wob:
+					lvl[y * W + x] = -1
+
 # Dirt roads: six winding tracks from the castle's clearing out to the edges of the map, so the ground has a plan: mobs that come
 # in from the rim have a road to follow, and the roads cross the hills through the same cut-away ramps as the trails. A road is
 # only bare earth where there is ground (it leaves a gap at a lake) and it levels any hill it crosses.
@@ -781,7 +838,7 @@ func _water_field(lvl: PackedInt32Array) -> PackedFloat32Array:
 # The finishing look of a biome's big map: bare patches, wet/dry zones, the worn path, grass and herbs, water.
 func _look() -> Dictionary:
 	if biome == 2:       # Rocky Mountain: bare stone, scree, snow on the heights, cold water, a few alpine flowers
-		return {"patch": _pal(["565b66", "6a707c", "7e8592"]), "zone_hi": Color(0.7, 0.74, 0.82), "zone_lo": Color(0.26, 0.3, 0.36), "path": _pal(["8a8478", "a29b8c", "b8b19f", "cfc8b4"]), "blade": [_col("3a4a3a"), _col("55694a"), _col("7a8c62"), _col("a2b080")], "herb": [_col("f4f4ff"), _col("b9a4f0"), _col("ffd6e6"), _col("8ec5ff")], "ramp": Water.RAMP, "foam": Water.FOAM}
+		return {"patch": _pal(["565b66", "6a707c", "7e8592"]), "zone_hi": Color(0.7, 0.74, 0.82), "zone_lo": Color(0.26, 0.3, 0.36), "path": _pal(["8a8478", "a29b8c", "b8b19f", "cfc8b4"]), "blade": [_col("3a4a3a"), _col("55694a"), _col("7a8c62"), _col("a2b080")], "herb": [_col("f4f4ff"), _col("b9a4f0"), _col("ffd6e6"), _col("8ec5ff")], "ramp": Water.RAMP_ALPINE, "foam": Water.FOAM_ALPINE}
 	if biome == 1:       # Mudland: moss patches, murky water, dead grass and pale fungi
 		return {"patch": _pal(["46562a", "5b6b32", "74873f"]), "zone_hi": Color(0.62, 0.5, 0.3), "zone_lo": Color(0.2, 0.3, 0.16), "path": _pal(["6a5334", "80673f", "987d4e", "b09560"]), "blade": [_col("2f3a18"), _col("4a5a22"), _col("6a7c30"), _col("94a84a")], "herb": [_col("d8c890"), _col("a8845a"), _col("e8e0c0")], "ramp": Water.RAMP_MUD, "foam": Water.FOAM_MUD}
 	return {"patch": _pal(["4f5b2c", "62703a", "788347"]), "zone_hi": Color(0.74, 0.78, 0.32), "zone_lo": Color(0.1, 0.32, 0.2), "path": _pal(["5c7436", "72884a", "8c9c5c", "a5b070"]), "blade": [_col("1f5a22"), _col("2f7a2e"), _col("4fa83c"), _col("86d85a")], "herb": [_col("ffffff"), _col("ffe14a"), _col("ff8ab0"), _col("c78cff"), _col("ff6a4a")], "ramp": Water.RAMP, "foam": Water.FOAM}
@@ -842,7 +899,7 @@ func _hi_render() -> Image:
 		a1 = aq[1]
 		a2 = aq[2]
 		a3 = aq[3]
-	var alp_pals := [_pal(["46583a", "566a44", "687e4f", "7f9560"]), _pal(["544f40", "6a6450", "82796a", "9a9080"]), _pal(["474c58", "5a606e", "707887", "8a92a2"]), _pal(["343944", "464b58", "5f6674", "7a8292"]), _pal(["aebccf", "cddbea", "e6eef7", "ffffff"])]
+	var alp_pals := [_pal(["454c38", "565e44", "6a7452", "828c66"]), _pal(["544f40", "6a6450", "82796a", "9a9080"]), _pal(["474c58", "5a606e", "707887", "8a92a2"]), _pal(["343944", "464b58", "5f6674", "7a8292"]), _pal(["aebccf", "cddbea", "e6eef7", "ffffff"])]
 	var dirt: Array = look["patch"]
 	var path_hi := _up(_path, lw, lh, hw, hh)
 	var pathc: Array = look["path"]
@@ -866,6 +923,8 @@ func _hi_render() -> Image:
 			if alp:
 				light = clampf(-(gx + gy) * 90.0, -0.5, 0.5)                  # mountains are lit hard: bright west faces, dark east faces
 			var bv := clampf(det_hi[i] * (0.35 if alp else 0.45) + (0.3 if alp else 0.22) + light, 0.0, 1.0)
+			if alp:
+				bv = (floorf(bv * 7.0) + 0.5) / 7.0                              # crisp bands, like the sprites
 			var c: Color
 			if L < 0:
 				c = Water.paint(dep_hi[i], det_hi[i], x, y, look["ramp"], look["foam"])               # the water standard (water.gd): depth colours, foam, ripples, glints
@@ -879,8 +938,8 @@ func _hi_render() -> Image:
 				elif band == 2 and np_hi[i] > qp:
 					band = 1                                                   # a field of scree on the rock
 				c = _tone(bv, alp_pals[band], x, y)
-				if band == 0 and nf_hi[i] > 0.6:
-					c = c.darkened(0.1 + 0.3 * (nf_hi[i] - 0.6))               # the floor of a pine forest
+				if band == 0 and nf_hi[i] > 0.6 + 0.07 * float(BAYER[(y & 3) * 4 + (x & 3)]) / 15.0:
+					c = c.darkened(0.22)                                       # the floor of a pine forest: a hard, ragged edge
 			else:
 				var lc := clampi(int(floorf(hs_hi[i] + 0.5)), 0, 3)
 				c = _tone(bv, pals[mini(lc, pals.size() - 1)], x, y)
@@ -1242,8 +1301,8 @@ func _mountain_height(n: PackedFloat32Array) -> PackedFloat32Array:
 			var hv := (1.0 - absf(n[i] * 2.0 - 1.0)) * 0.4 + n[i] * 0.6 + (1.0 - absf(nc[i] * 2.0 - 1.0)) * 0.2
 			var d := absf(nv[i] - med)
 			hv -= 0.2 * smoothstep(0.0, 1.0, clampf(1.0 - d / 0.085, 0.0, 1.0))
-			var dx := (float(x) - float(W) * 0.5) / (float(W) * 0.13)
-			var dy := (float(y) - float(H) * 0.5) / (float(W) * 0.13 * 0.7)
+			var dx := (float(x) - float(W) * 0.5) / (float(W) * 0.1)
+			var dy := (float(y) - float(H) * 0.5) / (float(W) * 0.1 * 0.7)
 			hv -= 0.9 * (1.0 - smoothstep(0.0, 1.0, sqrt(dx * dx + dy * dy)))
 			out[i] = hv
 	return _blur(out, 2)
@@ -1271,8 +1330,9 @@ func _rocks() -> void:
 	if _map_mode:
 		h = _mountain_height(n1)
 		for i in W * H:
-			lvl[i] = 0                                        # the heights are painted from the smooth height, there are no cliffs and no water
+			lvl[i] = 0                                        # the heights are painted from the smooth height, there are no cliffs
 		_map_shape(lvl)
+		_map_tarns(lvl, h)
 		_map_ramps(lvl)
 		_map_roads(lvl)
 	_terrain(h, n2, lvl, {
@@ -1299,11 +1359,13 @@ func _rocks() -> void:
 # ---------- Hell ----------
 
 func _hell() -> void:
-	var n1 := _pnoise(0.012, 3, 1)
+	var m := _map_mode
+	_smooth = m                                        # banded ground on the big map (see _tone)
+	var n1 := _pnoise(0.0075 if m else 0.012, 3, 1)
 	var n2 := _pnoise(0.08, 2, 2)
-	var nr := _pnoise(0.008, 3, 3)
-	var nq := _pnoise(0.011, 3, 4)
-	var h := _blur(_mix(n1, 0.85, n2, 0.15), 1)
+	var nr := _pnoise(0.005 if m else 0.008, 3, 3)
+	var nq := _pnoise(0.0068 if m else 0.011, 3, 4)
+	var h := _blur(_mix(n1, 1.0, n2, 0.0), 3) if m else _blur(_mix(n1, 0.85, n2, 0.15), 1)
 	var lvl := PackedInt32Array()
 	lvl.resize(W * H)
 	var hq := _blur(nq, 2)
@@ -1318,15 +1380,35 @@ func _hell() -> void:
 	for i in W * H:
 		rr[i] = absf(nr[i] - med)
 	var qlava := _quantile(rr, 0.08)
+	var nbreak := _pnoise(0.012, 2, 6) if m else PackedFloat32Array()      # on the big map the lava rivers are broken by crossings, so no region is cut off
+	var qb := _quantile(nbreak, 0.4) if m else 0.0
 	for i in W * H:
-		if rr[i] < qlava:
+		if rr[i] < qlava and (not m or nbreak[i] > qb):
 			lvl[i] = -1
+	if m:
+		_map_shape(lvl)                                # three lakes of lava and the castle's clearing
 	_terrain(h, n2, lvl, {
 		"pals": [_pal(["1c1216", "2a171b", "3a1d1f", "4d2623"]), _pal(["2a171b", "3a1d1f", "4d2623", "66322a"])],
-		"liq": _pal(["b83a16", "d8581c", "f09a2a", "ffc850"]),
+		"liq": _pal(["b83a16", "d8581c", "f09a2a", "ffc850"]) if not m else _pal(["8a2410", "b83a16", "d8581c", "f09a2a", "ffd060"]),
 		"wall": _pal(["120a0e", "22121a", "38201f", "55302a"]),
-		"lip": _col("c85a30"), "ch": 3, "glow": _col("ff6a1c"),
+		"lip": _col("c85a30"), "ch": 0 if m else 3, "glow": _col("ff6a1c"),
+		"shadow": 0.34 if m else 0.38,
 	})
+	if m:
+		var spark := [_col("ffe890"), _col("ffc040"), _col("e05a14")]
+		for y in range(2, H - 2):                         # bright flecks and dark crust drifting on the lava
+			for x in range(2, W - 2):
+				if lvl[y * W + x] < 0 and lvl[y * W + x - 2] < 0 and lvl[y * W + x + 2] < 0 and lvl[(y - 2) * W + x] < 0 and lvl[(y + 2) * W + x] < 0:
+					var rv := _rng.randf()
+					if rv < 0.003:
+						_px(x, y, spark[_ri(0, 1)])
+						_px(x + 1, y, spark[2])
+					elif rv < 0.0055:
+						_px(x, y, _col("4a1a10"))
+						_px(x + 1, y, _col("2a0e0a"))
+						_px(x, y + 1, _col("2a0e0a"))
+		_map_hell_props()
+		return
 	var crystal := _pal(["14101c", "3a2a5a", "6a4a9a"])
 	for p: Vector2i in _spots(18):
 		_spike(p.x, p.y, crystal, _col("ff8a2a"), _ri(7, 12))
@@ -1334,6 +1416,27 @@ func _hell() -> void:
 		_skull(p.x, p.y)
 	var embers := [_col("ff8a2a"), _col("d8451a"), _col("5c3a34")]
 	for i in 90:
+		var x := _ri(1, W - 2)
+		var y := _ri(1, H - 2)
+		if _mask[_ix(x, y)] == 0:
+			_px(x, y, embers[_ri(0, 2)])
+
+# Hell's scenery on the big map: real charred trees and rocks near the castle (see MapProps); the crystal spikes, skulls and embers
+# are painted in the tile's density, and a ring of spikes stands round a bare circle in the east.
+func _map_hell_props() -> void:
+	_map_props()
+	var k := float(W * H) / float(TILE_W * TILE_H)
+	var crystal := _pal(["14101c", "3a2a5a", "6a4a9a"])
+	_map_paint(int(12.0 * k), 9, func(x: int, y: int) -> void: _spike(x, y, crystal, _col("ff8a2a"), _ri(7, 12)))
+	_map_paint(int(6.0 * k), 9, func(x: int, y: int) -> void: _skull(x, y))
+	for i in 10:
+		var a := TAU * float(i) / 10.0
+		var sx := int(0.7 * float(W) + cos(a) * 30.0)
+		var sy := int(0.3 * float(H) + sin(a) * 17.0)
+		if _prop_ok(sx, sy, 3):
+			_spike(sx, sy, crystal, _col("ff8a2a"), _ri(10, 15))
+	var embers := [_col("ff8a2a"), _col("d8451a"), _col("5c3a34")]
+	for i in int(90.0 * k):
 		var x := _ri(1, W - 2)
 		var y := _ri(1, H - 2)
 		if _mask[_ix(x, y)] == 0:
@@ -1350,11 +1453,13 @@ func _mushroom(x: int, y: int, cap: Array, glow: Color, hgt: int) -> void:
 		_px(x + _ri(-hgt / 2, hgt / 2), y - hgt - 1 + _ri(-1, 1), glow)
 
 func _dark() -> void:
-	var n1 := _pnoise(0.012, 3, 1)
+	var m := _map_mode
+	_smooth = m                                        # banded ground on the big map (see _tone)
+	var n1 := _pnoise(0.0075 if m else 0.012, 3, 1)
 	var n2 := _pnoise(0.08, 2, 2)
-	var nr := _pnoise(0.009, 3, 3)
-	var nq := _pnoise(0.011, 3, 4)
-	var h := _blur(_mix(n1, 0.85, n2, 0.15), 1)
+	var nr := _pnoise(0.0055 if m else 0.009, 3, 3)
+	var nq := _pnoise(0.0068 if m else 0.011, 3, 4)
+	var h := _blur(_mix(n1, 1.0, n2, 0.0), 3) if m else _blur(_mix(n1, 0.85, n2, 0.15), 1)
 	var lvl := PackedInt32Array()
 	lvl.resize(W * H)
 	var hq := _blur(nq, 2)
@@ -1369,15 +1474,29 @@ func _dark() -> void:
 	for i in W * H:
 		rr[i] = absf(nr[i] - med)
 	var qs := _quantile(rr, 0.07)
+	var nbreak := _pnoise(0.012, 2, 6) if m else PackedFloat32Array()      # on the big map the channels are broken by fords, so no region is cut off from the rest
+	var qb := _quantile(nbreak, 0.4) if m else 0.0
 	for i in W * H:
-		if rr[i] < qs:
+		if rr[i] < qs and (not m or nbreak[i] > qb):
 			lvl[i] = -1
+	if m:
+		_map_shape(lvl)                                # three black meres and the castle's clearing
 	_terrain(h, n2, lvl, {
 		"pals": [_pal(["13241f", "1b3629", "25503c", "326a50"]), _pal(["1b3629", "25503c", "326a50", "46876a"])],
-		"liq": _pal(["07161a", "0d2c32", "17505a", "2a8a86"]),
+		"liq": _pal(["07161a", "0d2c32", "17505a", "2a8a86"]) if not m else _pal(["040e12", "081e24", "0d3640", "17606a", "2a9a92"]),
 		"wall": _pal(["0a1410", "132218", "1f3826", "2e5238"]),
-		"lip": _col("5aa888"), "ch": 3, "glow": _col("28d8b0"),
+		"lip": _col("5aa888"), "ch": 0 if m else 3, "glow": _col("28d8b0"),
+		"shadow": 0.34 if m else 0.38,
 	})
+	if m:
+		var spark := [_col("5affd0"), _col("a8fff0"), _col("2a9a92")]
+		for y in range(2, H - 2):                         # glints of foxfire on the black water
+			for x in range(2, W - 2):
+				if lvl[y * W + x] < 0 and _rng.randf() < 0.003 and lvl[y * W + x - 2] < 0 and lvl[y * W + x + 2] < 0 and lvl[(y - 2) * W + x] < 0 and lvl[(y + 2) * W + x] < 0:
+					_px(x, y, spark[_ri(0, 1)])
+					_px(x + 1, y, spark[2])
+		_map_dark_props()
+		return
 	# tangled roots and moss specks on the ground
 	var moss := [_col("2e6a4a"), _col("3a8460"), _col("1c4030")]
 	for i in 160:
@@ -1407,6 +1526,41 @@ func _dark() -> void:
 			_blend(x + 1, y, c, 0.35)
 			_blend(x, y - 1, c, 0.35)
 			_blend(x, y + 1, c, 0.35)
+
+# The Dark Continent's scenery on the big map: real bushes, trees and rocks near the castle (see MapProps); the glowing mushrooms,
+# moss and fireflies are painted in the density the tile has, and a ring of giant mushrooms stands in the north.
+func _map_dark_props() -> void:
+	_map_props()
+	var k := float(W * H) / float(TILE_W * TILE_H)
+	var caps_t := [_pal(["10203a", "1a5a7a", "28a0c0", "7ae8ff"]), _pal(["2a1040", "5a2a8a", "9a5ae0", "d8a8ff"]), _pal(["103a2a", "1a8a5a", "30d890", "9affc8"])]
+	var glows := [_col("c8f8ff"), _col("f0d8ff"), _col("d8ffe8")]
+	_map_paint(int(18.0 * k), 7, func(x: int, y: int) -> void:
+		var ci := _ri(0, 2)
+		_mushroom(x, y, caps_t[ci], glows[ci], _ri(3, 6)))
+	for i in 9:                                        # a ring of tall mushrooms round a bare circle
+		var a := TAU * float(i) / 9.0
+		var mx := int(0.72 * float(W) + cos(a) * 28.0)
+		var my := int(0.26 * float(H) + sin(a) * 16.0)
+		if _prop_ok(mx, my, 3):
+			var cj := i % 3
+			_mushroom(mx, my, caps_t[cj], glows[cj], _ri(6, 9))
+	var moss := [_col("2e6a4a"), _col("3a8460"), _col("1c4030")]
+	for i in int(160.0 * k):
+		var x := _ri(1, W - 2)
+		var y := _ri(1, H - 2)
+		if _mask[_ix(x, y)] == 0:
+			_px(x, y, moss[_ri(0, 2)])
+	var fl := [_col("5affd0"), _col("fff070"), _col("8ac8ff")]
+	for i in int(50.0 * k):
+		var x2 := _ri(2, W - 3)
+		var y2 := _ri(2, H - 3)
+		if _mask[_ix(x2, y2)] == 0:
+			var c: Color = fl[_ri(0, 2)]
+			_px(x2, y2, c)
+			_blend(x2 - 1, y2, c, 0.35)
+			_blend(x2 + 1, y2, c, 0.35)
+			_blend(x2, y2 - 1, c, 0.35)
+			_blend(x2, y2 + 1, c, 0.35)
 
 # ---------- Forgotten Realm ----------
 
@@ -1446,11 +1600,12 @@ func _lily(x: int, y: int) -> void:
 	_px(x, y, _col("5a9048"))
 
 func _forgotten() -> void:
-	var n1 := _pnoise(0.011, 3, 1)
+	var m := _map_mode
+	var n1 := _pnoise(0.0065 if m else 0.011, 3, 1)
 	var n2 := _pnoise(0.07, 2, 2)
-	var nw := _pnoise(0.016, 3, 3)
-	var nv := _pnoise(0.02, 2, 4)
-	var h := _blur(_mix(n1, 0.85, n2, 0.15), 1)
+	var nw := _pnoise(0.0095 if m else 0.016, 3, 3)
+	var nv := _pnoise(0.012 if m else 0.02, 2, 4)
+	var h := _blur(_mix(n1, 1.0, n2, 0.0), 3) if m else _blur(_mix(n1, 0.85, n2, 0.15), 1)
 	var lvl := PackedInt32Array()
 	lvl.resize(W * H)
 	var q1 := _quantile(h, 0.66)
@@ -1459,15 +1614,18 @@ func _forgotten() -> void:
 		lvl[i] = 2 if h[i] > q2 else (1 if h[i] > q1 else 0)
 	lvl = _clean(lvl, 3)
 	var nwb := _blur(nw, 2)
-	var qw := _quantile(nwb, 0.94)
+	var qw := _quantile(nwb, 0.955 if m else 0.94)
 	for i in W * H:
 		if nwb[i] > qw:
 			lvl[i] = -1
+	if m:
+		_map_shape(lvl)                                # three pools of still water and the castle's clearing
 	_terrain(h, n2, lvl, {
 		"pals": [_pal(["6c6e80", "7c7e90", "9092a2", "a6a8b6"]), _pal(["7c7e90", "9092a2", "a8aab8", "c0c2cc"]), _pal(["9092a2", "a8aab8", "c4c6d0", "dcdee6"])],
 		"liq": _pal(["4a78b8", "6aa0d8", "9ccaf0", "d0ecff"]),
 		"wall": _pal(["3c3e50", "52546a", "70728a", "9496aa"]),
-		"lip": _col("eceef6"), "ch": 3, "glow": _col("9ccaf0"),
+		"lip": _col("eceef6"), "ch": 0 if m else 3, "glow": _col("9ccaf0"),
+		"shadow": 0.3 if m else 0.38,
 	})
 	# gold veins in the marble
 	var nvb := _blur(nv, 1)
@@ -1477,6 +1635,9 @@ func _forgotten() -> void:
 			if _mask[y * W + x] == 0 and absf(nvb[y * W + x] - med) < 0.012:
 				_blend(x, y, _col("e8c860"), 0.55)
 	var marble := _pal(["565870", "7c7e94", "a4a6b8", "ccceda"])
+	if m:
+		_map_realm_props(marble)
+		return
 	for p: Vector2i in _spots(14):
 		_column(p.x, p.y, marble, false)
 	for p: Vector2i in _spots(16):
@@ -1487,6 +1648,27 @@ func _forgotten() -> void:
 		_boulder(p.x, p.y, marble)
 	var motes := [_col("fff6c8"), _col("ffffff"), _col("ffe890")]
 	for i in 90:
+		var x := _ri(2, W - 3)
+		var y := _ri(2, H - 3)
+		if _mask[_ix(x, y)] == 0:
+			_px(x, y, motes[_ri(0, 2)])
+
+# The Forgotten Realm's scenery on the big map: real trees and rocks near the castle (see MapProps); the marble columns, lilies and
+# motes are painted in the tile's density, and a ring of standing columns makes a temple court in the south-east.
+func _map_realm_props(marble: Array) -> void:
+	_map_props()
+	var k := float(W * H) / float(TILE_W * TILE_H)
+	_map_paint(int(14.0 * k * 0.5), 14, func(x: int, y: int) -> void: _column(x, y, marble, false))
+	_map_paint(int(16.0 * k * 0.5), 14, func(x: int, y: int) -> void: _column(x, y, marble, true))
+	_map_paint(int(24.0 * k * 0.6), 7, func(x: int, y: int) -> void: _lily(x, y))
+	for i in 12:
+		var a := TAU * float(i) / 12.0
+		var cx := int(0.72 * float(W) + cos(a) * 40.0)
+		var cy := int(0.7 * float(H) + sin(a) * 23.0)
+		if _prop_ok(cx, cy, 3):
+			_column(cx, cy, marble, i % 4 == 0)
+	var motes := [_col("fff6c8"), _col("ffffff"), _col("ffe890")]
+	for i in int(90.0 * k):
 		var x := _ri(2, W - 3)
 		var y := _ri(2, H - 3)
 		if _mask[_ix(x, y)] == 0:
@@ -1523,11 +1705,12 @@ func _bramble(x: int, y: int) -> void:
 		_px(tx, ty - 1, _col("b8b090"))
 
 func _cursed() -> void:
-	var n1 := _pnoise(0.011, 3, 1)
+	_smooth = _map_mode                                # the big map's ground blends smoothly instead of the tile's checker dither
+	var n1 := _pnoise(0.0065 if _map_mode else 0.011, 3, 1)
 	var n2 := _pnoise(0.07, 2, 2)
-	var nw := _pnoise(0.016, 3, 3)
-	var nm := _pnoise(0.03, 2, 4)
-	var h := _blur(_mix(n1, 0.85, n2, 0.15), 1)
+	var nw := _pnoise(0.0095 if _map_mode else 0.016, 3, 3)
+	var nm := _pnoise(0.017 if _map_mode else 0.03, 2, 4)
+	var h := _blur(_mix(n1, 1.0, n2, 0.0), 3) if _map_mode else _blur(_mix(n1, 0.85, n2, 0.15), 1)
 	var lvl := PackedInt32Array()
 	lvl.resize(W * H)
 	var q1 := _quantile(h, 0.66)
@@ -1536,15 +1719,21 @@ func _cursed() -> void:
 		lvl[i] = 2 if h[i] > q2 else (1 if h[i] > q1 else 0)
 	lvl = _clean(lvl, 3)
 	var nwb := _blur(nw, 2)
-	var qw := _quantile(nwb, 0.92)
+	var qw := _quantile(nwb, 0.95 if _map_mode else 0.92)
 	for i in W * H:
 		if nwb[i] > qw:
 			lvl[i] = -1
+	if _map_mode:
+		_map_shape(lvl)                                # the three lakes of slime and the castle's clearing
+		_path = PackedFloat32Array()
+		_path.resize(W * H)
+		_map_roads(lvl)                                # worn tracks out to the rim (painted below)
 	_terrain(h, n2, lvl, {
 		"pals": [_pal(["18281a", "223622", "2e4a2c", "3c603a"]), _pal(["223622", "2e4a2c", "3c603a", "4e7848"]), _pal(["2e4a2c", "3c603a", "4e7848", "6a9460"])],
-		"liq": _pal(["1c3a14", "2e5a1c", "4c8a24", "86c43a"]),
+		"liq": _pal(["1c3a14", "2e5a1c", "4c8a24", "86c43a"]) if not _map_mode else _pal(["0e2a10", "1a4414", "2c6a1a", "58a028", "9ad84a"]),
 		"wall": _pal(["120c10", "241820", "3a2634", "523648"]),
-		"lip": _col("7aa468"), "ch": 3, "glow": _col("86c43a"),
+		"lip": _col("7aa468"), "ch": 0 if _map_mode else 3, "glow": _col("86c43a"),         # (no cliff walls on the big map: the hills are terraces)
+		"shadow": 0.34 if _map_mode else 0.38,
 		"shore": _pal(["4a3c4a", "3a2e3a", "5a4a5a"]), "shore_t": 0.28,
 	})
 	# a cold violet blight creeping over the ground
@@ -1555,6 +1744,22 @@ func _cursed() -> void:
 			var i := y * W + x
 			if nm[i] > qm and lvl[i] >= 0:
 				_blend(x, y, _tone(clampf((nm[i] - qm) * 4.0, 0.0, 1.0), blight, x, y), 0.5)
+	if _map_mode:
+		var dust := _pal(["32283a", "44364e", "584a64"])
+		for y in H:
+			for x in W:
+				var i2 := y * W + x
+				if _path[i2] > 0.5 and lvl[i2] >= 0:
+					_blend(x, y, _tone(n2[i2], dust, x, y), 0.8)
+		var bub := [_col("c8f26a"), _col("e6ffa0"), _col("7ac43a")]
+		for y in range(2, H - 2):                         # bubbles rising in the slime
+			for x in range(2, W - 2):
+				if lvl[y * W + x] < 0 and _rng.randf() < 0.0035 and lvl[y * W + x - 2] < 0 and lvl[y * W + x + 2] < 0 and lvl[(y - 2) * W + x] < 0 and lvl[(y + 2) * W + x] < 0:
+					_px(x, y, bub[_ri(0, 2)])
+					_px(x + 1, y, bub[2])
+					_px(x, y + 1, bub[2])
+		_map_cursed_props()
+		return
 	var leaves := _pal(["0e1a22", "1c2a3a", "2e3e52", "46587a", "6a7ca0"])
 	var trunk := _pal(["3a2c38", "261c26", "160e16"])
 	for p: Vector2i in _spots(16):
@@ -1574,6 +1779,50 @@ func _cursed() -> void:
 		var y := _ri(2, H - 3)
 		if _mask[_ix(x, y)] == 0:
 			_px(x, y, fl[_ri(0, 2)])
+
+# The garden's scenery on the big map: the trees, bushes and rocks are real pieces streamed in near the castle (see MapProps); the
+# thorns, maw flowers, dead trunks and broken columns are painted, in the density the tile has, plus a ruined court and a ring of maws.
+func _map_cursed_props() -> void:
+	_map_props()
+	var k := float(W * H) / float(TILE_W * TILE_H)
+	var dead := [_col("5a4a58"), _col("3a2c38"), _col("261c26")]
+	var marble := _pal(["2a2a34", "444452", "62627a", "8a8aa0"])
+	_map_paint(int(7.0 * k), 12, func(x: int, y: int) -> void: _dead_tree(x, y, dead))
+	_map_paint(int(14.0 * k), 6, func(x: int, y: int) -> void: _bramble(x, y))
+	_map_paint(int(8.0 * k), 8, func(x: int, y: int) -> void: _maw_flower(x, y, _ri(3, 6)))
+	_map_paint(int(3.0 * k), 14, func(x: int, y: int) -> void: _column(x, y, marble, true))
+	for i in 10:                                       # a ruined court: columns in a ring, every third one still standing
+		var a := TAU * float(i) / 10.0
+		var cx := int(0.29 * float(W) + cos(a) * 34.0)
+		var cy := int(0.6 * float(H) + sin(a) * 20.0)
+		if _prop_ok(cx, cy, 3):
+			_column(cx, cy, marble, i % 3 != 0)
+	for i in 12:                                       # a ring of maw flowers round a bare circle
+		var a2 := TAU * float(i) / 12.0
+		var fx := int(0.76 * float(W) + cos(a2) * 26.0)
+		var fy := int(0.28 * float(H) + sin(a2) * 15.0)
+		if _prop_ok(fx, fy, 3):
+			_maw_flower(fx, fy, _ri(4, 6))
+	var fl := [_col("b8ff60"), _col("d890ff"), _col("fff0a0")]
+	for i in int(36.0 * k):
+		var x := _ri(2, W - 3)
+		var y := _ri(2, H - 3)
+		if _mask[_ix(x, y)] == 0:
+			_px(x, y, fl[_ri(0, 2)])
+
+# Paints `count` pieces of scenery (each in its own cell of the occupancy grid), the lower ones last so they overlap the higher.
+func _map_paint(count: int, cell: int, draw: Callable) -> void:
+	var pts: Array = []
+	var tries := 0
+	while pts.size() < count and tries < count * 30:
+		tries += 1
+		var x := _ri(8, W - 9)
+		var y := _ri(14, H - 9)
+		if _prop_ok(x, y, cell):
+			pts.append(Vector2i(x, y))
+	pts.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y)
+	for p: Vector2i in pts:
+		draw.call(p.x, p.y)
 
 # ---------- Deep Ocean ----------
 
@@ -1606,6 +1855,9 @@ func _kelp(x: int, y: int, hgt: int) -> void:
 # waves themselves (moving crests, whitecaps, sun sparkle) are drawn by a shader (see OCEAN_SHADER),
 # so there is nothing under the surface and no extra textures. There is no land: nothing is "liquid" to the pathfinder.
 func _ocean() -> void:
+	if _map_mode:
+		_ocean_map()
+		return
 	var n1 := _pnoise(0.02, 3, 1)
 	var n2 := _pnoise(0.09, 2, 2)
 	var pal := _pal(["0c3560", "124a78", "1a6290", "2478a8", "3a94bc"])
@@ -1613,6 +1865,87 @@ func _ocean() -> void:
 		for x in W:
 			var i := y * W + x
 			_px(x, y, _tone(n1[i] * 0.72 + n2[i] * 0.28, pal, x, y))
+
+# The big Deep Ocean map: the same slow colour swells, now with trenches and reef shelves. The waves are still the shader's (see
+# ocean_map_material). Ships sail over everything, so the reefs, corals and wrecks are only painted: nothing here blocks anyone.
+func _ocean_map() -> void:
+	var n1 := _pnoise(0.016, 3, 1)
+	var n2 := _pnoise(0.07, 2, 2)
+	var nm := _pnoise(0.0035, 3, 11)                  # trenches (low) and the open deep
+	var ns := _pnoise(0.0048, 3, 23)                  # where the reefs lie
+	var pal := _pal(["0c3560", "124a78", "1a6290", "2478a8", "3a94bc"])
+	var shoal := _pal(["2a7aa8", "2a98b8", "3cb8c4", "50d0cc", "70dcd4"])
+	var sand := _pal(["8ac8b8", "bfe0b8", "e8e0a8"])
+	var trench := Color(0.02, 0.09, 0.2)
+	var qd := _quantile(nm, 0.16)
+	var qs := _quantile(ns, 0.915)
+	var reef := PackedFloat32Array()
+	reef.resize(W * H)
+	for y in H:
+		for x in W:
+			var dx := (float(x) - float(W) * 0.5) / (float(W) * 0.09)          # the sea under the castle's start stays deep and calm
+			var dy := (float(y) - float(H) * 0.5) / (float(W) * 0.09 * 0.7)
+			reef[y * W + x] = 1.0 if (ns[y * W + x] > qs and dx * dx + dy * dy > 1.0) else 0.0
+	var sb := _blur(reef, 16)
+	for y in H:
+		for x in W:
+			var i := y * W + x
+			var c := _tone(n1[i] * 0.72 + n2[i] * 0.28, pal, x, y)
+			var t := clampf((qd - nm[i]) / 0.08, 0.0, 1.0)
+			t = floorf(t * 3.0) / 3.0
+			if t > 0.0:
+				c = c.lerp(trench, t * 0.55)                                    # the trenches: three hard steps darker
+			if sb[i] > 0.12:
+				c = _tone(clampf((sb[i] - 0.12) / 1.25, 0.0, 0.999), shoal, x, y)       # turquoise shallows, never a solid-looking beach
+				if sb[i] > 0.9 and n2[i] > 0.66:
+					c = _tone(clampf(0.25 + (n2[i] - 0.66) * 2.2, 0.0, 0.999), sand, x, y)    # a few pockets of pale sand
+			_px(x, y, c)
+	var coral_pals := [_pal(["a02a58", "e05088", "ff80ac", "ffb0cc"]), _pal(["a04a10", "e08030", "ffb050", "ffd890"]), _pal(["5a2a98", "8a50d0", "b890f0", "dcc4ff"])]
+	for i in 1100:                                    # corals on the shelves
+		var x := _ri(8, W - 8)
+		var y := _ri(10, H - 8)
+		if sb[y * W + x] > 0.62:
+			_coral(x, y, coral_pals[_ri(0, 2)])
+	for i in 900:                                     # kelp where the shelf drops away
+		var x2 := _ri(8, W - 8)
+		var y2 := _ri(16, H - 8)
+		var v := sb[y2 * W + x2]
+		if v > 0.3 and v < 0.68:
+			_kelp(x2, y2, _ri(8, 15))
+	var placed := 0
+	var tries := 0
+	while placed < 7 and tries < 400:                 # shipwrecks resting in the deep water
+		tries += 1
+		var wx := _ri(80, W - 80)
+		var wy := _ri(60, H - 60)
+		var ddx := (float(wx) - float(W) * 0.5) / (float(W) * 0.14)
+		var ddy := (float(wy) - float(H) * 0.5) / (float(W) * 0.14 * 0.7)
+		if sb[wy * W + wx] > 0.02 or ddx * ddx + ddy * ddy < 1.0:
+			continue
+		_wreck(wx, wy, _rng.randf() * TAU)
+		placed += 1
+
+# A sunken ship seen through the water: a dark planked hull with ribs, a snapped mast and a spar, tinted blue.
+func _wreck(cx: int, cy: int, ang: float) -> void:
+	var dirv := Vector2(cos(ang), sin(ang) * 0.6)
+	var side := Vector2(-dirv.y, dirv.x).normalized()
+	var plank := _pal(["24180e", "3a281a", "5a4028", "7a5a3a"])
+	for t in range(-26, 27):
+		var u := float(t) / 26.5
+		var half := 8.5 * sqrt(maxf(1.0 - u * u * u * u, 0.0))
+		for w in range(-int(half), int(half) + 1):
+			var p := Vector2(cx, cy) + dirv * float(t) + side * float(w)
+			var shade := 0.34 + 0.4 * (1.0 - absf(float(w)) / maxf(half, 1.0))
+			if t % 4 == 0:
+				shade -= 0.2                                            # a rib
+			var col := _tone(clampf(shade, 0.0, 0.99), plank, int(p.x), int(p.y))
+			var under := _img.get_pixel(clampi(int(p.x), 0, W - 1), clampi(int(p.y), 0, H - 1))
+			_px(int(p.x), int(p.y), col.lerp(under, 0.38))
+	for k in 13:                                                         # the snapped mast and a broken spar
+		_px(cx + int(dirv.x * 3.0), cy - k - 1, plank[2])
+		_px(cx + int(dirv.x * 3.0) + 1, cy - k - 1, plank[1])
+	for k in 9:
+		_px(cx + k - 4 + int(dirv.x * 3.0), cy - 10, plank[1])
 
 const OCEAN_SHADER := """
 shader_type canvas_item;
@@ -1650,6 +1983,16 @@ void fragment() {
 """
 
 static var _ocean_mat: ShaderMaterial = null
+static var _ocean_map_mat: ShaderMaterial = null
+
+# The same waves for the big map: the map is five tiles wide, so the grid is five times finer and the wave phase is scaled to match.
+static func ocean_map_material() -> ShaderMaterial:
+	if _ocean_map_mat == null:
+		var sh := Shader.new()
+		sh.code = OCEAN_SHADER.replace("const vec2 GRID = vec2(384.0, 216.0);", "const vec2 GRID = vec2(1920.0, 1080.0);").replace("vec2 uv = (g + 0.5) / GRID;", "vec2 uv = (g + 0.5) / GRID * 5.0;")
+		_ocean_map_mat = ShaderMaterial.new()
+		_ocean_map_mat.shader = sh
+	return _ocean_map_mat
 
 static func ocean_material() -> ShaderMaterial:
 	if _ocean_mat == null:
@@ -1665,10 +2008,11 @@ func _space() -> void:
 	var bg := _pal(["05060f", "0a0b1f", "120f2e"])
 	var neb1 := _pal(["0a0b1f", "2a1650", "4a2a86", "7a4ac0"])
 	var neb2 := _pal(["0a0b1f", "0f2e55", "1f5a9a", "3a8ad8"])
-	var n1 := _pnoise(0.008, 3, 1)
-	var n2 := _pnoise(0.011, 3, 2)
+	var m := _map_mode
+	var n1 := _pnoise(0.0045 if m else 0.008, 3, 1)
+	var n2 := _pnoise(0.006 if m else 0.011, 3, 2)
 	var n3 := _pnoise(0.05, 2, 3)
-	var n4 := _pnoise(0.02, 3, 4)
+	var n4 := _pnoise(0.012 if m else 0.02, 3, 4)
 	var q1 := _quantile(n1, 0.45)
 	var q2 := _quantile(n2, 0.55)
 	var cloud := PackedByteArray()
@@ -1693,10 +2037,11 @@ func _space() -> void:
 			if absf(n4[i] - 0.5) < 0.022:
 				_shade(x, y, 0.3)
 	var tints := [_col("ffffff"), _col("cfe0ff"), _col("ffe9b0"), _col("ffc0c0")]
-	for i in 520:
+	var kk := float(W * H) / float(TILE_W * TILE_H) if m else 1.0
+	for i in int(520.0 * kk):
 		var t: Color = tints[_ri(0, tints.size() - 1)]
 		_px(_ri(0, W - 1), _ri(0, H - 1), t.darkened(_rng.randf_range(0.0, 0.6)))
-	for i in 46:
+	for i in int(46.0 * kk):
 		var x := _ri(4, W - 5)
 		var y := _ri(4, H - 5)
 		var t: Color = tints[_ri(0, tints.size() - 1)]
@@ -1705,11 +2050,42 @@ func _space() -> void:
 		_px(x + 1, y, t.darkened(0.45))
 		_px(x, y - 1, t.darkened(0.45))
 		_px(x, y + 1, t.darkened(0.45))
+	if m:
+		_map_space_props(n4)
+		return
 	_planet(70, 52, 22, _pal(["0a1030", "1b2a5a", "2f5aa8", "4f90d8", "a8d8ff"]), false, _col("7ab8ff"), 0.0)
 	_planet(300, 150, 15, _pal(["2a0e0a", "4a1810", "8a3a20", "c8683a", "f0a870"]), true, _col("ffb070"), 1.1)
 	_planet(210, 40, 8, _pal(["15151c", "2a2a36", "55556a", "8a8aa0", "c0c0d6"]), false, Color(0, 0, 0, 0), 0.0)
 	for i in 22:
 		_asteroid(_ri(8, W - 8), _ri(8, H - 8), _ri(2, 5))
+
+# The big map of space: a handful of large planets, belts of asteroids (where the dust lane noise runs) and a calm, empty middle for
+# the castle. Nothing here blocks anyone (the void has no solid ground), so it is only painted.
+func _map_space_props(belt: PackedFloat32Array) -> void:
+	var blue := _pal(["0a1030", "1b2a5a", "2f5aa8", "4f90d8", "a8d8ff"])
+	var rust := _pal(["2a0e0a", "4a1810", "8a3a20", "c8683a", "f0a870"])
+	var grey := _pal(["15151c", "2a2a36", "55556a", "8a8aa0", "c0c0d6"])
+	var jade := _pal(["06201a", "0e4a3a", "1f8a6a", "4ac8a0", "b0f0d8"])
+	var gold := _pal(["2a1c06", "5a3e10", "a87a28", "e0b250", "fff0b0"])
+	_planet(int(0.14 * float(W)), int(0.22 * float(H)), 58, blue, false, _col("7ab8ff"), 0.0)
+	_planet(int(0.84 * float(W)), int(0.74 * float(H)), 40, rust, true, _col("ffb070"), 0.5)
+	_planet(int(0.62 * float(W)), int(0.12 * float(H)), 18, grey, false, Color(0, 0, 0, 0), 0.0)
+	_planet(int(0.24 * float(W)), int(0.82 * float(H)), 30, jade, false, _col("7affc8"), 0.35)
+	_planet(int(0.9 * float(W)), int(0.2 * float(H)), 22, gold, false, _col("ffe090"), 0.8)
+	_planet(int(0.42 * float(W)), int(0.9 * float(H)), 12, grey, false, Color(0, 0, 0, 0), 0.0)
+	var qb := _quantile(belt, 0.8)
+	var placed := 0
+	var tries := 0
+	var want := int(float(W * H) / float(TILE_W * TILE_H) * 22.0)
+	while placed < want and tries < want * 40:
+		tries += 1
+		var x := _ri(8, W - 8)
+		var y := _ri(8, H - 8)
+		var dx := (float(x) - float(W) * 0.5) / (float(W) * 0.11)           # the castle's middle stays clear
+		var dy := (float(y) - float(H) * 0.5) / (float(W) * 0.11 * 0.7)
+		if belt[y * W + x] > qb and dx * dx + dy * dy > 1.0 and _prop_ok(x, y, 6):
+			_asteroid(x, y, _ri(2, 7))
+			placed += 1
 
 # A lit globe: terminator on the lower right, a glowing atmosphere rim on the lit side.
 func _planet(cx: int, cy: int, r: int, pal: Array, ringed: bool, atm: Color, bands: float) -> void:
